@@ -97,8 +97,6 @@ ohos_unittest("nl_server_test") {
     "nearlink_host_server_test.cpp",
     "nearlink_sle_controller_server_test.cpp",
     "nearlink_hadm_client_server_test.cpp",
-    # "nearlink_ssap_server_server_test.cpp",
-    # "nearlink_ssap_client_server_test.cpp",
     "nearlink_hid_host_server_test.cpp",
     "nearlink_tws_client_server_test.cpp",
     "nearlink_cdsm_client_server_test.cpp",
@@ -108,6 +106,10 @@ ohos_unittest("nl_server_test") {
     "nearlink_vcp_client_server_test.cpp",
     "nearlink_ccp_client_server_test.cpp",
     "nearlink_asc_server_test.cpp",
+    "nearlink_host_server_c2_test.cpp",
+    "nearlink_ssap_c2_test.cpp",
+    "nearlink_profile_servers_c2_test.cpp",
+    "server_test_profile_registry.cpp",
   ]
   sources += [
     "$NEARLINK_ROOT/test/unittest/mock/mock_nearlink_host_server.cpp",
@@ -119,6 +121,10 @@ ohos_unittest("nl_server_test") {
   configs += ["$NEARLINK_ROOT/test/utils:test_utils_config"]
   configs += ["$NEARLINK_ROOT/test/utils:service_tdd_config"]
   sources += shared_service_source
+  sources -= [
+    "$NEARLINK_ROOT/services/service/src/common/SleServiceManager.cpp",
+    "$NEARLINK_ROOT/services/service/src/common/ProfileServiceManager.cpp",
+  ]
 
   deps = unit_test_deps
 
