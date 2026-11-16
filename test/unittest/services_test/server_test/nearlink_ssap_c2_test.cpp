@@ -134,6 +134,12 @@ public:
         deregisterCount++;
         return deregisterRet;
     }
+
+    void ResetCounters()
+    {
+        registerCount = 0;
+        deregisterCount = 0;
+    }
 };
 
 // 空实现客户端回调: 仅承接注册链, 不记录不转发
@@ -149,6 +155,10 @@ public:
     }
 
     void OnConnectionStateChanged(int32_t state, int32_t newState) override { }
+
+    void OnServiceChanged(uint16_t handle, const NearlinkUuidParcel &uuid) override { }
+
+    void OnConnectionParameterChanged(int32_t interval, int32_t latency, int32_t timeout, int32_t status) override { }
 
     void OnPropertyChanged(const NearlinkSsapPropertyParcel &property) override
     {
@@ -328,7 +338,7 @@ HWTEST_F(NearlinkSsapC2Test, SsapClientRegister001, TestSize.Level1)
     int32_t staleAppId = -1;
     ASSERT_EQ(NL_NO_ERROR, ClientServer().RegisterApplication(staleHolder, 0, staleAddr, C2_TRANSPORT_SLE,
         staleAppId));
-    uint32_t probeAppId = 0;
+    int32_t probeAppId = 0;
     EXPECT_TRUE(ClientServer().pimpl->remoteContainer_->GetRegisteredAppId(staleHolder->AsObject(), probeAppId));
     g_clientProfile->registerAppIdRet = staleAppId;
     int32_t reusedAppId = -1;
@@ -395,13 +405,13 @@ HWTEST_F(NearlinkSsapC2Test, SsapClientRead001, TestSize.Level1)
     ASSERT_EQ(NL_NO_ERROR, ClientServer().RegisterApplication(callback, 0, addr, C2_TRANSPORT_SLE, appId));
 
     NearlinkSsapPropertyParcel property;
-    property.SetHandle(C2_HANDLE);
+    property.handle_ = C2_HANDLE;
     EXPECT_EQ(NL_NO_ERROR, ClientServer().ReadProperty(appId, property));
     EXPECT_EQ(1, g_clientProfile->readPropertyCount);
     EXPECT_EQ(0, g_clientProfile->readByUuidCount);
 
     NearlinkSsapPropertyParcel uuidProperty;
-    uuidProperty.SetHandle(static_cast<uint16_t>(INVALID_ENTRY_HANDLE));
+    uuidProperty.handle_ = static_cast<uint16_t>(INVALID_ENTRY_HANDLE);
     EXPECT_EQ(NL_NO_ERROR, ClientServer().ReadProperty(appId, uuidProperty));
     EXPECT_EQ(1, g_clientProfile->readByUuidCount);
 }

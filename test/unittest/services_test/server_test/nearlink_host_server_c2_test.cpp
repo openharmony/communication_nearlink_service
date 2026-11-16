@@ -121,7 +121,7 @@ public:
     {
         return Tick(setPassCode_);
     }
-    bool RemovePair(const RawAddress &device) const override { return Tick(removePair_); }
+    bool RemovePair(const RawAddress &device) override { return Tick(removePair_); }
     bool DisconnectAllProfile(const RawAddress &device) override { return Tick(disconnectAll_); }
     bool SleFreqHopping(const std::vector<uint8_t> &freq) override { return Tick(freqHopping_); }
     bool UpdateSleVirtualDevice(int32_t cmd, const RawAddress &device) override
@@ -777,12 +777,12 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel001, TestSize.Level1)
 {
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
 
-    NearlinkHostServer::impl::NearlinkBasRemoteInfo alienInfo(C2_ALIEN_TOKEN, false, IPCSkeleton::GetCallingUid());
+    NearlinkHostServer::impl::NearlinkBasRemoteInfo alienInfo(C2_ALIEN_TOKEN, false, false, IPCSkeleton::GetCallingUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), alienInfo);
     EXPECT_EQ(NL_ERR_PERMISSION_FAILED, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
 
-    NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false,
+    NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
         IPCSkeleton::GetCallingUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), selfInfo);
@@ -809,14 +809,14 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel003, TestSize.Level1)
     EXPECT_TRUE(HostImpl()->batteryReqAddrs_.empty());
 
     // 未处于查询在途标记的观察者不收到电量事件
-    NearlinkHostServer::impl::NearlinkBasRemoteInfo idleInfo(IPCSkeleton::GetCallingFullTokenID(), false,
+    NearlinkHostServer::impl::NearlinkBasRemoteInfo idleInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
         IPCSkeleton::GetCallingUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), idleInfo);
     HostImpl()->deviceBatteryObserverImp_->OnGetBatteryLevelEvent(RawAddress(C2_ADDR), C2_BATTERY_LEVEL);
     EXPECT_EQ(1, g_batteryObserver->batteryEventCount);
 
-    NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false,
+    NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
         IPCSkeleton::GetCallingUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), selfInfo);

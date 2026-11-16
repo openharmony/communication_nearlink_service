@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,13 +22,13 @@ namespace Nearlink {
 namespace TEST {
 void SetProfileService(const std::string &name, SleInterfaceProfile *profile)
 {
-    ProfileServiceManager::GetInstance()->pimpl->startedProfiles_.SetProfile(
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, name, profile);
 }
 
 void ClearProfileService(const std::string &name)
 {
-    ProfileServiceManager::GetInstance()->pimpl->startedProfiles_.SetProfile(
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, name, nullptr);
 }
 } // namespace TEST
