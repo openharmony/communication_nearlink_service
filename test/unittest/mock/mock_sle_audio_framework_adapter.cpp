@@ -87,5 +87,11 @@ bool SleAudioFrameworkAdapter::IsNearlinkOut()
 void SleAudioFrameworkAdapter::RegisterCollaborativeAudioListener()
 {}
 
+bool SleAudioFrameworkAdapter::GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids)
+{
+    uids.clear();
+    return false;
+}
+
 } // namespace Nearlink
 } // namespace OHOS

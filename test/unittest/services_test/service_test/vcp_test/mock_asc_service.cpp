@@ -243,6 +243,13 @@ bool ASCService::IsCalling()
     return isCalling_;
 }
 
+bool ASCService::GetPlayingUidsOnDevice(const RawAddress &devAddr, std::vector<int32_t> &uids)
+{
+    HILOGI("[AscService Mocker] GetPlayingUidsOnDevice enter");
+    uids.clear();
+    return false;
+}
+
 bool ASCService::GetLocalDualRecordAbility()
 {
     return false;

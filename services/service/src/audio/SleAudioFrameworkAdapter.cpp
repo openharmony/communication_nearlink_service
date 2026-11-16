@@ -14,6 +14,9 @@
  */
 #include "SleAudioFrameworkAdapter.h"
 
+#include <cctype>
+#include <set>
+#include "audio_stream_client_policy.h"
 #include "McpServerServiceManager.h"
 #include "McpServerService.h"
 #include "McpDefines.h"
@@ -350,6 +353,67 @@ void SleAudioFrameworkAdapter::GetCurrentOutputPipeInfosInner()
         auto rendererStreams = pipeInfo->GetStreams();
         UpdateRouteFlagList(routeFlag, rendererStreams);
     }
+}
+
+// 地址归一化：去分隔符并转小写，消除两侧地址格式差异
+static std::string NormalizeAddress(const std::string &addr)
+{
+    std::string out;
+    out.reserve(addr.size());
+    for (char c : addr) {
+        if (c == ':' || c == '-') {
+            continue;
+        }
+        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+// 判断renderer的输出设备是否为目标星闪设备
+static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
+    const std::string &normalizedDevAddr)
+{
+    // C++成员为outputDeviceInfo（单个AudioDeviceDescriptor，napi层映射为JS的deviceDescriptors）
+    const AudioStandard::AudioDeviceDescriptor &device = info.outputDeviceInfo;
+    if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
+        return false;
+    }
+    return NormalizeAddress(device.macAddress_) == normalizedDevAddr;
+}
+
+// 分流停流定向：查询当前在指定星闪设备上正在播放(RENDERER_RUNNING)的应用uid列表。
+// 数据源为音频框架GetCurrentRendererChangeInfos实时快照，uid按应用去重。
+// 返回false仅表示音频框架查询失败，"查询成功但无在播应用"返回true+空列表
+bool SleAudioFrameworkAdapter::GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids)
+{
+    uids.clear();
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
+    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
+    if (ret != SUCCESS) {
+        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
+        return false;
+    }
+    std::string devAddr = NormalizeAddress(device.GetAddress());
+    std::set<int32_t> uidSet;
+    for (const auto &info : rendererInfos) {
+        if (info == nullptr) {
+            continue;
+        }
+        if (info->rendererState != AudioStandard::RendererState::RENDERER_RUNNING) {
+            continue;
+        }
+        if (!IsRendererOnDevice(*info, devAddr)) {
+            continue;
+        }
+        int32_t uid = info->clientUID;
+        if (uid < 0) {
+            continue;
+        }
+        uidSet.insert(uid);
+    }
+    uids.assign(uidSet.begin(), uidSet.end());
+    HILOGI("[SleAudioFrameworkAdapter] playing uids on device size=%{public}zu", uids.size());
+    return true;
 }
 
 void SleAudioFrameworkAdapter::RegisterOutputPipeChangeListener()

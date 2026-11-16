@@ -178,6 +178,13 @@ public:
 
     virtual void SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8_t playOrPauseKey) = 0;
 
+    /**
+     * @brief 查询当前在该星闪设备上正在播放的应用uid列表（音频框架实时快照）。
+     * @param uids 输出：在播应用uid列表（去重）
+     * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无在播应用）
+     */
+    virtual bool GetPlayingUidsOnDevice(const RawAddress &devAddr, std::vector<int32_t> &uids) = 0;
+
     virtual void AcbSubrateChanged(const RawAddress &device, uint32_t subrate) = 0;
 
     virtual void AcbSubrateChangeReq(const RawAddress &device, const SleAcbSubrateParam &subrateParam) = 0;

@@ -60,6 +60,8 @@ public:
     void RegisterAudioFrameworkAdapterListener();
     void UnregisterAudioFrameworkAdapterListener();
     void GetCurrentOutputPipeInfos();
+    // 分流停流定向：查询当前在指定星闪设备上正在播放的应用uid列表
+    bool GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids);
     bool IsMusicActive();
     bool IsVoiceCallActive();
     bool IsAudioServiceActivate();

@@ -60,6 +60,8 @@ public:
     void InitMediaListener();
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
+    /* 分流场景定向停流：仅PAUSE/STOP生效。0=已定向处理 1=无需停播(跳过) -1=回退原路径 */
+    int32_t SendTargetedControlCommand(const RawAddress &device, uint8_t key);
 
     /* AVSession相关回调处理 */
     void OnSessionRelease(const AVSession::AVSessionDescriptor &descriptor);
@@ -253,6 +255,12 @@ private:
         { MCP_ID_FAST_FOR, MMI::KeyEvent::KEYCODE_MEDIA_FAST_FORWARD },
         { MCP_ID_NEXT_MEDIA, MMI::KeyEvent::KEYCODE_MEDIA_NEXT },
         { MCP_ID_PRE_MEDIA, MMI::KeyEvent::KEYCODE_MEDIA_PREVIOUS },
+    };
+
+    /* MCP停流事件与AVControlCommand映射表（定向发令用） */
+    const std::unordered_map<int32_t, int32_t> mcpToAvCommandMap_ = {
+        { MCP_ID_PAUSE, AVSession::AVControlCommand::SESSION_CMD_PAUSE },
+        { MCP_ID_STOP, AVSession::AVControlCommand::SESSION_CMD_STOP },
     };
 };
 
@@ -530,6 +538,43 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
     }
 }
 
+int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
+{
+    auto cmdIter = mcpToAvCommandMap_.find(key);
+    if (cmdIter == mcpToAvCommandMap_.end()) {
+        return -1; // 非停流按键（PLAY/切曲等）：维持现网行为
+    }
+    if (getAscProfileFunc_ == nullptr) {
+        HILOGW("[McpServer]getAscProfileFunc_ is null");
+        return -1;
+    }
+    ProfileASC *ascService = getAscProfileFunc_();
+    std::vector<int32_t> playingUids;
+    if (ascService == nullptr || !ascService->GetPlayingUidsOnDevice(device, playingUids)) {
+        // 查询失败属基础设施故障，回退原路径
+        HILOGI("[McpServer]query playing uids fail, fallback");
+        return -1;
+    }
+    if (playingUids.empty()) {
+        // 本设备无在播应用：无可停对象（含分流目标在其他设备的场景），跳过而非回退
+        HILOGI("[McpServer]no playing app on this device, skip");
+        return 1;
+    }
+    AVSession::AVControlCommand command;
+    command.SetCommand(cmdIter->second);
+    int32_t ret = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, playingUids);
+    HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
+        cmdIter->second, playingUids.size(), ret);
+    if (ret == AVSession::AVSESSION_SUCCESS) {
+        return 0;
+    }
+    if (ret == AVSession::ERR_SESSION_NOT_EXIST) {
+        // 分流应用无前台会话：没有可停对象，跳过而非回退，避免误停其他设备上的TopSession
+        return 1;
+    }
+    return -1; // IPC/权限/频控等故障：回退原路径保底
+}
+
 void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId,
     int32_t instanceId)
 {
@@ -559,6 +604,15 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     if (ascService->IsCalling()) {
         HILOGE("[McpServer]in call!");
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
+        return;
+    }
+    // 分流场景定向停流：先查该设备是否为分流投播目标，是则只停被分流应用；
+    // 已处理/无需停播即收尾，其余情形（非停流键、无分流、故障）走下方原路径
+    int32_t targetedRet = SendTargetedControlCommand(device, key);
+    if (targetedRet >= 0) {
+        HILOGI("[McpServer]targeted stop ret=%{public}d (0=handled, 1=skip)", targetedRet);
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
     }
     // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
