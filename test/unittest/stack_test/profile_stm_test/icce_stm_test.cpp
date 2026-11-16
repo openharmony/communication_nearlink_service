@@ -32,6 +32,7 @@
 
 #include "nlstk_icce_def.h"
 #include "icce_type.h"
+#include "icce_init.h"
 #include "icce_stm.h"
 #include "icce_common.h"
 #include "icce_client.h"
@@ -144,9 +145,9 @@ protected:
     }
 };
 
-// 未注册收到连接请求：发起注册并上报连接开始
 TEST_F(IcceStmTest, UnregUserConnectReportsConnecting)
 {
+    // 未注册收到连接请求：发起注册并上报连接开始
     IcceDevice_S *dev = NewIcceDev(ICCE_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
 
@@ -158,9 +159,9 @@ TEST_F(IcceStmTest, UnregUserConnectReportsConnecting)
     EXPECT_EQ(g_stateCbs[0].prev, ICCE_DISCONNECTED);
 }
 
-// 注册请求投递失败：不上报也不迁移
 TEST_F(IcceStmTest, UnregUserConnectPostFailStaysUnregistered)
 {
+    // 注册请求投递失败：不上报也不迁移
     IcceDevice_S *dev = NewIcceDev(ICCE_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
     MakePostTaskFail();
@@ -173,6 +174,7 @@ TEST_F(IcceStmTest, UnregUserConnectPostFailStaysUnregistered)
 
 TEST_P(IcceStmTest, RegisteringCbkMatrix)
 {
+    // 注册回调矩阵：无效 appId 退回未注册与合法 appId 推进
     int variant = GetParam();
     IcceDevice_S *dev = NewIcceDev(ICCE_APPID_REGISTERING);
     ASSERT_NE(dev, nullptr);
@@ -200,6 +202,7 @@ INSTANTIATE_TEST_SUITE_P(RegisteringCbk, IcceStmTest, Values(0, 1));
 
 TEST_P(IcceStmTest, LinkDisconnectedMatrix)
 {
+    // 未链接态矩阵：建链、链路通断、投递失败与断开原因
     int variant = GetParam();
     int32_t appId = (variant == 1 || variant == 2 || variant == 3) ? RegisterRealApp() : -1;
     IcceDevice_S *dev = NewIcceDev(ICCE_LINK_DISCONNECTED, appId);
@@ -241,6 +244,7 @@ INSTANTIATE_TEST_SUITE_P(LinkDisconnected, IcceStmTest, Values(0, 1, 2, 3, 4));
 
 TEST_P(IcceStmTest, LinkConnectedMatrix)
 {
+    // 链路已连态矩阵：服务回调读端口成败、断链与未定义事件
     int variant = GetParam();
     IcceDevice_S *dev = NewIcceDev(ICCE_LINK_CONNECTED);
     ASSERT_NE(dev, nullptr);
@@ -274,6 +278,7 @@ INSTANTIATE_TEST_SUITE_P(LinkConnected, IcceStmTest, Values(0, 1, 2, 3));
 
 TEST_P(IcceStmTest, ServiceFoundAndConnectedMatrix)
 {
+    // 服务发现与已连接态矩阵：读回调推进、断链与用户断开
     int variant = GetParam();
     IcceDevice_S *dev = NewIcceDev((variant == 0) ? ICCE_SERVICE_FOUND : ICCE_DEV_CONNECTED);
     ASSERT_NE(dev, nullptr);
@@ -305,9 +310,9 @@ TEST_P(IcceStmTest, ServiceFoundAndConnectedMatrix)
 
 INSTANTIATE_TEST_SUITE_P(ServiceFoundConnected, IcceStmTest, Values(0, 1, 2, 3));
 
-// 未注册状态回调时各迁移只改状态不崩溃，注册后恢复上报
 TEST_F(IcceStmTest, StateCbkNullGuardKeepsTransition)
 {
+    // 未注册状态回调时各迁移只改状态不崩溃，注册后恢复上报
     NLSTK_IcceClientCallBack_S empty = {0};
     IcceSetUserCbk(&empty);
 
@@ -325,9 +330,9 @@ TEST_F(IcceStmTest, StateCbkNullGuardKeepsTransition)
     EXPECT_EQ(g_stateCbCnt, 1);
 }
 
-// 连接中及以上四态计入已连接设备数
 TEST_F(IcceStmTest, ConnectedDeviceNumCountsFourStates)
 {
+    // 连接中及以上四态计入已连接设备数
     uint8_t states[] = {ICCE_DEV_CONNECTED, ICCE_SERVICE_FOUND, ICCE_LINK_CONNECTED, ICCE_APPID_REGISTERING,
         ICCE_APPID_UNREGISTERED, ICCE_LINK_DISCONNECTED};
     for (uint8_t state : states) {
@@ -336,9 +341,9 @@ TEST_F(IcceStmTest, ConnectedDeviceNumCountsFourStates)
     EXPECT_EQ(IcceGetConnectedDeviceNum(), 4);
 }
 
-// 连接内层任务：空指针拒绝；陌生地址建档并触发注册流程
 TEST_F(IcceStmTest, ConnectTaskGuardsAndCreate)
 {
+    // 连接内层任务：空指针拒绝；陌生地址建档并触发注册流程
     IcceConnectTask(nullptr);
     EXPECT_EQ(IcceFindDeviceByAddr(&g_addr), nullptr);
 

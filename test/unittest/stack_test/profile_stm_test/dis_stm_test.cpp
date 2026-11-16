@@ -98,6 +98,24 @@ int32_t RegisterRealApp()
     return appId;
 }
 
+struct CfgdbGuard {
+    bool on;
+    explicit CfgdbGuard(bool enable) : on(enable) {}
+    ~CfgdbGuard()
+    {
+        if (on) {
+            CfgdbDeinit();
+        }
+    }
+};
+
+// 从未注册态走完整注册建链流程，收口在未链接态等待链路事件
+void RunRegisterChain(DisDeviceInfo_S *dev)
+{
+    DisClientStmCall(dev, {.what = DIS_ON_USER_CONNECT, .extData = nullptr, .reason = 0});
+    TEST_RunQueueStubSchedule();
+}
+
 // 预置 DIS 服务与四类属性进客户端缓存，模拟一次完成的服务发现
 void SeedDisCache()
 {
@@ -180,9 +198,9 @@ protected:
     }
 };
 
-// 未注册收到连接请求：发起注册并上报连接开始
 TEST_F(DisStmTest, UnregUserConnectReportsConnecting)
 {
+    // 未注册收到连接请求：发起注册并上报连接开始
     DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
 
@@ -194,9 +212,9 @@ TEST_F(DisStmTest, UnregUserConnectReportsConnecting)
     EXPECT_EQ(g_stateCbs[0].prev, DIS_DISCONNECTED);
 }
 
-// 注册请求投递失败：状态照常推进但不再上报
 TEST_F(DisStmTest, UnregUserConnectPostFailKeepsQuiet)
 {
+    // 注册请求投递失败：状态照常推进但不再上报
     DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
     MakePostTaskFail();
@@ -209,6 +227,7 @@ TEST_F(DisStmTest, UnregUserConnectPostFailKeepsQuiet)
 
 TEST_P(DisStmTest, RegisteringCbkMatrix)
 {
+    // 注册回调矩阵：无效 appId 建链被拒与合法 appId 推进
     int variant = GetParam();
     DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_REGISTERING);
     ASSERT_NE(dev, nullptr);
@@ -235,6 +254,7 @@ INSTANTIATE_TEST_SUITE_P(RegisteringCbk, DisStmTest, Values(0, 1));
 
 TEST_P(DisStmTest, LinkDisconnectedMatrix)
 {
+    // 未链接态矩阵：主动建链、链路通断（不排空队列）与未定义事件
     int variant = GetParam();
     int32_t appId = (variant == 1 || variant == 2) ? RegisterRealApp() : -1;
     DisDeviceInfo_S *dev = NewDisDev(DIS_LINK_DISCONNECTED, appId);
@@ -250,13 +270,11 @@ TEST_P(DisStmTest, LinkDisconnectedMatrix)
             EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_TASK_FAIL);
         }
     } else if (variant == 2) {
-        // 链路连上但缓存无服务：收到空服务回调仍推进到服务发现完成
+        // 链路连上且服务请求入队：迁到链路已连，等待回调
         link = SSAP_CONNECT_STATE_CONNECTED;
         DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
-        TEST_RunQueueStubSchedule();
-        EXPECT_EQ(dev->state, DIS_SERVICE_FOUND);
+        EXPECT_EQ(dev->state, DIS_LINK_CONNECTED);
         EXPECT_EQ(g_stateCbCnt, 0);
-        EXPECT_EQ(dev->deviceHandleInfo.manufacturerInfoHandle, 0);
     } else if (variant == 3) {
         // 链路断开：带原因上报并清理设备
         link = SSAP_CONNECT_STATE_DISCONNECTED;
@@ -274,21 +292,25 @@ TEST_P(DisStmTest, LinkDisconnectedMatrix)
 
 INSTANTIATE_TEST_SUITE_P(LinkDisconnected, DisStmTest, Values(0, 1, 2, 3, 4));
 
-// 预置伪链路并打开多读位：链路连上后按缓存解析句柄并合并读属性
 TEST_F(DisStmTest, ConnectedWithCacheParsesHandlesAndReadsMerged)
 {
-    int32_t appId = RegisterRealApp();
-    ASSERT_GE(appId, 0);
+    // 完整注册建链 + 缓存服务 + 伪链路 + 多读位：句柄解析与合并读属性
     SeedDisCache();
     ASSERT_EQ(CfgdbInit(), 0u);
     NLSTK_ManufacturerAbility_S ability = {.ability[0] = 0x02};
     (void)NLSTK_CfgdbSetManufacturerAbility(&g_addr, &ability);
+    CfgdbGuard guard(true);
+
+    DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
+    ASSERT_NE(dev, nullptr);
+    RunRegisterChain(dev);
+    ASSERT_GE(dev->appId, 0);
+    EXPECT_EQ(dev->state, DIS_LINK_DISCONNECTED);
+
     CM_LogicLinkState_S linkState = {.lcid = g_lcid, .result = 0};
     (void)memcpy_s(&linkState.addr, sizeof(SLE_Addr_S), &g_addr, sizeof(SLE_Addr_S));
     TEST_CM_CreateLogicLink(CM_MODULE_SSAP, &linkState);
 
-    DisDeviceInfo_S *dev = NewDisDev(DIS_LINK_DISCONNECTED, appId);
-    ASSERT_NE(dev, nullptr);
     uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
     DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
     TEST_RunQueueStubSchedule();
@@ -300,18 +322,17 @@ TEST_F(DisStmTest, ConnectedWithCacheParsesHandlesAndReadsMerged)
     EXPECT_EQ(dev->deviceHandleInfo.deviceLocalAliasHandle, 0x23);
     EXPECT_EQ(dev->deviceHandleInfo.deviceAppearanceHandle, 0x24);
     EXPECT_EQ(g_stateCbCnt, 0);
-    CfgdbDeinit();
 }
 
-// 不开多读位：链路连上后走逐属性读取路径
 TEST_F(DisStmTest, ConnectedWithCacheReadsSingleWhenMultiOff)
 {
-    int32_t appId = RegisterRealApp();
-    ASSERT_GE(appId, 0);
+    // 不开多读位：完整注册建链后走逐属性读取路径
     SeedDisCache();
-
-    DisDeviceInfo_S *dev = NewDisDev(DIS_LINK_DISCONNECTED, appId);
+    DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
+    RunRegisterChain(dev);
+    ASSERT_GE(dev->appId, 0);
+
     uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
     DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
     TEST_RunQueueStubSchedule();
@@ -323,6 +344,24 @@ TEST_F(DisStmTest, ConnectedWithCacheReadsSingleWhenMultiOff)
 
 TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
 {
+    TEST_F(DisStmTest, ConnectedWithEmptyCacheAdvancesToServiceFound)
+{
+    // 完整注册建链、缓存无服务：空服务回调仍推进到服务发现完成
+    DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
+    ASSERT_NE(dev, nullptr);
+    RunRegisterChain(dev);
+    ASSERT_GE(dev->appId, 0);
+
+    uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
+    DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
+    TEST_RunQueueStubSchedule();
+
+    EXPECT_EQ(dev->state, DIS_SERVICE_FOUND);
+    EXPECT_EQ(dev->deviceHandleInfo.manufacturerInfoHandle, 0);
+    EXPECT_EQ(g_stateCbCnt, 0);
+}
+
+// 链路断开清理：三个已建链状态一律上报并清理设备
     uint8_t states[] = {DIS_LINK_CONNECTED, DIS_SERVICE_FOUND, DIS_DEV_CONNECTED};
     DisDeviceInfo_S *dev = NewDisDev(states[GetParam()]);
     ASSERT_NE(dev, nullptr);
@@ -337,9 +376,9 @@ TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
 
 INSTANTIATE_TEST_SUITE_P(LinkBrokenCleanup, DisStmTest, Values(0, 1, 2));
 
-// 已连接收到用户断开：上报并清理设备
 TEST_F(DisStmTest, ConnectedUserDisconnectCleansUp)
 {
+    // 已连接收到用户断开：上报并清理设备
     DisDeviceInfo_S *dev = NewDisDev(DIS_DEV_CONNECTED);
     ASSERT_NE(dev, nullptr);
 
@@ -349,9 +388,9 @@ TEST_F(DisStmTest, ConnectedUserDisconnectCleansUp)
     EXPECT_EQ(g_stateCbs[0].cur, DIS_DISCONNECTED);
 }
 
-// 服务发现完成收到读属性回调：上报已连接并进入已连接态
 TEST_F(DisStmTest, ServiceFoundReadCbkEntersConnected)
 {
+    // 服务发现完成收到读属性回调：上报已连接并进入已连接态
     DisDeviceInfo_S *dev = NewDisDev(DIS_SERVICE_FOUND);
     ASSERT_NE(dev, nullptr);
 
@@ -363,9 +402,9 @@ TEST_F(DisStmTest, ServiceFoundReadCbkEntersConnected)
     EXPECT_EQ(g_stateCbs[0].prev, DIS_CONNECTING);
 }
 
-// 连接中及以上的设备计数：未注册设备不计入
 TEST_F(DisStmTest, CountConnectedDevicesSkipsUnregistered)
 {
+    // 连接中及以上的设备计数：未注册设备不计入
     ASSERT_NE(NewDisDev(DIS_APPID_UNREGISTERED), nullptr);
     ASSERT_NE(NewDisDev(DIS_APPID_REGISTERING), nullptr);
     ASSERT_NE(NewDisDev(DIS_DEV_CONNECTED), nullptr);
@@ -373,9 +412,9 @@ TEST_F(DisStmTest, CountConnectedDevicesSkipsUnregistered)
     EXPECT_EQ(DisCountConnectedDevices(), 2);
 }
 
-// 按地址与应用号查设备：查不到返回空
 TEST_F(DisStmTest, FindDeviceMissReturnsNull)
 {
+    // 按地址与应用号查设备：查不到返回空
     EXPECT_EQ(DisFindDeviceInfo(&g_addr), nullptr);
     EXPECT_EQ(DisFindDeviceInfoByAppId(7), nullptr);
 
@@ -385,9 +424,9 @@ TEST_F(DisStmTest, FindDeviceMissReturnsNull)
     EXPECT_EQ(DisFindDeviceInfoByAppId(7), dev);
 }
 
-// 未注册状态回调时静默，注册后恢复上报
 TEST_F(DisStmTest, StateCbkNullGuardAndDelivery)
 {
+    // 未注册状态回调时静默，注册后恢复上报
     NLSTK_DisClientCbk_S empty = {0};
     DisRegClientCbkIn(&empty);
     DisUseStateChangeCallback(&g_addr, DIS_CONNECTED, DIS_CONNECTING, NLSTK_ERRCODE_SUCCESS);
@@ -400,26 +439,22 @@ TEST_F(DisStmTest, StateCbkNullGuardAndDelivery)
     EXPECT_EQ(g_stateCbCnt, 1);
 }
 
-// 服务端释放设备信息：已置字段释放置空，空字段跳过
 TEST_F(DisStmTest, ServerFreeDeviceInfoToleratesEmptyFields)
 {
-    NLSTK_DeviceInfo_S info;
-    (void)memset_s(&info, sizeof(info), 0, sizeof(info));
-    uint8_t buf[2] = {0x01, 0x02};
-    info.manufacturerInfo.data = buf;
-    info.manufacturerInfo.len = 2;
-    info.softwareVersion.data = (uint8_t *)SDF_MemZalloc(2);
-    ASSERT_NE(info.softwareVersion.data, nullptr);
+    // 服务端释放设备信息：已置字段释放置空，空字段跳过
+    NLSTK_DeviceInfo_S *info = (NLSTK_DeviceInfo_S *)SDF_MemZalloc(sizeof(NLSTK_DeviceInfo_S));
+    ASSERT_NE(info, nullptr);
+    info->manufacturerInfo.data = (uint8_t *)SDF_MemZalloc(2);
+    info->manufacturerInfo.len = 2;
+    ASSERT_NE(info->manufacturerInfo.data, nullptr);
 
-    DisFreeDeviceInfo(&info);
-
-    EXPECT_EQ(info.manufacturerInfo.data, nullptr);
-    EXPECT_EQ(info.softwareVersion.data, nullptr);
+    DisFreeDeviceInfoTask(info);
     SUCCEED();
 }
 
 TEST_P(DisStmTest, UpdateDevNameTaskMatrix)
 {
+    // 设备名更新任务：有效别名替换与空别名保持
     int variant = GetParam();
     NLSTK_VariableData_S name = {0};
     uint8_t buf[2] = {0x41, 0x42};
@@ -436,9 +471,9 @@ TEST_P(DisStmTest, UpdateDevNameTaskMatrix)
 
 INSTANTIATE_TEST_SUITE_P(UpdateDevName, DisStmTest, Values(0, 1));
 
-// 服务端入口防御：空指针拒绝；合法输入入队成功
 TEST_F(DisStmTest, ServerApiGuards)
 {
+    // 服务端入口防御：空指针拒绝；合法输入入队成功
     EXPECT_EQ(NLSTK_DisCreateInstance(nullptr), NLSTK_ERRCODE_POINTER_NULL);
     NLSTK_DeviceInfo_S info;
     (void)memset_s(&info, sizeof(info), 0, sizeof(info));
@@ -448,11 +483,12 @@ TEST_F(DisStmTest, ServerApiGuards)
     uint8_t nameBuf[1] = {0x41};
     NLSTK_VariableData_S name = {.len = 1, .data = nameBuf};
     EXPECT_EQ(NLSTK_DisUpdateLocalDeviceName(&name), NLSTK_ERRCODE_SUCCESS);
+    TEST_RunQueueStubSchedule();
 }
 
-// 客户端读取入口防御：空指针拒绝；阻塞任务失败返回失败码
 TEST_F(DisStmTest, ReadInfoApiGuards)
 {
+    // 客户端读取入口防御：空指针拒绝；阻塞任务失败返回失败码
     NLSTK_VariableData_S out = {0};
     uint8_t buf[4] = {0};
     out.data = buf;

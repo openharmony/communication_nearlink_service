@@ -59,6 +59,24 @@ NLSTK_Errcode_E g_readRet;
 int g_notifyCnt;
 BasPropertyType_E g_notifyType;
 int g_freeSvcCnt;
+int g_postCnt;
+
+uint32_t CountingQueueStub(SDF_WorkCb cb, void *arg, SDF_FreeWorkArg freeCb)
+{
+    g_postCnt++;
+    return TEST_SchedulePostTaskQueueStub(cb, arg, freeCb);
+}
+
+struct CfgdbGuard {
+    bool on;
+    explicit CfgdbGuard(bool enable) : on(enable) {}
+    ~CfgdbGuard()
+    {
+        if (on) {
+            CfgdbDeinit();
+        }
+    }
+};
 
 void ResetCapture()
 {
@@ -66,6 +84,7 @@ void ResetCapture()
     g_readCnt = 0;
     g_notifyCnt = 0;
     g_freeSvcCnt = 0;
+    g_postCnt = 0;
     (void)memset_s(g_stateCbs, sizeof(g_stateCbs), 0, sizeof(g_stateCbs));
 }
 
@@ -218,26 +237,27 @@ protected:
     }
 };
 
-// 各状态下投递未定义事件：状态不动、不上报
 TEST_P(BasStmTest, IgnoredEventKeepsState)
 {
+    // 各状态下投递未定义事件：状态不动、不上报
     uint8_t state = GetParam();
     BasDeviceInfo_S *dev = NewBasDev(state, {});
     ASSERT_NE(dev, nullptr);
 
-    BasClientStmCall(dev, Ev(BAS_ON_REGISTERED_CBK));
+    BasClientStmCall(dev, Ev(BAS_ON_NOTIFY_PROPERTY));
 
     EXPECT_EQ(dev->state, state);
     EXPECT_EQ(g_stateCbCnt, 0);
 }
 
 INSTANTIATE_TEST_SUITE_P(DefaultEvent, BasStmTest,
-    Values(BAS_APPID_UNREGISTERED, BAS_LINK_DISCONNECTED, BAS_LINK_CONNECTING, BAS_SERVICE_FOUND,
-        BAS_READ_PROPERTY, BAS_SET_NOTIFICATION, BAS_DEVICE_CONNECTED, BAS_DEVICE_DISCONNECTED));
+    Values(BAS_APPID_UNREGISTERED, BAS_APPID_REGISTERING, BAS_LINK_DISCONNECTED, BAS_LINK_CONNECTING,
+        BAS_SERVICE_FOUND, BAS_READ_PROPERTY, BAS_SET_NOTIFICATION, BAS_DEVICE_CONNECTED,
+        BAS_DEVICE_DISCONNECTED));
 
-// 未注册状态收到连接请求：登记注册中并上报连接开始，注册动作入队待跑
 TEST_F(BasStmTest, UnregUserConnectEntersRegistering)
 {
+    // 未注册状态收到连接请求：登记注册中并上报连接开始，注册动作入队待跑
     BasDeviceInfo_S *dev = NewBasDev(BAS_APPID_UNREGISTERED, {});
     ASSERT_NE(dev, nullptr);
 
@@ -250,9 +270,9 @@ TEST_F(BasStmTest, UnregUserConnectEntersRegistering)
     EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_SUCCESS);
 }
 
-// 注册中投递失败：退回已断开并带任务失败码上报
 TEST_F(BasStmTest, RegisteringConnectFailWhenPostFail)
 {
+    // 注册中投递失败：退回已断开并带任务失败码上报
     BasDeviceInfo_S *dev = NewBasDev(BAS_APPID_REGISTERING, {});
     ASSERT_NE(dev, nullptr);
     MakePostTaskFail();
@@ -266,9 +286,9 @@ TEST_F(BasStmTest, RegisteringConnectFailWhenPostFail)
     EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_TASK_FAIL);
 }
 
-// 注册回调带回非法 appId：退回已断开并带参数错误上报
 TEST_F(BasStmTest, RegisteringCbkWithNegAppIdFallsBack)
 {
+    // 注册回调带回非法 appId：退回已断开并带参数错误上报
     BasDeviceInfo_S *dev = NewBasDev(BAS_APPID_REGISTERING, {});
     ASSERT_NE(dev, nullptr);
     int32_t appId = -1;
@@ -281,9 +301,9 @@ TEST_F(BasStmTest, RegisteringCbkWithNegAppIdFallsBack)
     EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_PARAM_ERR);
 }
 
-// 注册回调带回合法 appId：走完未链接→连接中迁移链
 TEST_F(BasStmTest, RegisteringCbkWithValidAppIdAdvancesToLinkConnecting)
 {
+    // 注册回调带回合法 appId：走完未链接→连接中迁移链
     int32_t appId = -1;
     NLSTK_SsapAppClientCb_S cbk = {0};
     ASSERT_EQ(NLSTK_SsapClientRegApp(&appId, &cbk, &g_addr), NLSTK_ERRCODE_SUCCESS);
@@ -301,10 +321,13 @@ TEST_F(BasStmTest, RegisteringCbkWithValidAppIdAdvancesToLinkConnecting)
     EXPECT_NE(BasFindDeviceInfo(&g_addr), nullptr);
 }
 
-// 已注册未链接时重复连接推进：只迁状态不再补上报
 TEST_F(BasStmTest, LinkDisconnectedUserConnectingMovesQuietly)
 {
-    BasDeviceInfo_S *dev = NewBasDev(BAS_LINK_DISCONNECTED, {});
+    // 已注册未链接时重复连接推进：只迁状态不再补上报
+    int32_t appId = -1;
+    NLSTK_SsapAppClientCb_S cbk = {0};
+    ASSERT_EQ(NLSTK_SsapClientRegApp(&appId, &cbk, &g_addr), NLSTK_ERRCODE_SUCCESS);
+    BasDeviceInfo_S *dev = NewBasDev(BAS_LINK_DISCONNECTED, {}, appId);
     ASSERT_NE(dev, nullptr);
 
     BasClientStmCall(dev, Ev(BAS_ON_USER_CONNECTING));
@@ -315,6 +338,7 @@ TEST_F(BasStmTest, LinkDisconnectedUserConnectingMovesQuietly)
 
 TEST_P(BasStmTest, LinkConnectingEventMatrix)
 {
+    // 连接中状态的事件矩阵：建链成败、链路通断、缺负载与主动断开各归其位
     int variant = GetParam();
     BasDeviceInfo_S *dev = NewBasDev(BAS_LINK_CONNECTING, {});
     ASSERT_NE(dev, nullptr);
@@ -367,6 +391,7 @@ INSTANTIATE_TEST_SUITE_P(LinkConnect, BasStmTest, Values(0, 1, 2, 3, 4, 5));
 
 TEST_P(BasStmTest, ServiceFoundEventMatrix)
 {
+    // 服务发现态的事件矩阵：请求失败、回调缺负载、服务无效、建档成功与主动断开
     int variant = GetParam();
     NLSTK_SsapPrty_S props[5];
     NLSTK_SsapServ_S serv;
@@ -435,13 +460,16 @@ INSTANTIATE_TEST_SUITE_P(ServiceFound, BasStmTest, Values(0, 1, 2, 3, 4, 5, 6));
 
 TEST_P(BasStmTest, ReadPropertyMultiReadMatrix)
 {
+    // 读属性态的合并/逐个读选择：多读开关、句柄数量、上限与失败收口
     int variant = GetParam();
+    EXPECT_CALL(scheduleMock, SchedulePostTask).WillRepeatedly(CountingQueueStub);
     bool multiOn = (variant != 2 && variant != 6);
     if (multiOn) {
         ASSERT_EQ(CfgdbInit(), 0u);
         NLSTK_ManufacturerAbility_S ability = {.ability[0] = 0x02};
         (void)NLSTK_CfgdbSetManufacturerAbility(&g_addr, &ability);
     }
+    CfgdbGuard guard(multiOn);
     std::initializer_list<uint16_t> two = {0x21, 0x22};
     std::initializer_list<uint16_t> three = {0x31, 0x32, 0x33};
     std::initializer_list<uint16_t> many = {0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39};
@@ -464,20 +492,20 @@ TEST_P(BasStmTest, ReadPropertyMultiReadMatrix)
     if (variant >= 4) {
         MakePostTaskFail();
     }
+    g_postCnt = 0;
 
     BasClientStmCall(dev, Ev(BAS_ON_USER_CONNECTING));
 
     if (variant <= 3) {
         uint16_t expectLast = (variant == 0) ? 0x22 : ((variant == 1) ? 0x21 : ((variant == 2) ? 0x33 : 0x39));
+        int expectPosts = (variant == 0) ? 1 : ((variant == 1) ? 1 : ((variant == 2) ? 3 : 9));
         EXPECT_EQ(dev->lastReadHandle, expectLast);
         EXPECT_EQ(dev->state, BAS_READ_PROPERTY);
         EXPECT_EQ(g_stateCbCnt, 0);
+        EXPECT_EQ(g_postCnt, expectPosts);
     } else {
         // 依赖调用失败：断开并清理设备
         AssertRemoved();
-    }
-    if (multiOn) {
-        CfgdbDeinit();
     }
 }
 
@@ -485,6 +513,7 @@ INSTANTIATE_TEST_SUITE_P(ReadPropertyMulti, BasStmTest, Values(0, 1, 2, 3, 4, 5,
 
 TEST_P(BasStmTest, ReadPropertyCbkMatrix)
 {
+    // 读属性回调矩阵：缺负载、五类句柄命中、超长拒绝、收口推进与未命中
     int variant = GetParam();
     BasDeviceInfo_S *dev = NewBasDev(BAS_READ_PROPERTY, {});
     ASSERT_NE(dev, nullptr);
@@ -553,6 +582,7 @@ INSTANTIATE_TEST_SUITE_P(ReadPropertyCbk, BasStmTest, Values(0, 1, 2, 3, 4, 5, 6
 
 TEST_P(BasStmTest, SetNotificationMatrix)
 {
+    // 订阅通知态矩阵：订阅成败、回调异常、属性通知与断链清理
     int variant = GetParam();
     BasDeviceInfo_S *dev = NewBasDev(BAS_SET_NOTIFICATION, {});
     ASSERT_NE(dev, nullptr);
@@ -639,6 +669,7 @@ INSTANTIATE_TEST_SUITE_P(SetNotification, BasStmTest, Values(0, 1, 2, 3, 4, 5, 6
 
 TEST_P(BasStmTest, ConnectedAndDisconnectedMatrix)
 {
+    // 已连接与已断开态矩阵：推进、断链、用户断开与非断链事件
     int variant = GetParam();
     uint8_t link = SSAP_CONNECT_STATE_DISCONNECTED;
     BasDeviceInfo_S *dev = NewBasDev((variant <= 1) ? BAS_DEVICE_CONNECTED : BAS_DEVICE_DISCONNECTED, {});
@@ -675,17 +706,17 @@ TEST_P(BasStmTest, ConnectedAndDisconnectedMatrix)
 
 INSTANTIATE_TEST_SUITE_P(ConnectedDisconnected, BasStmTest, Values(0, 1, 2, 3, 4));
 
-// 查询连接设备数时任务被阻塞超时：向上返回超时错误码
 TEST_F(BasStmTest, ConnectedDeviceNumTimeout)
 {
+    // 查询连接设备数时任务被阻塞超时：向上返回超时错误码
     EXPECT_CALL(scheduleMock, SchedulePostTaskBlocked).WillRepeatedly(Return(NLSTK_ERRCODE_TASK_TIMEOUT));
     uint8_t num = 0;
     EXPECT_EQ(NLSTK_GetConnectedBasDeviceNum(&num), NLSTK_ERRCODE_TASK_TIMEOUT);
 }
 
-// 连接入口：空指针拒绝；陌生地址建档并触发注册流程
 TEST_F(BasStmTest, ConnectTaskGuardsAndCreate)
 {
+    // 连接入口：空指针拒绝；陌生地址建档并触发注册流程
     BasConnectTask(nullptr);
     SLE_Addr_S strange = {.type = PUBLIC_ADDRESS, .addr = {0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F}};
     BasConnectTask(&strange);
@@ -694,9 +725,9 @@ TEST_F(BasStmTest, ConnectTaskGuardsAndCreate)
     EXPECT_EQ(dev->state, BAS_APPID_REGISTERING);
 }
 
-// 断开入口：空指针与陌生地址拒绝；未连接设备只记日志，已连接设备走断开迁移
 TEST_F(BasStmTest, DisconnectTaskGuards)
 {
+    // 断开入口：空指针与陌生地址拒绝；未连接设备只记日志，已连接设备走断开迁移
     BasDisconnectTask(nullptr);
     SLE_Addr_S strange = {.type = PUBLIC_ADDRESS, .addr = {0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F}};
     BasDisconnectTask(&strange);

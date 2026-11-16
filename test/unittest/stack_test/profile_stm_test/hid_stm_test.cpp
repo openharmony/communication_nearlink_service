@@ -33,6 +33,7 @@
 #include "nlstk_cfgdb_api.h"
 
 #include "hid_def.h"
+#include "hid_client_init.h"
 #include "hid_type.h"
 #include "hid_stm.h"
 #include "hid_common.h"
@@ -42,6 +43,10 @@
 
 using namespace testing;
 using namespace testing::ext;
+
+extern "C" {
+void HidFreeHidInformation(void *ptr);
+}
 
 namespace {
 constexpr int MAX_RECORD = 8;
@@ -57,12 +62,41 @@ int g_stateCbCnt;
 int g_readCnt;
 HidPropertyType_E g_readType;
 int g_notifyCnt;
+int g_postCnt;
+
+uint32_t CountingQueueStub(SDF_WorkCb cb, void *arg, SDF_FreeWorkArg freeCb)
+{
+    g_postCnt++;
+    return TEST_SchedulePostTaskQueueStub(cb, arg, freeCb);
+}
+
+struct CfgdbGuard {
+    bool on;
+    explicit CfgdbGuard(bool enable) : on(enable) {}
+    ~CfgdbGuard()
+    {
+        if (on) {
+            CfgdbDeinit();
+        }
+    }
+};
+
+int32_t RegisterRealApp()
+{
+    int32_t appId = -1;
+    NLSTK_SsapAppClientCb_S cbk = {0};
+    if (NLSTK_SsapClientRegApp(&appId, &cbk, &g_addr) != NLSTK_ERRCODE_SUCCESS) {
+        return -1;
+    }
+    return appId;
+}
 
 void ResetCapture()
 {
     g_stateCbCnt = 0;
     g_readCnt = 0;
     g_notifyCnt = 0;
+    g_postCnt = 0;
     (void)memset_s(g_stateCbs, sizeof(g_stateCbs), 0, sizeof(g_stateCbs));
 }
 
@@ -194,9 +228,9 @@ protected:
     }
 };
 
-// 未初始化收到连接请求：迁到初始化态并上报连接开始
 TEST_F(HidStmTest, UninitUserConnectEntersInit)
 {
+    // 未初始化收到连接请求：迁到初始化态并上报连接开始
     HidDevice_S *dev = NewHidDev(HID_STATE_UNINIT);
     ASSERT_NE(dev, nullptr);
 
@@ -210,6 +244,7 @@ TEST_F(HidStmTest, UninitUserConnectEntersInit)
 
 TEST_P(HidStmTest, InitStateMatrix)
 {
+    // 初始化态矩阵：注册投递失败、非法与合法 appId 回调
     int variant = GetParam();
     HidDevice_S *dev = NewHidDev(HID_STATE_INIT);
     ASSERT_NE(dev, nullptr);
@@ -229,9 +264,10 @@ TEST_P(HidStmTest, InitStateMatrix)
         EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_PARAM_ERR);
     } else {
         // 注册回调带回合法 appId：迁到建链态继续推进
-        appId = 0;
+        appId = RegisterRealApp();
+        ASSERT_GE(appId, 0);
         HidStateMachineCall(dev, Ev(HID_ON_REGISTER_APP, &appId));
-        EXPECT_EQ(dev->appId, 0);
+        EXPECT_EQ(dev->appId, appId);
         EXPECT_EQ(dev->state, HID_STATE_CREATE_LINK);
         EXPECT_EQ(g_stateCbCnt, 0);
     }
@@ -241,6 +277,7 @@ INSTANTIATE_TEST_SUITE_P(InitState, HidStmTest, Values(0, 1, 2));
 
 TEST_P(HidStmTest, CreateLinkStateMatrix)
 {
+    // 建链态矩阵：建链拒绝、链路通断、缺负载与主动断开
     int variant = GetParam();
     HidDevice_S *dev = NewHidDev(HID_STATE_CREATE_LINK);
     ASSERT_NE(dev, nullptr);
@@ -280,10 +317,14 @@ INSTANTIATE_TEST_SUITE_P(CreateLink, HidStmTest, Values(0, 1, 2, 3, 4));
 
 TEST_P(HidStmTest, DescAndIndexReadMatrix)
 {
+    // 描述符与索引读选择：多读开关、句柄构成与失败收口
     int variant = GetParam();
-    if (variant != 3) {
+    EXPECT_CALL(scheduleMock, SchedulePostTask).WillRepeatedly(CountingQueueStub);
+    bool multiOn = (variant != 3);
+    if (multiOn) {
         EnableMultiRead();
     }
+    CfgdbGuard guard(multiOn);
     HidDevice_S *dev = NewHidDev(HID_STATE_READ_PROPERTY);
     ASSERT_NE(dev, nullptr);
 
@@ -304,11 +345,13 @@ TEST_P(HidStmTest, DescAndIndexReadMatrix)
         MakePostTaskFail();
     }
 
+    g_postCnt = 0;
     HidStateMachineCall(dev, Ev(HID_ON_USER_CONNECTING));
 
-    if (variant == 0 || variant == 3) {
-        // 收口句柄取末位索引
+    if (variant == 0) {
+        // 合并读一次投递，收口句柄取末位索引
         EXPECT_EQ(dev->lastReadHandle, 0x22);
+        EXPECT_EQ(g_postCnt, 1);
         EXPECT_EQ(g_stateCbCnt, 0);
     } else if (variant == 1) {
         EXPECT_EQ(dev->lastReadHandle, 0x22);
@@ -316,13 +359,16 @@ TEST_P(HidStmTest, DescAndIndexReadMatrix)
     } else if (variant == 2) {
         // 逐个读描述符不更新收口句柄
         EXPECT_EQ(dev->lastReadHandle, 0);
+        EXPECT_EQ(g_postCnt, 1);
+        EXPECT_EQ(g_stateCbCnt, 0);
+    } else if (variant == 3) {
+        // 多读开关关：描述符与索引逐个读共三次投递
+        EXPECT_EQ(dev->lastReadHandle, 0x22);
+        EXPECT_EQ(g_postCnt, 3);
         EXPECT_EQ(g_stateCbCnt, 0);
     } else {
         // 依赖调用失败：上报断开并清理设备
         AssertRemoved();
-    }
-    if (variant != 3) {
-        CfgdbDeinit();
     }
 }
 
@@ -345,10 +391,13 @@ void FillReportIndexProp(NLSTK_SsapClientReadPropertyInfo_S *prop, uint8_t *data
 
 TEST_P(HidStmTest, ReportInfoReadMatrix)
 {
+    // 报告信息读矩阵：报告数量、合并上限截断与解析失败
     int variant = GetParam();
-    if (variant != 2) {
+    bool multiOn = (variant != 2);
+    if (multiOn) {
         EnableMultiRead();
     }
+    CfgdbGuard guard(multiOn);
     HidDevice_S *dev = NewHidDev(HID_STATE_READ_PROPERTY);
     ASSERT_NE(dev, nullptr);
     dev->lastReadHandle = 0x50;
@@ -371,10 +420,19 @@ TEST_P(HidStmTest, ReportInfoReadMatrix)
         prop.value.len = 4;
     }
 
+    g_postCnt = 0;
     HidStateMachineCall(dev, Ev(HID_ON_READ_PROPERTY, &readMsg));
 
-    if (variant == 0 || variant == 1 || variant == 2) {
+    if (variant == 0) {
+        // 仅一个报告：逐个读一次投递
         EXPECT_EQ(dev->lastReadHandle, 0x50);
+        EXPECT_EQ(g_postCnt, 1);
+        EXPECT_EQ(g_stateCbCnt, 0);
+    } else if (variant == 1 || variant == 2) {
+        EXPECT_EQ(dev->lastReadHandle, 0x50);
+        if (variant == 2) {
+            EXPECT_EQ(g_postCnt, 2);
+        }
         EXPECT_EQ(g_stateCbCnt, 0);
     } else if (variant == 3) {
         // 报告数量超出合并上限：截到上限，收口取第十六个报告句柄
@@ -384,15 +442,13 @@ TEST_P(HidStmTest, ReportInfoReadMatrix)
         // 解析或依赖调用失败：上报断开并清理设备
         AssertRemoved();
     }
-    if (variant != 2) {
-        CfgdbDeinit();
-    }
 }
 
 INSTANTIATE_TEST_SUITE_P(ReportInfoRead, HidStmTest, Values(0, 1, 2, 3, 4, 5));
 
 TEST_P(HidStmTest, ConnectedReadCbkMatrix)
 {
+    // 已连接态读回调：报告、描述符、工作状态与未知属性
     int variant = GetParam();
     HidDevice_S *dev = NewHidDev(HID_STATE_CONNECTED);
     ASSERT_NE(dev, nullptr);
@@ -433,18 +489,24 @@ TEST_P(HidStmTest, ConnectedReadCbkMatrix)
 
 INSTANTIATE_TEST_SUITE_P(ConnectedReadCbk, HidStmTest, Values(0, 1, 2, 3));
 
-// 空指针直接释放不崩溃
 TEST_F(HidStmTest, FreeHidInformationToleratesNull)
 {
+    // 空指针直接释放不崩溃
     HidFreeHidInformation(nullptr);
     HidFreeWriteParam(nullptr);
     HidFreeReport(nullptr);
+
+    HidInformation_S *info = (HidInformation_S *)SDF_MemZalloc(sizeof(HidInformation_S));
+    ASSERT_NE(info, nullptr);
+    info->reportInfo = SDF_MemZalloc(sizeof(HidReportInfo_S));
+    ASSERT_NE(info->reportInfo, nullptr);
+    HidFreeHidInformation(info);
     SUCCEED();
 }
 
-// 读属性入口防御：空地址、越界类型、报告类属性缺标识均被拒绝
 TEST_F(HidStmTest, ReadPropertyApiGuards)
 {
+    // 读属性入口防御：空地址、越界类型、报告类属性缺标识均被拒绝
     HidReportIdAndType_S idAndType = {.reportId = 1, .reportType = HID_INPUT_REPORT_TYPE};
     EXPECT_EQ(HidReadProperty(nullptr, HID_INPUT_REPORT_INFO, &idAndType), NLSTK_ERRCODE_POINTER_NULL);
     EXPECT_EQ(HidReadProperty(&g_addr, HID_PROPERTY_TYPE_BUFF, nullptr), NLSTK_ERRCODE_PARAM_ERR);
@@ -452,9 +514,9 @@ TEST_F(HidStmTest, ReadPropertyApiGuards)
     EXPECT_EQ(HidReadProperty(&g_addr, HID_WORK_STATUS_INDICATION, nullptr), NLSTK_ERRCODE_SUCCESS);
 }
 
-// 阻塞式接口超时与失败：向上返回对应错误码
 TEST_F(HidStmTest, BlockedApiTimeoutAndFail)
 {
+    // 阻塞式接口超时与失败：向上返回对应错误码
     HidInformation_S *info = nullptr;
     HidFreeFunc freeFunc = nullptr;
     SLE_Addr_S *addrs = nullptr;
@@ -464,13 +526,18 @@ TEST_F(HidStmTest, BlockedApiTimeoutAndFail)
     EXPECT_EQ(HidGetInformation(&g_addr, &info, &freeFunc), NLSTK_ERRCODE_TASK_TIMEOUT);
     EXPECT_EQ(HidGetConnectedDevice(&addrs, &num, &freeFunc), NLSTK_ERRCODE_TASK_TIMEOUT);
 
+    EXPECT_EQ(HidGetInformation(nullptr, &info, &freeFunc), NLSTK_ERRCODE_POINTER_NULL);
+    EXPECT_EQ(HidGetInformation(&g_addr, nullptr, &freeFunc), NLSTK_ERRCODE_POINTER_NULL);
+    EXPECT_EQ(HidGetConnectedDevice(nullptr, &num, &freeFunc), NLSTK_ERRCODE_POINTER_NULL);
+
     EXPECT_CALL(scheduleMock, SchedulePostTaskBlocked).WillRepeatedly(TEST_SchedulePostTaskBlockedStubFail);
     EXPECT_EQ(HidGetInformation(&g_addr, &info, &freeFunc), NLSTK_ERRCODE_TASK_FAIL);
+    TEST_RunQueueStubSchedule();
 }
 
-// 连接状态查询：未建档/未初始化按断开报，已连接按连接报，其余按连接中报
 TEST_F(HidStmTest, ConnectStateInnerMapping)
 {
+    // 连接状态查询：未建档/未初始化按断开报，已连接按连接报，其余按连接中报
     HidGetConnStateParam_S param;
     (void)memset_s(&param, sizeof(param), 0, sizeof(param));
     (void)memcpy_s(&param.addr, sizeof(SLE_Addr_S), &g_addr, sizeof(SLE_Addr_S));
@@ -489,9 +556,9 @@ TEST_F(HidStmTest, ConnectStateInnerMapping)
     }
 }
 
-// 回调未注册时模块内部上报全部静默，注册后恢复上报
 TEST_F(HidStmTest, CbkNullGuardsAndDelivery)
 {
+    // 回调未注册时模块内部上报全部静默，注册后恢复上报
     HidClientCallBack_S empty = {0};
     HidSetUserCbk(&empty);
     HidReadCbk(&g_addr, HID_INPUT_REPORT_INFO, nullptr, NLSTK_ERRCODE_SUCCESS);
@@ -511,9 +578,9 @@ TEST_F(HidStmTest, CbkNullGuardsAndDelivery)
     EXPECT_EQ(g_readCnt, 1);
 }
 
-// 按连接状态统计与罗列设备：只取匹配状态，目标容量不足时截断
 TEST_F(HidStmTest, DeviceNumAndListByState)
 {
+    // 按连接状态统计与罗列设备：只取匹配状态，目标容量不足时截断
     HidDevice_S *devs[3];
     uint8_t states[] = {HID_STATE_CONNECTED, HID_STATE_CONNECTED, HID_STATE_INIT};
     for (size_t i = 0; i < sizeof(states); i++) {
@@ -530,22 +597,22 @@ TEST_F(HidStmTest, DeviceNumAndListByState)
     EXPECT_EQ(memcmp(&addrs[0], &g_addr, sizeof(SLE_Addr_S)), 0);
 }
 
-// 连接内层任务：陌生地址建档，重复调用不重复建档
 TEST_F(HidStmTest, ConnectInnerCreatesAndReuses)
 {
+    // 连接内层任务：陌生地址建档，重复调用不重复建档
     SLE_Addr_S strange = {.type = PUBLIC_ADDRESS, .addr = {0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F}};
     HidConnectInner(&strange);
     HidDevice_S *dev = HidFindDeviceByAddr(&strange);
     ASSERT_NE(dev, nullptr);
-    EXPECT_EQ(dev->state, HID_STATE_UNINIT);
+    EXPECT_EQ(dev->state, HID_STATE_INIT);
 
     HidConnectInner(&strange);
-    EXPECT_EQ(HidGetDeviceNum(HID_STATE_UNINIT), 1);
+    EXPECT_EQ(HidGetDeviceNum(HID_STATE_INIT), 1);
 }
 
-// 属性类型查表：标准与小端序表项命中各自类型，未知名落空
 TEST_F(HidStmTest, PropertyTypeUuidTable)
 {
+    // 属性类型查表：标准与小端序表项命中各自类型，未知名落空
     EXPECT_EQ(HidGetPropertyTypeByUuid(HID_REPORT_MAP_UUID), HID_TYPE_AND_FORMAT_DESC);
     EXPECT_EQ(HidGetPropertyTypeByUuid(HID_WORK_STATE_UUID), HID_WORK_STATUS_INDICATION);
     EXPECT_EQ(HidGetPropertyTypeByUuid(HID_REPORT_INDEX_UUID), HID_REPORT_INDEX_INFO);
@@ -555,9 +622,9 @@ TEST_F(HidStmTest, PropertyTypeUuidTable)
     EXPECT_EQ(HidGetPropertyTypeByUuid(0xFFFF), HID_PROPERTY_TYPE_BUFF);
 }
 
-// 值转换：工作状态取单字节；报告值拷贝数据；空值与未知类型返回空
 TEST_F(HidStmTest, ValueConvertMatrix)
 {
+    // 值转换：工作状态取单字节；报告值拷贝数据；空值与未知类型返回空
     uint8_t workStatus = 0x64;
     NLSTK_VariableData_S *val = HidValueConvert(HID_WORK_STATUS_INDICATION, &workStatus);
     ASSERT_NE(val, nullptr);

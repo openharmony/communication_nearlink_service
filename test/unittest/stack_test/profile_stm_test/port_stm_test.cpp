@@ -32,6 +32,8 @@
 
 #include "nlstk_port_def.h"
 #include "port_type.h"
+#include "port_client_init.h"
+#include "port_server_init.h"
 #include "port_stm.h"
 #include "port_client.h"
 #include "port_server.h"
@@ -39,6 +41,10 @@
 
 using namespace testing;
 using namespace testing::ext;
+
+extern "C" {
+SDF_Vector_S *g_portPrivateList;
+}
 
 namespace {
 constexpr int MAX_RECORD = 8;
@@ -51,8 +57,6 @@ struct PortStateRecord {
 };
 PortStateRecord g_stateCbs[MAX_RECORD];
 int g_stateCbCnt;
-
-extern SDF_Vector_S *g_portPrivateList;
 
 void ResetCapture()
 {
@@ -72,7 +76,9 @@ void CaptureStateCbk(SLE_Addr_S *addr, NLSTK_PortConnectState_E cur, NLSTK_PortC
 // 取已登记设备并把状态机摆到指定状态；建档期的回调不计入用例断言
 PortInfoCache_S *GrabPortDev(uint8_t state, int32_t appId = -1)
 {
-    PortConnectInner(&g_addr);
+    NLSTK_ConnAddrParam_S connAddr = {0};
+    connAddr.addr = g_addr;
+    PortConnectInner(&connAddr);
     PortInfoCache_S *dev = PortFindInfoCacheByAddr(&g_addr);
     if (dev == nullptr) {
         return nullptr;
@@ -142,9 +148,9 @@ protected:
     }
 };
 
-// 空闲收到连接请求：进入注册态并上报连接开始
 TEST_F(PortStmTest, IdleUserConnectEntersRegistering)
 {
+    // 空闲收到连接请求：进入注册态并上报连接开始
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_IDLE);
     ASSERT_NE(dev, nullptr);
 
@@ -156,9 +162,9 @@ TEST_F(PortStmTest, IdleUserConnectEntersRegistering)
     EXPECT_EQ(g_stateCbs[0].prev, PORT_DISCONNECTED);
 }
 
-// 注册请求投递失败：上报失败并清理缓存
 TEST_F(PortStmTest, RegisterEntryPostFailCleansUp)
 {
+    // 注册请求投递失败：上报失败并清理缓存
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_REGISTER_APP);
     ASSERT_NE(dev, nullptr);
     MakePostTaskFail();
@@ -172,10 +178,15 @@ TEST_F(PortStmTest, RegisterEntryPostFailCleansUp)
 
 TEST_P(PortStmTest, RegisterAppCbkMatrix)
 {
+    // 注册回调矩阵：非法 appId 清理、合法 appId 进入建链与未定义事件
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_REGISTER_APP);
     ASSERT_NE(dev, nullptr);
-    int32_t appId = (variant == 0) ? -1 : 0;
+    int32_t appId = -1;
+    if (variant == 1) {
+        NLSTK_SsapAppClientCb_S cbk = {0};
+        ASSERT_EQ(NLSTK_SsapClientRegApp(&appId, &cbk, &g_addr), NLSTK_ERRCODE_SUCCESS);
+    }
 
     if (variant == 0) {
         // 注册回调带回非法 appId：上报参数错误并清理缓存
@@ -199,6 +210,7 @@ INSTANTIATE_TEST_SUITE_P(RegisterAppCbk, PortStmTest, Values(0, 1, 2));
 
 TEST_P(PortStmTest, GetServiceMatrix)
 {
+    // 取服务态矩阵：首次空服务转发现、二次失败清理、有效服务与断链
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_GET_SERVICE);
     ASSERT_NE(dev, nullptr);
@@ -248,6 +260,7 @@ INSTANTIATE_TEST_SUITE_P(GetService, PortStmTest, Values(0, 1, 2, 3, 4, 5));
 
 TEST_P(PortStmTest, FindServiceMatrix)
 {
+    // 发现服务态矩阵：发现成败、断链与主动断开
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_FIND_SERVICE);
     ASSERT_NE(dev, nullptr);
@@ -278,6 +291,7 @@ INSTANTIATE_TEST_SUITE_P(FindService, PortStmTest, Values(0, 1, 2, 3));
 
 TEST_P(PortStmTest, ReadPropertyMatrix)
 {
+    // 读属性态矩阵：缺负载、空端口清单、读失败、合法数据解析与断链
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_READ_PROPERTY);
     ASSERT_NE(dev, nullptr);
@@ -286,9 +300,17 @@ TEST_P(PortStmTest, ReadPropertyMatrix)
     PortConnStateMsg_S connMsg = {.state = SSAP_CONNECT_STATE_DISCONNECTED, .ret = NLSTK_ERRCODE_FAIL};
     uint8_t portBuf[22] = {0};
 
-    if (variant == 0 || variant == 1) {
-        // 读回调缺负载或缺属性：断开并清理缓存
+    if (variant == 0) {
+        // 读回调缺负载：断开并清理缓存
         PortStateMachineCall(dev, Ev(PORT_ON_READ_PROPERTY, nullptr));
+        AssertRemoved();
+        EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_POINTER_NULL);
+        return;
+    }
+    if (variant == 1) {
+        // 读回调缺属性：断开并清理缓存
+        PortReadPropertyMsg_S nullProp = {.property = nullptr, .ret = NLSTK_ERRCODE_SUCCESS};
+        PortStateMachineCall(dev, Ev(PORT_ON_READ_PROPERTY, &nullProp));
         AssertRemoved();
         EXPECT_EQ(g_stateCbs[0].err, NLSTK_ERRCODE_POINTER_NULL);
         return;
@@ -335,6 +357,7 @@ INSTANTIATE_TEST_SUITE_P(ReadProperty, PortStmTest, Values(0, 1, 2, 3, 4, 5, 6))
 
 TEST_P(PortStmTest, SetNtfMatrix)
 {
+    // 订阅通知态矩阵：订阅失败清理、异常回调仍连与断链
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_SET_NET);
     ASSERT_NE(dev, nullptr);
@@ -378,6 +401,7 @@ INSTANTIATE_TEST_SUITE_P(SetNtf, PortStmTest, Values(0, 1, 2, 3, 4));
 
 TEST_P(PortStmTest, ConnectedMatrix)
 {
+    // 已连接态矩阵：重复连接、断开、断链与端口变化通知
     int variant = GetParam();
     PortInfoCache_S *dev = GrabPortDev(PORT_STATE_CONNECTED);
     ASSERT_NE(dev, nullptr);
@@ -418,9 +442,9 @@ TEST_P(PortStmTest, ConnectedMatrix)
 
 INSTANTIATE_TEST_SUITE_P(Connected, PortStmTest, Values(0, 1, 2, 3, 4));
 
-// 阻塞式查询超时：向上返回超时错误码
 TEST_F(PortStmTest, BlockedQueryTimeout)
 {
+    // 阻塞式查询超时：向上返回超时错误码
     int state = 0;
     int num = 0;
     uint16_t portId = 0;
@@ -434,9 +458,9 @@ TEST_F(PortStmTest, BlockedQueryTimeout)
     EXPECT_EQ(NLSTK_PortGetConnectState(nullptr, &state), NLSTK_ERRCODE_POINTER_NULL);
 }
 
-// 服务端端口表：新端口入表，重复端口只换值，空指针入参被拒绝
 TEST_F(PortStmTest, ServerPortListAddDupDelete)
 {
+    // 服务端端口表：新端口入表，重复端口只换值，空指针入参被拒绝
     ASSERT_EQ(PortServerEnable(), NLSTK_ERRCODE_SUCCESS);
     ASSERT_NE(g_portPrivateList, nullptr);
     size_t empty = g_portPrivateList->size;
