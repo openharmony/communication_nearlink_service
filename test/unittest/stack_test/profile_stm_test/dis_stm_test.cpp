@@ -23,6 +23,7 @@
 #include "stack_cm_stub.h"
 #include "stack_dtap_mock.h"
 #include "stack_dtap_stub.h"
+#include "nlstk_ssap_app_link.h"
 
 #include "sdf_mem.h"
 #include "sdf_vector.h"
@@ -43,6 +44,7 @@
 
 using namespace testing;
 using namespace testing::ext;
+using namespace OHOS;
 
 namespace {
 constexpr int MAX_RECORD = 8;
@@ -342,9 +344,7 @@ TEST_F(DisStmTest, ConnectedWithCacheReadsSingleWhenMultiOff)
     EXPECT_EQ(g_stateCbCnt, 0);
 }
 
-TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
-{
-    TEST_F(DisStmTest, ConnectedWithEmptyCacheAdvancesToServiceFound)
+TEST_F(DisStmTest, ConnectedWithEmptyCacheAdvancesToServiceFound)
 {
     // 完整注册建链、缓存无服务：空服务回调仍推进到服务发现完成
     DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
@@ -361,7 +361,9 @@ TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
     EXPECT_EQ(g_stateCbCnt, 0);
 }
 
-// 链路断开清理：三个已建链状态一律上报并清理设备
+TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
+{
+    // 链路断开清理：三个已建链状态一律上报并清理设备
     uint8_t states[] = {DIS_LINK_CONNECTED, DIS_SERVICE_FOUND, DIS_DEV_CONNECTED};
     DisDeviceInfo_S *dev = NewDisDev(states[GetParam()]);
     ASSERT_NE(dev, nullptr);

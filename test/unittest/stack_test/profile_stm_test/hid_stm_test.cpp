@@ -23,6 +23,7 @@
 #include "stack_cm_stub.h"
 #include "stack_dtap_mock.h"
 #include "stack_dtap_stub.h"
+#include "nlstk_ssap_app_link.h"
 
 #include "sdf_mem.h"
 #include "sdf_vector.h"
@@ -43,6 +44,7 @@
 
 using namespace testing;
 using namespace testing::ext;
+using namespace OHOS;
 
 extern "C" {
 void HidFreeHidInformation(void *ptr);
@@ -498,7 +500,7 @@ TEST_F(HidStmTest, FreeHidInformationToleratesNull)
 
     HidInformation_S *info = (HidInformation_S *)SDF_MemZalloc(sizeof(HidInformation_S));
     ASSERT_NE(info, nullptr);
-    info->reportInfo = SDF_MemZalloc(sizeof(HidReportInfo_S));
+    info->reportInfo = (HidReportInfo_S *)SDF_MemZalloc(sizeof(HidReportInfo_S));
     ASSERT_NE(info->reportInfo, nullptr);
     HidFreeHidInformation(info);
     SUCCEED();
@@ -633,7 +635,7 @@ TEST_F(HidStmTest, ValueConvertMatrix)
     SDF_MemFree(val->data);
     SDF_MemFree(val);
 
-    HidReportInfo_S report = {0};
+    HidReportInfo_S report = {};
     report.reportInfoValue.len = 0;
     EXPECT_EQ(HidValueConvert(HID_OUTPUT_REPORT_INFO, &report), nullptr);
 

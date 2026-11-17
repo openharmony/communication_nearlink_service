@@ -23,6 +23,7 @@
 #include "stack_cm_stub.h"
 #include "stack_dtap_mock.h"
 #include "stack_dtap_stub.h"
+#include "nlstk_ssap_app_link.h"
 
 #include "sdf_mem.h"
 #include "sdf_vector.h"
@@ -41,6 +42,7 @@
 
 using namespace testing;
 using namespace testing::ext;
+using namespace OHOS;
 
 extern "C" {
 SDF_Vector_S *g_portPrivateList;
@@ -76,7 +78,7 @@ void CaptureStateCbk(SLE_Addr_S *addr, NLSTK_PortConnectState_E cur, NLSTK_PortC
 // 取已登记设备并把状态机摆到指定状态；建档期的回调不计入用例断言
 PortInfoCache_S *GrabPortDev(uint8_t state, int32_t appId = -1)
 {
-    NLSTK_ConnAddrParam_S connAddr = {0};
+    NLSTK_ConnAddrParam_S connAddr = {};
     connAddr.addr = g_addr;
     PortConnectInner(&connAddr);
     PortInfoCache_S *dev = PortFindInfoCacheByAddr(&g_addr);

@@ -23,6 +23,7 @@
 #include "stack_cm_stub.h"
 #include "stack_dtap_mock.h"
 #include "stack_dtap_stub.h"
+#include "nlstk_ssap_app_link.h"
 
 #include "sdf_mem.h"
 #include "sdf_vector.h"
@@ -41,6 +42,7 @@
 
 using namespace testing;
 using namespace testing::ext;
+using namespace OHOS;
 
 namespace {
 constexpr int MAX_RECORD = 8;
