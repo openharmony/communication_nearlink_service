@@ -45,7 +45,7 @@ using namespace testing::ext;
 using namespace OHOS;
 
 extern "C" {
-SDF_Vector_S *g_portPrivateList;
+extern SDF_Vector_S *g_portPrivateList;
 }
 
 namespace {
