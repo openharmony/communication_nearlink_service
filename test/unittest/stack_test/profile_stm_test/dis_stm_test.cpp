@@ -297,9 +297,9 @@ INSTANTIATE_TEST_SUITE_P(LinkDisconnected, DisStmTest, Values(0, 1, 2, 3, 4));
 TEST_F(DisStmTest, ConnectedWithCacheParsesHandlesAndReadsMerged)
 {
     // 完整注册建链 + 缓存服务 + 伪链路 + 多读位：句柄解析与合并读属性
-    SeedDisCache();
     ASSERT_EQ(CfgdbInit(), 0u);
-    NLSTK_ManufacturerAbility_S ability = {.ability[0] = 0x02};
+    NLSTK_ManufacturerAbility_S ability = {};
+    ability.ability[0] = 0x02;
     (void)NLSTK_CfgdbSetManufacturerAbility(&g_addr, &ability);
     CfgdbGuard guard(true);
 
@@ -307,11 +307,13 @@ TEST_F(DisStmTest, ConnectedWithCacheParsesHandlesAndReadsMerged)
     ASSERT_NE(dev, nullptr);
     RunRegisterChain(dev);
     ASSERT_GE(dev->appId, 0);
+    ResetCapture(); // 注册链的连接开始上报不计入后续断言
     EXPECT_EQ(dev->state, DIS_LINK_DISCONNECTED);
 
     CM_LogicLinkState_S linkState = {.lcid = g_lcid, .result = 0};
     (void)memcpy_s(&linkState.addr, sizeof(SLE_Addr_S), &g_addr, sizeof(SLE_Addr_S));
     TEST_CM_CreateLogicLink(CM_MODULE_SSAP, &linkState);
+    SeedDisCache(); // 地址缓存随伪链路建立，建链后播种才生效
 
     uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
     DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
@@ -329,11 +331,16 @@ TEST_F(DisStmTest, ConnectedWithCacheParsesHandlesAndReadsMerged)
 TEST_F(DisStmTest, ConnectedWithCacheReadsSingleWhenMultiOff)
 {
     // 不开多读位：完整注册建链后走逐属性读取路径
-    SeedDisCache();
     DisDeviceInfo_S *dev = NewDisDev(DIS_APPID_UNREGISTERED);
     ASSERT_NE(dev, nullptr);
     RunRegisterChain(dev);
     ASSERT_GE(dev->appId, 0);
+    ResetCapture(); // 注册链的连接开始上报不计入后续断言
+
+    CM_LogicLinkState_S linkState = {.lcid = g_lcid, .result = 0};
+    (void)memcpy_s(&linkState.addr, sizeof(SLE_Addr_S), &g_addr, sizeof(SLE_Addr_S));
+    TEST_CM_CreateLogicLink(CM_MODULE_SSAP, &linkState);
+    SeedDisCache(); // 地址缓存随伪链路建立，建链后播种才生效
 
     uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
     DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
@@ -351,6 +358,7 @@ TEST_F(DisStmTest, ConnectedWithEmptyCacheAdvancesToServiceFound)
     ASSERT_NE(dev, nullptr);
     RunRegisterChain(dev);
     ASSERT_GE(dev->appId, 0);
+    ResetCapture(); // 注册链的连接开始上报不计入后续断言
 
     uint8_t link = SSAP_CONNECT_STATE_CONNECTED;
     DisClientStmCall(dev, Ev(DIS_ON_LINK_STATE_CHANGE, &link));
@@ -363,8 +371,11 @@ TEST_F(DisStmTest, ConnectedWithEmptyCacheAdvancesToServiceFound)
 
 TEST_P(DisStmTest, LinkBrokenCleanupMatrix)
 {
-    // 链路断开清理：三个已建链状态一律上报并清理设备
+    // 链路断开清理：三个已建链状态一律上报并清理设备（本矩阵仅 0-2，其余参数系其他家族交叉实例化）
     uint8_t states[] = {DIS_LINK_CONNECTED, DIS_SERVICE_FOUND, DIS_DEV_CONNECTED};
+    if ((size_t)GetParam() >= sizeof(states) / sizeof(states[0])) {
+        GTEST_SKIP() << "param beyond matrix";
+    }
     DisDeviceInfo_S *dev = NewDisDev(states[GetParam()]);
     ASSERT_NE(dev, nullptr);
 

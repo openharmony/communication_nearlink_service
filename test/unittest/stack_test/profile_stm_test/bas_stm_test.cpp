@@ -468,7 +468,8 @@ TEST_P(BasStmTest, ReadPropertyMultiReadMatrix)
     bool multiOn = (variant != 2 && variant != 6);
     if (multiOn) {
         ASSERT_EQ(CfgdbInit(), 0u);
-        NLSTK_ManufacturerAbility_S ability = {.ability[0] = 0x02};
+        NLSTK_ManufacturerAbility_S ability = {};
+        ability.ability[0] = 0x02;
         (void)NLSTK_CfgdbSetManufacturerAbility(&g_addr, &ability);
     }
     CfgdbGuard guard(multiOn);

@@ -282,7 +282,7 @@ TEST_P(IcceStmTest, ServiceFoundAndConnectedMatrix)
 {
     // 服务发现与已连接态矩阵：读回调推进、断链与用户断开
     int variant = GetParam();
-    IcceDevice_S *dev = NewIcceDev((variant == 0) ? ICCE_SERVICE_FOUND : ICCE_DEV_CONNECTED);
+    IcceDevice_S *dev = NewIcceDev((variant <= 1) ? ICCE_SERVICE_FOUND : ICCE_DEV_CONNECTED);
     ASSERT_NE(dev, nullptr);
     uint8_t link = SSAP_CONNECT_STATE_DISCONNECTED;
 

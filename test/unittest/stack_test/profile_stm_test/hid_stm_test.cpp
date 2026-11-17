@@ -164,7 +164,8 @@ void AddIndexHandle(HidDevice_S *dev, uint16_t handle)
 void EnableMultiRead()
 {
     ASSERT_EQ(CfgdbInit(), 0u);
-    NLSTK_ManufacturerAbility_S ability = {.ability[0] = 0x02};
+    NLSTK_ManufacturerAbility_S ability = {};
+    ability.ability[0] = 0x02;
     (void)NLSTK_CfgdbSetManufacturerAbility(&g_addr, &ability);
 }
 } // namespace
@@ -319,8 +320,11 @@ INSTANTIATE_TEST_SUITE_P(CreateLink, HidStmTest, Values(0, 1, 2, 3, 4));
 
 TEST_P(HidStmTest, DescAndIndexReadMatrix)
 {
-    // 描述符与索引读选择：多读开关、句柄构成与失败收口
+    // 描述符与索引读选择：多读开关、句柄构成与失败收口（本矩阵仅 0-4，其余参数系其他家族交叉实例化）
     int variant = GetParam();
+    if (variant > 4) {
+        GTEST_SKIP() << "param beyond matrix";
+    }
     EXPECT_CALL(scheduleMock, SchedulePostTask).WillRepeatedly(CountingQueueStub);
     bool multiOn = (variant != 3);
     if (multiOn) {
@@ -387,14 +391,15 @@ void FillReportIndexProp(NLSTK_SsapClientReadPropertyInfo_S *prop, uint8_t *data
     prop->value.data = data;
     data[0] = 0x01;
     data[1] = HID_INPUT_REPORT_TYPE;
-    data[2] = (uint8_t)(handle >> 0x08);
-    data[3] = (uint8_t)handle;
+    data[2] = (uint8_t)handle;               // HID_PARSE_TO_UINT16 小端序
+    data[3] = (uint8_t)(handle >> 0x08);
 }
 
 TEST_P(HidStmTest, ReportInfoReadMatrix)
 {
     // 报告信息读矩阵：报告数量、合并上限截断与解析失败
     int variant = GetParam();
+    EXPECT_CALL(scheduleMock, SchedulePostTask).WillRepeatedly(CountingQueueStub); // 统计用例内投递数（variant 4 的失败桩在后面覆盖）
     bool multiOn = (variant != 2);
     if (multiOn) {
         EnableMultiRead();

@@ -329,8 +329,9 @@ TEST_P(PortStmTest, ReadPropertyMatrix)
         ASSERT_EQ(g_stateCbCnt, 1);
         EXPECT_EQ(g_stateCbs[0].cur, PORT_CONNECTED);
     } else if (variant == 3) {
-        // 读失败或长度非法：断开并清理缓存
+        // 读失败或长度非法：断开并清理缓存（空长度且 errorCode 为成功时会先走空端口分支，须同时置错误码）
         readMsg.ret = NLSTK_ERRCODE_FAIL;
+        prop.errorCode = NLSTK_ERRCODE_FAIL;
         PortStateMachineCall(dev, Ev(PORT_ON_READ_PROPERTY, &readMsg));
         AssertRemoved();
     } else if (variant == 4) {
