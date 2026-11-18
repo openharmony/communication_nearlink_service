@@ -15,6 +15,7 @@
 #ifndef CDSM_API_H
 #define CDSM_API_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "cdsm_event.h"
 #include "sdf_vector.h"
@@ -42,7 +43,10 @@ uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr);
 
 SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid);
 
-void NLSTK_CdsmRegisterEventCbk(NLSTK_CdsmEventCbk func);
+/* 异步注册前复制结构体；两类回调整体替换，全部置空可注销。 */
+void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
+
+void NLSTK_CdsmChangeInviteAdvInterval(bool isCalling);
 
 #ifdef __cplusplus
 }

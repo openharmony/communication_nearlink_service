@@ -1363,7 +1363,7 @@ void SleRemoteDeviceAdapter::CdsmSaveDataTask(const RawAddress &memberAddr)
         cdsmDevList.push_back(member.addr_.GetAddress());
     }
 
-    bool isPrivate = false;
+    bool isVendor = false;
     for (const auto &member : cdsmInfo) {
         std::shared_ptr<SlePeripheralDevice> device =
             SleRemoteDeviceManager::GetInstance()->GetRemoteDevice(member.addr_);
@@ -1377,7 +1377,7 @@ void SleRemoteDeviceAdapter::CdsmSaveDataTask(const RawAddress &memberAddr)
         }
         device->SetCdsmAddrType(cdsmAddrType);
         if (device->GetManufacturerBusiness() == Nearlink::SLE_PRIVATE_AUDIO_BUSINESS_TYPE) {
-            isPrivate = true;
+            isVendor = true;
         }
         SleRemoteDeviceManager::GetInstance()->AddPeripheralDevice(member.addr_.GetAddress(), device);
     }
@@ -1386,7 +1386,7 @@ void SleRemoteDeviceAdapter::CdsmSaveDataTask(const RawAddress &memberAddr)
     cdsmService->CdsmGetOtherAddr(memberAddr, otherAddr);
     DftCacheCdsmInfo(memberAddr.GetAddress(), reportAddr.GetAddress(), otherAddr.GetAddress());
 
-    SleRemoteDeviceManager::GetInstance()->SaveCdsmInfo(reportAddr, isPrivate, cdsmDevList);
+    SleRemoteDeviceManager::GetInstance()->SaveCdsmInfo(reportAddr, isVendor, cdsmDevList);
 }
 
 static bool CheckCdsmDeviceIsPrivateAudioDevice(const RawAddress &reportAddr)

@@ -109,7 +109,7 @@ bool CdsmService::CdsmGetGroupId(uint32_t &groupId, std::string memberAddr)
 }
 
 uint32_t CdsmService::CdsmCreateGroup(const RawAddress &reportAddr, const std::vector<RawAddress> &devAddrList,
-    bool isPrivateTws)
+    bool isVendorTws)
 {
     uint32_t cdsmGrpId = CDSM_SERVICE_INVALID_GROUP_ID;
     SLE_Addr_S peerAddr;
@@ -126,7 +126,7 @@ uint32_t CdsmService::CdsmCreateGroup(const RawAddress &reportAddr, const std::v
         return cdsmGrpId;
     }
     cdsmDataPtr->memberCnt_ = devAddrList.size();
-    cdsmDataPtr->isPrivateTws_ = isPrivateTws;
+    cdsmDataPtr->isVendorTws_ = isVendorTws;
     std::vector<std::string> memberList;
     RawAddress dftReportAddr = reportAddr;
     for (auto memInfo : devAddrList) {
@@ -263,7 +263,11 @@ bool CdsmService::CdsmCheckIsSameCooperation(const std::vector<RawAddress> &devA
 void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 {}
 
-void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr, bool isForceStop)
+void CdsmService::SetIsCallingFlag(bool isCalling)
+{
+}
+
+void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)
 {}
 
 void CdsmService::CdsmRecoverFromConf()
@@ -290,7 +294,7 @@ void CdsmService::NotifyStateChanged(const RawAddress &device, CdsmClientState s
 {}
 
 
-bool CdsmService::CdsmCheckIsPrivateCooperationDevice(const RawAddress &devAddr)
+bool CdsmService::CdsmCheckIsVendorCooperationDevice(const RawAddress &devAddr)
 {
     return false;
 }

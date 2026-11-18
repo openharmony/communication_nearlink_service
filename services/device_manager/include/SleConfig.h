@@ -86,8 +86,8 @@ public:
     int GetCdsmAddrType(const std::string &subSection) const;
     bool SetCdsmMemberList(const std::string &subSection, const std::vector<std::string> &cdsmAddrList) const;
     bool GetCdsmMemberList(const std::string &subSection, std::vector<std::string> &cdsmAddrList) const;
-    bool SetCdsmIsPrivateDevice(const std::string &subSection, const int isPrivate) const;
-    bool GetCdsmIsPrivateDevice(const std::string &subSection) const;
+    bool SetCdsmIsVendorDevice(const std::string &subSection, const int isVendor) const;
+    bool GetCdsmIsVendorDevice(const std::string &subSection) const;
     bool RemoveCdsmGroup(const std::string &subSection) const;
     std::vector<std::string> GetAllCdsmReportList() const;
 

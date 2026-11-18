@@ -47,6 +47,36 @@ typedef struct {
 
 typedef void (*NLSTK_CdsmEventCbk)(NLSTK_CdsmEvent_S *event);
 
+typedef enum {
+    CDSM_ADV_MODE_DEFAULT = 0,
+    CDSM_ADV_MODE_LONG,
+} NLSTK_CdsmAdvMode_E;
+
+typedef enum {
+    CDSM_ADV_STATE_STARTING = 0,
+    CDSM_ADV_STATE_RUNNING,
+    CDSM_ADV_STATE_RECONFIGURING,
+    CDSM_ADV_STATE_STOPPING,
+    CDSM_ADV_STATE_STOPPED,
+    CDSM_ADV_STATE_FAILED,
+    CDSM_ADV_STATE_STOP_FAILED,
+    CDSM_ADV_STATE_REMOVE_FAILED,
+} NLSTK_CdsmAdvState_E;
+
+typedef struct {
+    uint32_t gid;
+    NLSTK_CdsmAdvState_E state;
+    uint32_t result;
+} NLSTK_CdsmAdvEvent_S;
+
+typedef void (*NLSTK_CdsmAdvEventCbk)(NLSTK_CdsmAdvEvent_S *event);
+
+/* 两类回调一并注册；成员为NULL时不接收对应事件。 */
+typedef struct {
+    NLSTK_CdsmEventCbk eventCbk;
+    NLSTK_CdsmAdvEventCbk advEventCbk;
+} NLSTK_CdsmCallbacks_S;
+
 #ifdef __cplusplus
 }
 #endif

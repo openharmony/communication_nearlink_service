@@ -151,7 +151,7 @@ void CdsmSessionLifecycleFuzzTest(const uint8_t *fuzzData, size_t size)
     (void)cdsmService->CdsmGetOtherAddr(firstMember, outAddr);
     uint32_t groupId = 0;
     (void)cdsmService->CdsmGetGroupId(groupId, firstMember.GetAddress());
-    cdsmService->CdsmStopInviteAdv(reportAddr, provider.ConsumeBool());
+    cdsmService->CdsmStopInviteAdv(reportAddr);
 
     cdsmService->HandleCdsmClientCallback(firstMember);
     constexpr uint8_t cdsmStateCount = 4; // CDSM_STATE_DISCONNECTED..CDSM_STATE_CONNECTED

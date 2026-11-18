@@ -60,7 +60,8 @@ public:
     uint32_t cdsmGrpId_ = 0;      /* 合作集组ID（内部） */
     std::string reportAddr_ = ""; /* 合作集上报地址（主设备或上报设备地址） */
     uint32_t memberCnt_ = 0;      /* 合作集成员数量（包含report设备） */
-    bool isPrivateTws_ = false;    /* 是否是私有耳机合作集 */
+    bool isVendorTws_ = false;    /* 是否是厂商耳机合作集 */
+    bool isInviteAdvRunning_ = false; /* 由stack广播回调更新，包含启停在途 */
     int reportConnectState_ = static_cast<int>(SleConnectState::INVALID_STATE);    /* 上报给应用的连接状态 */
     NearlinkSafeMap<std::string, uint8_t> memberList_; /* 合作集成员设备信息（线程安全map），包含report、成员设备信息 */
     NearlinkSafeMap<std::string, SleConnectState> membersProfileState_;  /* 合作集中每个成员的所有Profile连接状态 */
@@ -75,6 +76,8 @@ public:
     bool CdsmUpdateMemberProfileConnectState(const std::string &addr, SleConnectState profileState);
     bool CdsmIsGroupMember(const std::string &memberAddr);
     void CdsmGetAllMember(std::vector<std::string> &devList);
+    uint32_t GetConnectedMemberCount();
+    bool AreAllMembersConnected();
 }; /* CdsmInfo */
 
 class CdsmService : public ProfileCdsm, public utility::Context  {
@@ -101,12 +104,14 @@ public:
 
     /* 合作集注册给协议栈的回调 */
     static void CdsmStackProfileCallback(NLSTK_CdsmEvent_S* eventMsg);
+    static void CdsmStackAdvCallback(NLSTK_CdsmAdvEvent_S *eventMsg);
+    void SetIsCallingFlag(bool isCalling);
 
     /* 服务内部模块接口 */
     static CdsmService *GetService();
     void PostEvent(const CdsmMessage &event);
     void ProcessEvent(const CdsmMessage &event);
-    bool CdsmCheckIsPrivateCooperationDevice(const RawAddress &devAddr);
+    bool CdsmCheckIsVendorCooperationDevice(const RawAddress &devAddr);
 
     /* 服务对外提供的接口列表 */
     NlErrCode RegisterCdsmClientCallback(const std::shared_ptr<InterfaceCdsmClientServiceCallback> &cbk) override;
@@ -118,9 +123,9 @@ public:
     bool CdsmCheckIsSameCooperation(const std::vector<RawAddress> &devAddrList) override;
     bool CdsmGetReportAddr(const RawAddress &memberAddr, RawAddress &reportAddr) override;
     void CdsmDeleteGroup(const RawAddress &devAddr) override;
-    void CdsmStopInviteAdv(const RawAddress &devAddr, bool isForceStop) override;
+    void CdsmStopInviteAdv(const RawAddress &devAddr) override;
     uint32_t CdsmCreateGroup(const RawAddress &reportAddr, const std::vector<RawAddress> &devAddrList,
-        bool isPrivateTws = false) override;
+        bool isVendorTws = false) override;
     bool CdsmReplaceOldReportAddr(const RawAddress &oldReportAddr, const RawAddress &newReportAddr) override;
     bool CdsmGetOtherAddr(const RawAddress &member, RawAddress &other) override;
     void CdsmRecoverFromConf() override;
@@ -181,13 +186,21 @@ private:
     void UpdateCdsmData(CdsmCallBackData &dataBlock);
     bool ClearOldDevice(CdsmCallBackData &dataBlock, std::shared_ptr<CdsmInfo> cdsmData, RawAddress &oldDevAddr);
     std::shared_ptr<CdsmInfo> CreateNewCdsmGroupInfoInner(RawAddress reportAddr, uint32_t cdsmGrpId,
-        std::vector<CdsmCallBackDataMemInfo> devAddrList, bool isPrivateTws);
+        std::vector<CdsmCallBackDataMemInfo> devAddrList, bool isVendorTws);
     uint32_t CdsmCreateGroupInner(const RawAddress& reportAddr, const std::vector<RawAddress>& devAddrList,
-        bool isPrivateTws);
+        bool isVendorTws);
     uint32_t CdsmGenerateGroupIdInner(const RawAddress &reportAddr);
     void CdsmDeleteGroupInner(const RawAddress &devAddr);
     bool IsVendorDevice(const RawAddress &device);
     void SetPeerDeviceTypeToControllerInner(const CdsmCallBackData &dataBlock, const RawAddress &reportAddr);
+    enum class InviteAdvRequestType {
+        START,
+        STOP,
+    };
+    void ProcessInviteAdvRequest(const RawAddress &device, InviteAdvRequestType requestType);
+    void UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock);
+    bool CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember);
+    void ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event);
 }; /* CdsmService */
 
 } // namespace Sle

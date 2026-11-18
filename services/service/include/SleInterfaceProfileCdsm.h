@@ -98,11 +98,11 @@ public:
     virtual void CdsmDeleteGroup(const RawAddress &devAddr) = 0;
 
     /* 停止邀请广播 */
-    virtual void CdsmStopInviteAdv(const RawAddress &devAddr, bool isForceStop) = 0;
+    virtual void CdsmStopInviteAdv(const RawAddress &devAddr) = 0;
 
     /* 创建合作集 */
     virtual uint32_t CdsmCreateGroup(const RawAddress &reportAddr, const std::vector<RawAddress> &devAddrList,
-        bool isPrivateTws = false) = 0;
+        bool isVendorTws = false) = 0;
 
     /* 已有合作集的reportAddr更新 */
     virtual bool CdsmReplaceOldReportAddr(const RawAddress &oldReportAddr, const RawAddress &newReportAddr) = 0;

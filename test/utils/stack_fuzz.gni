@@ -286,6 +286,8 @@ shared_stack_source = [
     "$STACK_DIR/src/utils/src/crc16.c",
     "$STACK_DIR/src/utils/src/time_utils.c",
     "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm_api.c",
+    "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm_adv_adapter.c",
+    "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm_adv_stm.c",
     "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm_tbl.c",
     "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm.c",
     "$STACK_DIR/src/cp/bal/audioctl/cdsm/src/cdsm_control.c",

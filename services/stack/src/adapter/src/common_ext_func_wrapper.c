@@ -84,3 +84,14 @@ bool COMMON_IsSupportCustomInterval(const SLE_Addr_S *addr, uint16_t *customInte
 
     return funcList->isSupportCustomInterval(addr, customInterval);
 }
+
+bool COMMON_IsSupportDualMac(void)
+{
+    COMMON_ExtFuncList *funcList = COMMON_GetExtFuncList();
+    if (funcList == NULL || funcList->isSupportDualMac == NULL) {
+        ADAPTER_LOGW("get func isSupportDualMac failed");
+        return false;
+    }
+
+    return funcList->isSupportDualMac();
+}

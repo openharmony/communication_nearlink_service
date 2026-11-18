@@ -45,19 +45,6 @@ void CdsmServiceDeInit(void);
 void CdsmConnectProfile(CdsmCoopSetMeb_S *setMeb);
 
 /**
- * @brief 合作集发起定向连接广播邀请
- *
- * 该函数用于设置广播参数和数据，并发起定向连接广播邀请其他合作集成员连接
- *
- * @param[in] addr 合作集成员地址
- *
- * @return void
- */
-void CdsmStartAdv(SLE_Addr_S *addr);
-
-void CdsmStopAdv(CdsmCoopSet_S *coopSet);
-
-/**
  * @brief 合作集profile注册ssap app
  *
  * 该函数用于向ssap client注册appId

@@ -2030,11 +2030,6 @@ void SleAdapter::ConnectionCompleteTask(const SLE_Addr_S &addr, uint16_t lcid, u
     }
     OnAcbStateChanged(peerAddr, static_cast<int>(SleConnState::SLE_CONNECTION_STATE_CONNECTED), ACB_CONNECT_SUCCESS);
     LOG_DEBUG("[SleAdapter] delete sleAccessList %{public}s", GetEncryptAddr(peerAddr.GetAddress()).c_str());
-    CdsmService *cdsmService = CdsmService::GetService();
-    /* 停合作集邀请广播 */
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmStopInviteAdv(peerAddr, false);
-    }
 }
 
 bool SleAdapter::IsDisconnectedByUser(int acbConnState, int pairState, int reason) const
@@ -2114,7 +2109,7 @@ void SleAdapter::DisconnectionCompleteTask(uint16_t lcid, const RawAddress &peer
 
     CdsmService *cdsmService = CdsmService::GetService();
     if (cdsmService != nullptr) {
-        cdsmService->CdsmStopInviteAdv(peerAddr, true);
+        cdsmService->CdsmStopInviteAdv(peerAddr);
     }
 }
 

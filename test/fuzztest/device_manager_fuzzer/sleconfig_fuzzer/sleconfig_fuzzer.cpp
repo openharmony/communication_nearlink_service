@@ -130,8 +130,8 @@ void FuzzSleConfigCdsmInfo(const uint8_t *data, size_t size)
     config.SetCdsmMemberList(addr, addrList);
     std::vector<std::string> resultAddrList;
     config.GetCdsmMemberList(addr, resultAddrList);
-    config.SetCdsmIsPrivateDevice(addr, isPrivate);
-    config.GetCdsmIsPrivateDevice(addr);
+    config.SetCdsmIsVendorDevice(addr, isPrivate);
+    config.GetCdsmIsVendorDevice(addr);
     config.GetAllCdsmReportList();
     config.RemoveCdsmGroup(addr);
 }

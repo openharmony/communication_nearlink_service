@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 #include "cdsm_tbl.h"
+
+#include <string.h>
 #include "cdsm_event.h"
 #include "cdsm.h"
 #include "ssapc_app.h"
@@ -29,6 +31,7 @@ void CdsmSetInit(void)
 
 static void FreeCdsmCoopSetNode(CdsmCoopSetNode_S *node)
 {
+    CdsmAdvStmReset(&node->set);
     SDF_DestroyVector(node->set.mebs);
     SDF_MemFree(node);
 }
@@ -46,9 +49,16 @@ void CdsmClearSet(void)
     CdsmCoopSetNode_S *tmpNode = NULL;
     SDF_DListElmSafeForeach(node, tmpNode, &g_CoopSetList, entry) {
         CdsmCoopSet_S *set = &node->set;
-        set->advHandle = INVALID_ADV_HANDLE;
+        CdsmAdvStmReset(set);
+        if (set->deletePending) {
+            CdsmDeleteCoopSet(set->gid);
+            continue;
+        }
         for (size_t i = 0; i < set->mebs->size; i++) {
             CdsmCoopSetMeb_S *meb = SDF_VectorElementAt(set->mebs, i);
+            if (meb == NULL) {
+                continue;
+            }
             meb->appId = SSAP_APP_INVALID_ID;
             meb->state = CDSM_DISCONNECTED;
         }
@@ -95,7 +105,9 @@ CdsmCoopSet_S *CdsmFindCoopSetByAddr(SLE_Addr_S *addr)
 
 CdsmCoopSet_S *CdsmFindCoopSetByAdvHandle(uint8_t advHandle)
 {
-    CP_CHECK_LOG_RETURN(!SDF_DListIsEmpty(&g_CoopSetList), NULL, "[CDSM] coop set list is empty");
+    if (advHandle == INVALID_ADV_HANDLE || SDF_DListIsEmpty(&g_CoopSetList)) {
+        return NULL;
+    }
     CdsmCoopSet_S *set = NULL;
     CdsmCoopSetNode_S *node = NULL;
     SDF_DListElmForeach(node, &g_CoopSetList, entry) {
@@ -121,7 +133,7 @@ CdsmCoopSet_S *CdsmCreateCoopSet(uint32_t gid, SLE_Addr_S *addr)
         return NULL;
     }
     node->set.gid = gid;
-    node->set.advHandle = INVALID_ADV_HANDLE;
+    CdsmAdvStmInit(&node->set);
     (void)memcpy_s(&node->set.reportAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
     SDF_DListElmTailInsert(&g_CoopSetList, node, entry);
     return &node->set;
@@ -139,9 +151,15 @@ void CdsmDeleteCoopSet(uint32_t gid)
         }
     }
     CP_CHECK_LOG_RETURN_VOID(node != NULL, "[CDSM] not find coop set");
+    if (node->set.advStm.state != CDSM_ADV_STM_IDLE) {
+        CP_LOG_INFO("[CDSM] defer group deletion until adv cleanup, gid: %u, handle: %u, state: %d",
+            gid, node->set.advHandle, node->set.advStm.state);
+        node->set.deletePending = true;
+        (void)CdsmStopAdv(&node->set);
+        return;
+    }
     SDF_DListElmDel(&g_CoopSetList, node, entry);
-    SDF_DestroyVector(node->set.mebs);
-    SDF_MemFree(node);
+    FreeCdsmCoopSetNode(node);
 }
 
 bool CdsmAddCoopSetMember(uint32_t gid, CdsmCoopSetMeb_S *meb)
@@ -246,4 +264,26 @@ void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type)
     }
     cbk(&event);
     SDF_MemFree(event.memInfo);
+}
+
+void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t result)
+{
+    CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
+    set->advState = state;
+    NLSTK_CdsmAdvEventCbk cbk = CdsmGetAdvEventCbk();
+    if (cbk != NULL) {
+        NLSTK_CdsmAdvEvent_S event = {.gid = set->gid, .state = state, .result = result};
+        cbk(&event);
+    }
+}
+
+void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode)
+{
+    CdsmCoopSetNode_S *node = NULL;
+    CdsmCoopSetNode_S *next = NULL;
+    SDF_DListElmSafeForeach(node, next, &g_CoopSetList, entry) {
+        if (node->set.advHandle != INVALID_ADV_HANDLE) {
+            CdsmChangeAdvInterval(node->set.gid, mode);
+        }
+    }
 }

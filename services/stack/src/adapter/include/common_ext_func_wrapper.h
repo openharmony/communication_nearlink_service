@@ -26,6 +26,8 @@ extern "C" {
 
 bool COMMON_IsSupportConnHighSpeed(void);
 
+bool COMMON_IsSupportDualMac(void);
+
 bool COMMON_IsSupportQueryQosInfo(void);
 
 bool COMMON_IsSupportSetMaxInterval(void);

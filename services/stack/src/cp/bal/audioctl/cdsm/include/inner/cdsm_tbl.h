@@ -15,6 +15,10 @@
 #ifndef CDSM_TBL_H
 #define CDSM_TBL_H
 
+#include <stdbool.h>
+#include <stdint.h>
+#include "cdsm_adv_stm.h"
+#include "cdsm_event.h"
 #include "sdf_addr.h"
 #include "sdf_vector.h"
 #include "sdf_dlist.h"
@@ -26,6 +30,9 @@ extern "C" {
 #define CDSM_KEY_INFO_LEN 2
 #define CDSM_KEY_LEN 16
 #define INVALID_ADV_HANDLE 0xFF
+#define CDSM_TIMER_NO_USED_HANDLE (-1)
+#define CDSM_ADV_TIMEOUT_MS (90UL * 1000UL)
+#define CDSM_ADV_REQUEST_TIMEOUT_MS (3UL * 1000UL)
 
 typedef enum {
     CDSM_DISCONNECTED = 0,
@@ -43,7 +50,7 @@ typedef struct {
     uint8_t state;   // 连接状态
 } CdsmCoopSetMeb_S;
 
-typedef struct {
+typedef struct CdsmCoopSet {
     SLE_Addr_S reportAddr;     // 集合地址
     uint32_t gid;              // 集合组id
     uint8_t keyId;             // 密钥标识
@@ -52,6 +59,11 @@ typedef struct {
     uint8_t num;               // 成员数量
     uint8_t advHandle;         // 邀请广播句柄
     SDF_Vector_S *mebs;        // 集合成员
+    int timer;                 // 本轮90秒邀请窗口
+    int requestTimer;          // 广播操作看门狗
+    NLSTK_CdsmAdvState_E advState;
+    CdsmAdvStmContext_S advStm;
+    bool deletePending;        // 广播收尾完成后才能释放集合
 } CdsmCoopSet_S;
 
 typedef struct {
@@ -84,6 +96,10 @@ CdsmCoopSetMeb_S *CdsmFindCoopSetMemberByAppId(int32_t appId);
 void CdsmRemoveCoopSetMember(uint32_t gid, SLE_Addr_S *addr);
 
 void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type);
+
+void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t result);
+
+void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode);
 
 #ifdef __cplusplus
 }

@@ -703,7 +703,7 @@ void SleCloudPairService::ProcCreateCloudDeviceCdsmGroup(const RawAddress &repor
     cdsmService->CdsmCreateGroup(reportAddr, devList, true);
 
     std::vector<std::string> cdsmDevList = {reportAddr.GetAddress(), collaAddr};
-    SleConfig::GetInstance().SetCdsmIsPrivateDevice(reportAddr.GetAddress(), static_cast<int>(true));
+    SleConfig::GetInstance().SetCdsmIsVendorDevice(reportAddr.GetAddress(), static_cast<int>(true));
     SleConfig::GetInstance().SetCdsmMemberList(reportAddr.GetAddress(), cdsmDevList);
     SleConfig::GetInstance().Save();
 }

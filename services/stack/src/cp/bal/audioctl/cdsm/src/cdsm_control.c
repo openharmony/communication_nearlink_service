@@ -18,20 +18,15 @@
 #include "sdf_string.h"
 #include "sdf_vector.h"
 #include "cpfwk_log.h"
-#include "nbc_api.h"
 #include "ssap_common.h"
 #include "ssap_pkt.h"
 #include "ssap_link.h"
 #include "ssap_utils.h"
 #include "ssapc_app.h"
-#include "nlstk_devd_api.h"
-#include "nlstk_cfgdb.h"
 #include "cdsm_tbl.h"
 #include "cdsm_event.h"
-#include "cdsm_encp.h"
-#include "devd_adv.h"
-#include "devd_local.h"
 #include "cdsm_control.h"
+#include "common_ext_func_wrapper.h"
 
 #define UUID_FIFTEENTH_BYTE_INDEX 14
 #define UUID_SIXTEENTH_BYTE_INDEX 15
@@ -39,30 +34,6 @@
 
 #define CDSM_MEMBER_NUM_LEN 1
 #define CDSM_MEMBER_ADDR_LEN(coopSet) (((coopSet)->num - 1) * (SLE_ADDR_LEN + 1) + 1)
-
-#define ADV_EVENT_ENABLE            3
-#define ADV_EVENT_DISABLE           4
-#define ADV_EVENT_REMOVE            5
-#define ADV_EVENT_TERMINATED        7
-
-// 广播参数
-#define CDSM_SLE_ADV_ACCESS_MODE_SLE 0x02
-#define CDSM_SLE_ADV_FLAG_GENERAL_DISC 0x01
-#define CDSM_SLE_ADV_GT_ROLE_G_CAN_NOT_NEGO 0x03
-#define CDSM_ADV_INTERVAL_MIN 0x0000A0
-#define CDSM_ADV_INTERVAL_DEFAULT 0x001388
-#define CDSM_ADV_FILTER_ALLOW_SCAN_ANY_CON_ANY 0x00
-#define CDSM_ADV_CHNL_ALL 0x07
-#define CDSM_CM_CONN_PRIVATE_MIN_INTERVAL 0x50
-#define CDSM_CM_CONN_PRIVATE_MAX_INTERVAL 0x50
-#define CDSM_CM_CONN_MAX_LATENCY 0x00
-#define CDSM_CM_CONN_PRIVATE_TIMEOUT 0xC8
-
-// 广播数据
-#define ADV_DATA_LEN 18                 // 广播数据长度
-#define CDSM_ADV_DATA_TYPE 0x03         // 合作集广播数据类型
-#define CDSM_ADV_DATA_LEN 16            // 合作集广播数据长度
-#define CDSM_DEV_SET_DATA_TYPE 0x11     // 定向连接合作设备集合邀请
 
 #define CDSM_READ_PROPERTY_NUM 4
 #define OCTETS_0               0
@@ -145,148 +116,10 @@ static void BuildCdsmServiceCache(CdsmCacheService_S *cache, NLSTK_SsapPrty_S *p
     }
 }
 
-static void CdsmAdvEventResultCbk(NLSTK_DevdAdvCbkParam_S *param)
-{
-    CP_LOG_INFO("enter CdsmAdvEventResultCbk");
-    CP_CHECK_LOG_RETURN_VOID(param != NULL, "[CDSM] param is null");
-    uint8_t event = param->event;
-    uint8_t advHandle = param->advHandle;
-    uint8_t result = param->result;
-    CdsmCoopSet_S *coopSet = NULL;
-    CP_LOG_INFO("[CDSM] event = %u, handle = %u, result = %u", event, advHandle, result);
-    switch (event) {
-        case ADV_EVENT_ENABLE:
-            if (result != 0) {
-                CP_LOG_ERROR("[CDSM] enable adv failed! result=%u", result);
-                CP_CHECK_LOG_RETURN_VOID(NLSTK_DevdRemoveAdv(&advHandle) == NLSTK_ERRCODE_SUCCESS,
-                    "[CDSM] remove adv failed when recv error enable event cbk!");
-                return;
-            }
-            break;
-        case ADV_EVENT_DISABLE:
-        case ADV_EVENT_TERMINATED:
-            CP_CHECK_LOG_RETURN_VOID(NLSTK_DevdRemoveAdv(&advHandle) == NLSTK_ERRCODE_SUCCESS,
-                "[CDSM] remove adv failed when recv disable or terminate event cbk!");
-            break;
-        case ADV_EVENT_REMOVE:
-            coopSet = CdsmFindCoopSetByAdvHandle(advHandle);
-            CP_CHECK_LOG_RETURN_VOID(coopSet != NULL, "[CDSM] not find coopSet");
-            coopSet->advHandle = INVALID_ADV_HANDLE;
-            break;
-        default:
-            break;
-    }
-}
-
-static void CdsmSetAdvData(CdsmCoopSet_S *coopSet, NLSTK_DevdSetAdvParams_S *setParam)
-{
-    CP_CHECK_LOG_RETURN_VOID(setParam != NULL, "[CDSM] setParam is null");
-    NLSTK_DevdAdvData_S *data = &setParam->data;
-    data->advDataLen = ADV_DATA_LEN;
-    data->advData = (uint8_t *)SDF_MemZalloc(data->advDataLen);
-    CP_CHECK_LOG_RETURN_VOID(data->advData != NULL, "[CDSM] advData malloc fail");
-    uint8_t *advData = data->advData;
-    (*advData++) = CDSM_ADV_DATA_TYPE;
-    (*advData++) = CDSM_ADV_DATA_LEN;
-    uint16_t uuid = CDSM_SERVICE_UUID;
-    (void)memcpy_s(advData, sizeof(uuid), &uuid, sizeof(uuid));
-    advData += sizeof(uuid);
-    (*advData++) = CDSM_DEV_SET_DATA_TYPE;
-    (*advData++) = 0; // 设备类型非必选以0填充
-    (*advData++) = coopSet->keyId;
-    (*advData++) = coopSet->algoId;
-    uint16_t rand = 0;
-    uint32_t setId = 0;
-    CDSM_GenCoopSetId(coopSet->key, CDSM_KEY_LEN, coopSet->algoId, &rand, &setId);
-    (void)memcpy_s(advData, sizeof(uint16_t), &rand, sizeof(uint16_t));
-    advData += sizeof(uint16_t);
-    (void)memcpy_s(advData, sizeof(uint32_t), &setId, sizeof(uint32_t));
-    advData += sizeof(uint32_t);
-    CP_LOG_DEBUG("[CDSM] rand: 0x%x, setId: 0x%x", rand, setId);
-    (*advData++) = 0; // 成员数量非必选以0填充
-    (*advData++) = 0; // RFU
-    (*advData++) = 0; // 标准服务数量非必选以0填充
-    (*advData++) = 0; // 自定义服务数量非必选以0填充
-    data->scanRspDataLen = data->advDataLen;
-    data->scanRspData = (uint8_t *)SDF_MemZalloc(data->scanRspDataLen);
-    if (data->scanRspData == NULL) {
-        CP_LOG_ERROR("[CDSM] scanRspData malloc fail");
-        SDF_MemFree(data->advData);
-        data->advData = NULL;
-        return;
-    }
-    (void)memcpy_s(data->scanRspData, data->scanRspDataLen, data->advData, data->advDataLen);
-    CP_LOG_DEBUG("[CDSM] adv data: %s", SDF_GET_UINT8_STR(data->advData, data->advDataLen));
-}
-
-static CdsmCoopSetMeb_S *GetFirstDisconnectedMeb(CdsmCoopSet_S *coopSet)
-{
-    CdsmCoopSetMeb_S *meb = NULL;
-    for (size_t i = 0; i < coopSet->mebs->size; i++) {
-        meb = SDF_VectorElementAt(coopSet->mebs, i);
-        if (meb->state == CDSM_DISCONNECTED) {
-            return meb;
-        }
-    }
-    return NULL;
-}
-
-void CdsmStartAdv(SLE_Addr_S *addr)
-{
-    CP_LOG_INFO("enter CdsmStartAdv");
-    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
-    CdsmCoopSet_S *coopSet = CdsmFindCoopSetByAddr(addr);
-    CP_CHECK_LOG_RETURN_VOID(coopSet != NULL, "[CDSM] coopSet is null");
-    CdsmCoopSetMeb_S *meb = GetFirstDisconnectedMeb(coopSet);
-    CP_CHECK_LOG_RETURN_VOID(meb != NULL, "[CDSM] all members connect");
-    if (coopSet->advHandle != INVALID_ADV_HANDLE) {
-        CP_LOG_INFO("[CDSM] already created adv,handle:%u", coopSet->advHandle);
-        return;
-    }
-    coopSet->advHandle = DevdCreateAdvHandle(CdsmAdvEventResultCbk);
-    CP_CHECK_LOG_RETURN_VOID(coopSet->advHandle != INVALID_ADV_HANDLE, "[CDSM] no valid handle");
-    NLSTK_DevdSetAdvParams_S setParam = {0};
-    NLSTK_DevdConnParam_S connParam = {0};
-    setParam.accessMode = CDSM_SLE_ADV_ACCESS_MODE_SLE;
-    setParam.discoveryLevel = CDSM_SLE_ADV_FLAG_GENERAL_DISC;
-    setParam.param.advHandle = coopSet->advHandle;
-    setParam.param.advMode = ADV_MODE_CONNECTABLE_DIRECTED;
-    setParam.param.advGtRole = ADV_GT_ROLE_G_CAN_NEGO; /* 合作集邀请广播暂定为：手机作为G节点，可协商 */
-    setParam.param.advIntervalMin = CDSM_ADV_INTERVAL_MIN;       // ADV_INTERVAL_MIN
-    setParam.param.advIntervalMax = CDSM_ADV_INTERVAL_DEFAULT;   // ADV_INTERVAL_DEFAULT
-    setParam.param.advChannelMap = CDSM_ADV_CHNL_ALL;
-    (void)memcpy_s(&setParam.param.ownAddr, sizeof(SLE_Addr_S), NBC_GetPublicAddress(), sizeof(SLE_Addr_S));
-    connParam.intervalMin = CDSM_CM_CONN_PRIVATE_MIN_INTERVAL;
-    connParam.intervalMax = CDSM_CM_CONN_PRIVATE_MAX_INTERVAL;
-    connParam.maxLatency = CDSM_CM_CONN_MAX_LATENCY;
-    connParam.supervisionTimeout = CDSM_CM_CONN_PRIVATE_TIMEOUT;
-    setParam.param.connParam = &connParam;
-    (void)memcpy_s(&setParam.param.peerAddr, sizeof(SLE_Addr_S), &meb->addr, sizeof(SLE_Addr_S));
-    CdsmSetAdvData(coopSet, &setParam);
-    if (NLSTK_DevdStartAdv(&setParam) != NLSTK_ERRCODE_SUCCESS) {
-        CP_LOG_ERROR("[CDSM] start adv failed!");
-        DevdRemoveAdvNode(coopSet->advHandle, DEVD_ADV_LIST);   // 释放DevdCreateAdvHandle时申请的node的空间
-    }
-    SDF_MemFree(setParam.data.advData);
-    SDF_MemFree(setParam.data.scanRspData);
-}
-
-void CdsmStopAdv(CdsmCoopSet_S *coopSet)
-{
-    CP_LOG_INFO("enter CdsmStopAdv");
-    CP_CHECK_LOG_RETURN_VOID(coopSet != NULL, "[CDSM] coopSet is null");
-    CP_CHECK_LOG_RETURN_VOID(coopSet->advHandle != INVALID_ADV_HANDLE, "[CDSM] not start adv");
-    NLSTK_DevdSetAdvEnable_S advEnable = {0};
-    advEnable.advHandle = coopSet->advHandle;
-    if (NLSTK_DevdEnableAdv(&advEnable) != NLSTK_ERRCODE_SUCCESS) {
-        CP_LOG_ERROR("[CDSM] stop adv failed!");
-    }
-}
-
 void CdsmConnectProfile(CdsmCoopSetMeb_S *setMeb)
 {
-    CP_LOG_DEBUG("enter CdsmConnectProfile");
     CP_CHECK_LOG_RETURN_VOID(setMeb != NULL, "[CDSM] setMeb is null");
+    CP_LOG_INFO("[CDSM] connect profile, dualMac: %d", COMMON_IsSupportDualMac());
     if (setMeb->state == CDSM_CONNECTED) {
         CdsmNotifyStateChange(&setMeb->addr, CDSM_EVENT_CONNECT);
         return;
