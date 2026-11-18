@@ -16,7 +16,13 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
+#include <string>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include <vector>
 
 #include "nearlink_access_token_mock.h"
 #include "SleDliSnoop.h"
@@ -57,6 +63,48 @@ namespace {
         buffer.push_back(static_cast<uint8_t>((parLen >> 8) & 0xFF));
         buffer.insert(buffer.end(), params.begin(), params.end());
         return buffer;
+    }
+
+    const std::string SNOOP_TEST_DIR = "/data/log/nearlink/";
+    constexpr uint32_t SNOOP_SINGLE_FILE_LIMIT = 10 * 1024 * 1024;
+    constexpr uint32_t VIRTUAL_FILE_SIZE = 40 * 1024 * 1024;
+    constexpr size_t HEX_PAIR_LEN = 2;
+    constexpr size_t DIRECTION_HEX_OFFSET = SNOOP_HEADER_LEN * HEX_PAIR_LEN - HEX_PAIR_LEN;
+    constexpr size_t TYPE_HEX_OFFSET = SNOOP_HEADER_LEN * HEX_PAIR_LEN;
+
+    void CreateFixtureFile(const std::string &path)
+    {
+        std::ofstream out(path);
+        out << "fixture";
+        out.close();
+    }
+
+    bool FileExistsOnDisk(const std::string &path)
+    {
+        std::ifstream in(path);
+        return in.is_open();
+    }
+
+    void RemoveFixtureFile(const std::string &path)
+    {
+        (void)std::remove(path.c_str());
+    }
+
+    std::vector<std::string> ReadSnoopLines(const std::string &path)
+    {
+        std::ifstream in(path);
+        std::vector<std::string> lines;
+        std::string line;
+        while (std::getline(in, line)) {
+            lines.push_back(line);
+        }
+        return lines;
+    }
+
+    std::string RemoveSpaces(std::string text)
+    {
+        text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
+        return text;
     }
 }
 
@@ -506,6 +554,376 @@ HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_015, TestSize.Level1)
     }
     HILOGI("Dli_Snoop_test_015 end");
 }
+/**
+ * @tc.name: Dli_Snoop_test_016
+ * @tc.desc: 文件队列扫描只收录常规抓包日志文件并按修改时间排序（目录/异名/隐藏项排除）
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_016, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_016 enter");
+    std::string firstFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_a.log";
+    std::string secondFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_b.log";
+    std::string dirEntry = SNOOP_TEST_DIR + "nearlink_dli_c6x_dir.log";
+    std::string plainFile = SNOOP_TEST_DIR + "c6x_plain.txt";
+    std::string hiddenFile = SNOOP_TEST_DIR + ".c6x_hidden.log";
+    CreateFixtureFile(firstFile);
+    sleep(2);
+    CreateFixtureFile(secondFile);
+    mkdir(dirEntry.c_str(), 0755);
+    CreateFixtureFile(plainFile);
+    CreateFixtureFile(hiddenFile);
+
+    g_dliSnoopPtr->UpdateFilesQueue();
+    size_t matched = 0;
+    size_t firstIndex = g_dliSnoopPtr->files_.size();
+    size_t secondIndex = g_dliSnoopPtr->files_.size();
+    for (size_t i = 0; i < g_dliSnoopPtr->files_.size(); i++) {
+        const std::string &path = g_dliSnoopPtr->files_[i].path;
+        if (path == firstFile) {
+            matched++;
+            firstIndex = i;
+        } else if (path == secondFile) {
+            matched++;
+            secondIndex = i;
+        }
+    }
+    EXPECT_EQ(static_cast<size_t>(2), matched);
+    EXPECT_LT(firstIndex, secondIndex);
+
+    RemoveFixtureFile(firstFile);
+    RemoveFixtureFile(secondFile);
+    RemoveFixtureFile(plainFile);
+    RemoveFixtureFile(hiddenFile);
+    rmdir(dirEntry.c_str());
+    HILOGI("Dli_Snoop_test_016 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_017
+ * @tc.desc: 删除旧文件的三种分支：零个数不删、已不存在的条目出队、存在文件真实删除（仅删除自建文件）
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_017, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_017 enter");
+    std::string realFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_r.log";
+    CreateFixtureFile(realFile);
+    g_dliSnoopPtr->files_.clear();
+    g_dliSnoopPtr->totalFilesSize_ = 0;
+
+    g_dliSnoopPtr->files_.push_back(SnoopFileInfo { realFile, 0, 100 });
+    g_dliSnoopPtr->totalFilesSize_ = 100;
+    g_dliSnoopPtr->RemoveSnoopFiles(0);
+    EXPECT_EQ(static_cast<size_t>(1), g_dliSnoopPtr->files_.size());
+    EXPECT_EQ(static_cast<uint64_t>(100), g_dliSnoopPtr->totalFilesSize_);
+
+    g_dliSnoopPtr->files_.insert(g_dliSnoopPtr->files_.begin(),
+        SnoopFileInfo { SNOOP_TEST_DIR + "nearlink_dli_c6x_missing.log", 0, 50 });
+    g_dliSnoopPtr->totalFilesSize_ = 150;
+    g_dliSnoopPtr->RemoveSnoopFiles(2);
+    EXPECT_TRUE(g_dliSnoopPtr->files_.empty());
+    EXPECT_EQ(static_cast<uint64_t>(0), g_dliSnoopPtr->totalFilesSize_);
+    EXPECT_FALSE(FileExistsOnDisk(realFile));
+
+    RemoveFixtureFile(realFile);
+    HILOGI("Dli_Snoop_test_017 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_018
+ * @tc.desc: 总量超限按序淘汰最旧文件直到限额内，队列为空时停止（仅操作自建文件）
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_018, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_018 enter");
+    std::string oldestFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_o.log";
+    std::string middleFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_m.log";
+    std::string newestFile = SNOOP_TEST_DIR + "nearlink_dli_c6x_n.log";
+    CreateFixtureFile(oldestFile);
+    CreateFixtureFile(middleFile);
+    CreateFixtureFile(newestFile);
+    g_dliSnoopPtr->isCommercialVersion_ = false;
+    g_dliSnoopPtr->files_.clear();
+    g_dliSnoopPtr->files_.push_back(SnoopFileInfo { oldestFile, 1, VIRTUAL_FILE_SIZE });
+    g_dliSnoopPtr->files_.push_back(SnoopFileInfo { middleFile, 2, VIRTUAL_FILE_SIZE });
+    g_dliSnoopPtr->files_.push_back(SnoopFileInfo { newestFile, 3, VIRTUAL_FILE_SIZE });
+    g_dliSnoopPtr->totalFilesSize_ = 3 * static_cast<uint64_t>(VIRTUAL_FILE_SIZE);
+
+    g_dliSnoopPtr->CheckAndRemoveFiles();
+    EXPECT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
+    EXPECT_EQ(2 * static_cast<uint64_t>(VIRTUAL_FILE_SIZE), g_dliSnoopPtr->totalFilesSize_);
+    EXPECT_FALSE(FileExistsOnDisk(oldestFile));
+    EXPECT_TRUE(FileExistsOnDisk(middleFile));
+    EXPECT_TRUE(FileExistsOnDisk(newestFile));
+
+    g_dliSnoopPtr->files_.clear();
+    g_dliSnoopPtr->totalFilesSize_ = 91 * 1024 * 1024;
+    g_dliSnoopPtr->CheckAndRemoveFiles();
+    EXPECT_TRUE(g_dliSnoopPtr->files_.empty());
+
+    RemoveFixtureFile(middleFile);
+    RemoveFixtureFile(newestFile);
+    HILOGI("Dli_Snoop_test_018 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_019
+ * @tc.desc: 抓包入口未使能丢弃、空数据丢弃，发包不补类型、收包补类型且方向标志正确
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_019, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_019 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = false;
+    g_dliSnoopPtr->isLogging_ = false;
+    std::vector<uint8_t> cmdData = { DLI_SNOOPTYPE_CMD, 0x01, 0x04, 0xAA, 0xBB };
+    g_dliSnoopPtr->DliSnoopCapture(DLI_SNOOPTYPE_CMD, cmdData, false);
+    sleep(1);
+    EXPECT_TRUE(g_dliSnoopPtr->files_.empty());
+    EXPECT_EQ(INVALID_FD, g_dliSnoopPtr->logFileFd_);
+
+    g_dliSnoopPtr->isLogging_ = true;
+    g_dliSnoopPtr->CreateSnoopFileTask(true);
+    EXPECT_NE(INVALID_FD, g_dliSnoopPtr->logFileFd_);
+    g_dliSnoopPtr->DliSnoopCapture(DLI_SNOOPTYPE_CMD, cmdData, false);
+    sleep(1);
+    std::vector<std::string> lines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_EQ(static_cast<size_t>(1), lines.size());
+    std::string sendLine = RemoveSpaces(lines[0]);
+    EXPECT_EQ((SNOOP_HEADER_LEN + cmdData.size()) * 2, sendLine.length());
+    EXPECT_EQ("00", sendLine.substr(DIRECTION_HEX_OFFSET, HEX_PAIR_LEN));
+    EXPECT_EQ("a1", sendLine.substr(TYPE_HEX_OFFSET, HEX_PAIR_LEN));
+
+    std::vector<uint8_t> emptyData;
+    g_dliSnoopPtr->DliSnoopCapture(DLI_SNOOPTYPE_EVENT, emptyData, true);
+    sleep(1);
+    lines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_EQ(static_cast<size_t>(1), lines.size());
+
+    std::vector<uint8_t> evtData = { 0x01, 0x00, 0xAA };
+    g_dliSnoopPtr->DliSnoopCapture(DLI_SNOOPTYPE_EVENT, evtData, true);
+    sleep(1);
+    lines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_EQ(static_cast<size_t>(2), lines.size());
+    std::string recvLine = RemoveSpaces(lines[1]);
+    EXPECT_EQ((SNOOP_HEADER_LEN + 1 + evtData.size()) * 2, recvLine.length());
+    EXPECT_EQ("01", recvLine.substr(DIRECTION_HEX_OFFSET, HEX_PAIR_LEN));
+    EXPECT_EQ("a2", recvLine.substr(TYPE_HEX_OFFSET, HEX_PAIR_LEN));
+
+    RemoveFixtureFile(g_dliSnoopPtr->snoopLogfilePath_);
+    HILOGI("Dli_Snoop_test_019 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_020
+ * @tc.desc: 未知报文类型在商用版本保持完整落盘（默认策略）
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_020, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_020 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = true;
+    std::vector<uint8_t> buffer(SNOOP_HEADER_LEN + 1 + 2, 0);
+    buffer[SNOOP_HEADER_LEN] = 0xFF;
+    size_t originalSize = buffer.size();
+    g_dliSnoopPtr->AnonymizeSnoopData(buffer);
+    EXPECT_EQ(originalSize, buffer.size());
+    HILOGI("Dli_Snoop_test_020 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_021
+ * @tc.desc: 匿名化对长度不足的报文直接保留原样（指令/事件/携带指令/业务数据四类守卫）
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_021, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_021 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = true;
+    std::vector<uint8_t> shortCmd(SNOOP_HEADER_LEN + 2, 0);
+    shortCmd[SNOOP_HEADER_LEN] = DLI_SNOOPTYPE_CMD;
+    g_dliSnoopPtr->AnonymizeSnoopData(shortCmd);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 2), shortCmd.size());
+
+    std::vector<uint8_t> shortEvt(SNOOP_HEADER_LEN + 2, 0);
+    shortEvt[SNOOP_HEADER_LEN] = DLI_SNOOPTYPE_EVENT;
+    g_dliSnoopPtr->AnonymizeSnoopData(shortEvt);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 2), shortEvt.size());
+
+    std::vector<uint8_t> shortCarried(SNOOP_HEADER_LEN + 6, 0);
+    shortCarried[SNOOP_HEADER_LEN] = DLI_SNOOPTYPE_EVENT;
+    shortCarried[SNOOP_HEADER_LEN + 1] = static_cast<uint8_t>(DLI_STATUS_EVENT & 0xFF);
+    shortCarried[SNOOP_HEADER_LEN + 2] = static_cast<uint8_t>((DLI_STATUS_EVENT >> 8) & 0xFF);
+    g_dliSnoopPtr->AnonymizeSnoopData(shortCarried);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 6), shortCarried.size());
+
+    std::vector<uint8_t> shortAcb(SNOOP_HEADER_LEN + 4, 0);
+    shortAcb[SNOOP_HEADER_LEN] = DLI_SNOOPTYPE_ACB;
+    g_dliSnoopPtr->AnonymizeSnoopData(shortAcb);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 4), shortAcb.size());
+    HILOGI("Dli_Snoop_test_021 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_022
+ * @tc.desc: 超长日志行截断到上限并追加省略后缀，超限前一行正常落盘
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_022, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_022 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = false;
+    g_dliSnoopPtr->isLogging_ = true;
+    g_dliSnoopPtr->fileNameEnableTimeStr_ = "20200101-000000";
+    g_dliSnoopPtr->CreateSnoopFileTask(true);
+    EXPECT_NE(INVALID_FD, g_dliSnoopPtr->logFileFd_);
+
+    std::vector<uint8_t> longPacket(250, 0x41);
+    g_dliSnoopPtr->DliSnoopCaptureTask(longPacket, false);
+    std::vector<std::string> lines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_EQ(static_cast<size_t>(1), lines.size());
+    EXPECT_EQ(static_cast<size_t>(400), lines[0].length());
+    EXPECT_EQ("...", lines[0].substr(lines[0].length() - 3));
+
+    g_dliSnoopPtr->currentFileSize_ = SNOOP_SINGLE_FILE_LIMIT;
+    sleep(1);
+    std::vector<uint8_t> smallPacket(10, 0x42);
+    g_dliSnoopPtr->DliSnoopCaptureTask(smallPacket, false);
+    ASSERT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
+    EXPECT_NE(g_dliSnoopPtr->files_[0].path, g_dliSnoopPtr->files_[1].path);
+    EXPECT_EQ(g_dliSnoopPtr->files_.back().path, g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_NE(INVALID_FD, g_dliSnoopPtr->logFileFd_);
+    std::vector<std::string> newLines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    EXPECT_EQ(static_cast<size_t>(1), newLines.size());
+
+    uint64_t previousEntrySize = g_dliSnoopPtr->files_[0].fileSize;
+    g_dliSnoopPtr->files_.pop_back();
+    g_dliSnoopPtr->DliSnoopCaptureTask(smallPacket, false);
+    EXPECT_EQ(previousEntrySize, g_dliSnoopPtr->files_.back().fileSize);
+
+    RemoveFixtureFile(g_dliSnoopPtr->files_.back().path);
+    std::string rolledFile = g_dliSnoopPtr->snoopLogfilePath_;
+    RemoveFixtureFile(rolledFile);
+    HILOGI("Dli_Snoop_test_022 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_023
+ * @tc.desc: 建文件名的使能时间段按入参与既有值组合生成，组合间不产生重名文件
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_023, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_023 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = false;
+    g_dliSnoopPtr->isLogging_ = true;
+    g_dliSnoopPtr->fileNameEnableTimeStr_ = "";
+
+    g_dliSnoopPtr->CreateSnoopFileTask(true);
+    ASSERT_EQ(static_cast<size_t>(1), g_dliSnoopPtr->files_.size());
+    std::string firstPath = g_dliSnoopPtr->snoopLogfilePath_;
+    EXPECT_NE(std::string::npos, firstPath.find(g_dliSnoopPtr->fileNameEnableTimeStr_));
+
+    g_dliSnoopPtr->fileNameEnableTimeStr_ = "20200101-000000";
+    sleep(1);
+    g_dliSnoopPtr->CreateSnoopFileTask(false);
+    ASSERT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
+    std::string secondPath = g_dliSnoopPtr->snoopLogfilePath_;
+    EXPECT_NE(std::string::npos, secondPath.find("20200101-000000"));
+    EXPECT_NE(firstPath, secondPath);
+
+    g_dliSnoopPtr->fileNameEnableTimeStr_ = "";
+    sleep(1);
+    g_dliSnoopPtr->CreateSnoopFileTask(false);
+    ASSERT_EQ(static_cast<size_t>(3), g_dliSnoopPtr->files_.size());
+    std::string thirdPath = g_dliSnoopPtr->snoopLogfilePath_;
+    EXPECT_NE(firstPath, thirdPath);
+    EXPECT_NE(secondPath, thirdPath);
+    EXPECT_FALSE(g_dliSnoopPtr->fileNameEnableTimeStr_.empty());
+
+    for (const auto &entry : g_dliSnoopPtr->files_) {
+        RemoveFixtureFile(entry.path);
+    }
+    HILOGI("Dli_Snoop_test_023 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_024
+ * @tc.desc: 远程诊断开关监听的守卫：非商用不注册、重复注册不叠加、未注册时注销空跑
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_024, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_024 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = false;
+    g_dliSnoopPtr->WatchRemoteLogChange();
+    EXPECT_FALSE(g_dliSnoopPtr->isRemoteLogWatched_.load());
+
+    g_dliSnoopPtr->isCommercialVersion_ = true;
+    g_dliSnoopPtr->WatchRemoteLogChange();
+    EXPECT_TRUE(g_dliSnoopPtr->isRemoteLogWatched_.load());
+    g_dliSnoopPtr->WatchRemoteLogChange();
+    EXPECT_TRUE(g_dliSnoopPtr->isRemoteLogWatched_.load());
+
+    g_dliSnoopPtr->UnWatchRemoteLogChange();
+    EXPECT_FALSE(g_dliSnoopPtr->isRemoteLogWatched_.load());
+    g_dliSnoopPtr->UnWatchRemoteLogChange();
+    EXPECT_FALSE(g_dliSnoopPtr->isRemoteLogWatched_.load());
+    HILOGI("Dli_Snoop_test_024 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_025
+ * @tc.desc: 外部注册的敏感指令全量替换：新集生效截断，旧集条目恢复完整落盘
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_025, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_025 enter");
+    g_dliSnoopPtr->isCommercialVersion_ = true;
+    uint16_t cmdOpcodes[1] = { 0x1234 };
+    g_dliSnoopPtr->RegisterSensitiveOpcodes(cmdOpcodes, 1, nullptr, 0);
+    g_dliSnoopPtr->RegisterSensitiveOpcodes(nullptr, 1, nullptr, 0);
+    sleep(1);
+    std::vector<uint8_t> registered = ConstructCmdBuffer(0x1234, { 0xAA, 0xBB });
+    g_dliSnoopPtr->AnonymizeSnoopData(registered);
+    EXPECT_EQ(SNOOP_HEADER_LEN + 1 + sizeof(uint16_t), registered.size());
+
+    std::vector<uint16_t> emptyCmd;
+    std::vector<uint16_t> evtOpcodes = { 0x0099 };
+    g_dliSnoopPtr->RegisterSensitiveOpcodesTask(emptyCmd, evtOpcodes);
+    std::vector<uint8_t> replaced = ConstructCmdBuffer(0x1234, { 0xAA, 0xBB });
+    g_dliSnoopPtr->AnonymizeSnoopData(replaced);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 1 + 2 + 2 + 2), replaced.size());
+
+    std::vector<uint8_t> evtBuffer(SNOOP_HEADER_LEN + 1 + 2 + 2 + 2, 0);
+    evtBuffer[SNOOP_HEADER_LEN] = DLI_SNOOPTYPE_EVENT;
+    evtBuffer[SNOOP_HEADER_LEN + 1] = 0x99;
+    evtBuffer[SNOOP_HEADER_LEN + 2] = 0x00;
+    g_dliSnoopPtr->AnonymizeSnoopData(evtBuffer);
+    EXPECT_EQ(static_cast<size_t>(SNOOP_HEADER_LEN + 1 + 2 + 2), evtBuffer.size());
+
+    g_dliSnoopPtr->RegisterSensitiveOpcodesTask(emptyCmd, emptyCmd);
+    HILOGI("Dli_Snoop_test_025 end");
+}
+
+/**
+ * @tc.name: Dli_Snoop_test_026
+ * @tc.desc: 过短日志行直接丢弃，不触发建文件与写盘
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_026, TestSize.Level1)
+{
+    HILOGI("Dli_Snoop_test_026 enter");
+    std::string shortPacket = "abcd";
+    g_dliSnoopPtr->SnoopWritePacket(shortPacket);
+    EXPECT_EQ(INVALID_FD, g_dliSnoopPtr->logFileFd_);
+    EXPECT_TRUE(g_dliSnoopPtr->files_.empty());
+    HILOGI("Dli_Snoop_test_026 end");
+}
+
 }  // namespace TEST
 }  // namespace Nearlink
 }  // namespace OHOS
