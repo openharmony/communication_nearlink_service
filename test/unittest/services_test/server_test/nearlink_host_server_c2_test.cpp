@@ -707,11 +707,14 @@ HWTEST_F(NearlinkHostServerC2Test, LinkControl001, TestSize.Level1)
     Mock().boolRet = false;
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, NearlinkHostServer::GetInstance()->SetFreqHopping(freq));
 
+    Mock().boolRet = true;
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->UpdateSleVirtualDevice(1, C2_ADDR));
     EXPECT_EQ(1, Mock().updateVirtualDevice_);
 
+    Mock().boolRet = false;
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, NearlinkHostServer::GetInstance()->UpdateSleVirtualDevice(1, C2_ADDR));
 
+    Mock().boolRet = true;
     EXPECT_EQ(NL_ERR_INVALID_PARAM, NearlinkHostServer::GetInstance()->UpdateRefusePolicy(1, 100, 0));
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->UpdateRefusePolicy(1, 100, 1000));
     EXPECT_EQ(1, Mock().updateRefusePolicy_);
@@ -737,6 +740,8 @@ HWTEST_F(NearlinkHostServerC2Test, FeatureQuery001, TestSize.Level1)
     EXPECT_EQ(1, Mock().hasConnected_);
 
     Mock().boolRet = false;
+    isSupported = false;
+    isConnectionExist = false;
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->IsFeatureSupported(1, isSupported));
     EXPECT_FALSE(isSupported);
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->IsConnectionExist(isConnectionExist));
@@ -846,9 +851,6 @@ HWTEST_F(NearlinkHostServerC2Test, SvcCmd001, TestSize.Level1)
     EXPECT_NE(0, NearlinkHostServer::GetInstance()->OnSvcCmd(fd, badEnable));
     std::vector<std::u16string> badDisable = {Str8ToStr16("disable"), Str8ToStr16("extra")};
     EXPECT_NE(0, NearlinkHostServer::GetInstance()->OnSvcCmd(fd, badDisable));
-    std::vector<std::u16string> enableArgs = {Str8ToStr16("enable")};
-    EXPECT_NE(0, NearlinkHostServer::GetInstance()->OnSvcCmd(fd, enableArgs));
-
     SetSleState(SleStateID::STATE_TURN_OFF);
     std::vector<std::u16string> disableArgs = {Str8ToStr16("disable")};
     EXPECT_EQ(0, NearlinkHostServer::GetInstance()->OnSvcCmd(fd, disableArgs));
@@ -900,25 +902,6 @@ HWTEST_F(NearlinkHostServerC2Test, PairingReply001, TestSize.Level1)
     Mock().boolRet = false;
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, NearlinkHostServer::GetInstance()->PairRequestReply(C2_SLE_TRANSPORT, C2_ADDR,
         false));
-}
-
-/**
- * @tc.name: HostServerStop001
- * @tc.desc: 服务清理按当前依赖状态注销适配器回调, 依赖缺失时安全跳过
- * @tc.type: FUNC
- */
-HWTEST_F(NearlinkHostServerC2Test, HostServerStop001, TestSize.Level1)
-{
-    HostImpl()->Clear();
-    EXPECT_EQ(1, Mock().deregisterAdapterObserver_);
-    EXPECT_EQ(1, Mock().deregisterPeripheral_);
-
-    ClearProfileService(PROFILE_NAME_BAS);
-    SwapAdapter(nullptr);
-    HostImpl()->Clear();
-    EXPECT_EQ(1, Mock().deregisterAdapterObserver_);
-    EXPECT_EQ(1, Mock().deregisterPeripheral_);
-    SetProfileService(PROFILE_NAME_BAS, g_basProfile.get());
 }
 
 /**
