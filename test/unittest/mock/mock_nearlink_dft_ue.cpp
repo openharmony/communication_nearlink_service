@@ -15,8 +15,39 @@
 #include "nearlink_dft_ue.h"
 #include "log.h"
 
+#include <atomic>
+
 namespace OHOS {
 namespace Nearlink {
+namespace {
+// 测试目的：DFT 打点 mock 观测点——记录音量/媒体控制打点次数与子场景码，
+// 用例据此断言产品在成败分支上是否打了预期打点（仅加计数，不改原行为）。
+std::atomic<int> g_audioControlUeCount {0};
+std::atomic<int> g_audioSourceUeCount {0};
+std::atomic<int> g_lastControlSubScene {-1};
+} // namespace
+
+void DftUeMockReset()
+{
+    g_audioControlUeCount.store(0);
+    g_audioSourceUeCount.store(0);
+    g_lastControlSubScene.store(-1);
+}
+
+int DftUeMockAudioControlCount()
+{
+    return g_audioControlUeCount.load();
+}
+
+int DftUeMockAudioSourceCount()
+{
+    return g_audioSourceUeCount.load();
+}
+
+int DftUeMockLastControlSubScene()
+{
+    return g_lastControlSubScene.load();
+}
 
 NearlinkDftUe& NearlinkDftUe::GetInstance()
 {
@@ -28,12 +59,15 @@ void NearlinkDftUe::WriteAudioControlUeAndExcep(const RawAddress &device, int sc
     uint16_t changeReason, NlErrCode controlResult)
 {
     HILOGI("[NearlinkDftUe Mocker] WriteAudioControlUeAndExcep enter");
+    g_audioControlUeCount.fetch_add(1);
+    g_lastControlSubScene.store(subSceneCode);
 }
 
 void NearlinkDftUe::WriteAudioSourceDeviceUe(const RawAddress &curDevice, const RawAddress &oldDevice, int sceneCode,
     int subSceneCode)
 {
     HILOGI("[NearlinkDftUe Mocker] WriteAudioSourceDeviceUe enter");
+    g_audioSourceUeCount.fetch_add(1);
 }
 
 }  // namespace Nearlink

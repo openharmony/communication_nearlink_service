@@ -14,8 +14,34 @@
  */
 #include "TwsService.h"
 
+#include <atomic>
+
 namespace OHOS {
 namespace Nearlink {
+namespace {
+// 测试目的：TWS mock 调用计数——供 MCP 播放联动用例断言 ProcPauseRecordMap 是否触发。
+std::atomic<int> &PauseRecordMapCount()
+{
+    static std::atomic<int> count {0};
+    return count;
+}
+} // namespace
+
+void TwsTestMockRecordPauseRecordMap()
+{
+    PauseRecordMapCount().fetch_add(1);
+}
+
+void TwsTestMockResetPauseRecordCount()
+{
+    PauseRecordMapCount().store(0);
+}
+
+int TwsTestMockPauseRecordCount()
+{
+    return PauseRecordMapCount().load();
+}
+
 
 TwsService::TwsService() : utility::Context(PROFILE_NAME_TWS, "1.0.0")
 {
@@ -145,7 +171,11 @@ void TwsService::QueryStreamState(const RawAddress &devAddr, std::vector<struct 
 {}
 
 void TwsService::ProcPauseRecordMap()
-{}
+{
+    // 测试目的：记录调用供用例断言——播放状态变为 PLAY 时 MCP 会触发暂停记录清理，
+    // 用例经 TwsTestMockPauseRecordCount 观测该联动是否发生。
+    OHOS::Nearlink::TwsTestMockRecordPauseRecordMap();
+}
 
 void TwsService::UpdateHangUpTimeStamp(RawAddress &devAddr)
 {}

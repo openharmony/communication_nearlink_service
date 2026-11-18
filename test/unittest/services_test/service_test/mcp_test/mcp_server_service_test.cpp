@@ -453,6 +453,57 @@ HWTEST_F(McpServerServiceTest, InitAndDeinit001, TestSize.Level1)
 }
 
 
+/*
+ * @tc.number: ProcessEvent002
+ * @tc.name:
+ * @tc.desc:
+*/
+// 测试目的：未知事件走默认分支——非启动/关停事件直接吞掉，不触发使能或去使能处理。
+HWTEST_F(McpServerServiceTest, ProcessEvent002, TestSize.Level1)
+{
+    HILOGI("ProcessEvent002 start");
+    McpServerService* mcpServerService = McpServerService::GetService();
+    ASSERT_NE(nullptr, mcpServerService);
+    McpMessage unknownEvent(0x77);
+    mcpServerService->ProcessEvent(unknownEvent);
+    HILOGI("ProcessEvent002 end");
+}
+
+/*
+ * @tc.number: InitMediaListener002
+ * @tc.name:
+ * @tc.desc:
+*/
+// 测试目的：默认媒体实例补发启动成功——实例号为默认媒体实例时，监听初始化会向媒体装载器
+// 投递启动成功事件（服务实例的实例号缺省为零，自然走"非默认实例不补发"支，本用例直写成员
+// 铺成默认实例号覆盖相等支）；监听注册链照常完成。
+HWTEST_F(McpServerServiceTest, InitMediaListener002, TestSize.Level1)
+{
+    HILOGI("InitMediaListener002 start");
+    Stub stub;
+    stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(1)
+        .WillOnce(Return(AVSESSION_SUCCESS));
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(1)
+        .WillOnce(Invoke([](std::vector<AVSessionDescriptor> &avSessionDescriptor) -> int32_t {
+            AVSessionDescriptor descriptor1;
+            descriptor1.sessionId_ = "123";
+            descriptor1.pid_ = 1;
+            descriptor1.uid_ = 1;
+            descriptor1.isTopSession_ = true;
+            avSessionDescriptor.push_back(descriptor1);
+            return AVSESSION_SUCCESS;
+        }));
+
+    McpServerService* mcpServerService = McpServerService::GetService();
+    ASSERT_NE(nullptr, mcpServerService);
+    mcpServerService->pimpl->instanceId_ = MCP_INSTANCE_ID;
+    mcpServerService->InitMediaListener();
+    mcpServerService->pimpl->instanceId_ = 0;
+    HILOGI("InitMediaListener002 end");
+}
+
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

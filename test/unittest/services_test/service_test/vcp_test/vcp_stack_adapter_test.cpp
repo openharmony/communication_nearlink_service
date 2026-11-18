@@ -15,6 +15,7 @@
 
 #include <gtest/gtest.h>
 
+#include "ThreadUtil.h"
 #include "VcpStackAdapter.h"
 #include "log.h"
 
@@ -147,6 +148,52 @@ HWTEST_F(NearlinkVcpStackAdapterTest, DeregisterStackCbk001, TestSize.Level1)
     g_stackAdapter_.DeregisterStackCbk();
     EXPECT_NE(0, 1);
     HILOGI("DeregisterStackCbk001 end");
+}
+
+/*
+ * @tc.number: OnNotifyVolumeChange002
+ * @tc.name:
+ * @tc.desc:
+*/
+// 测试目的：非音频流音量属性被忽略——属性类型不是流音量状态时适配层直接返回，不进入
+// 音量变化通知任务（回调计数为零）；流音量状态类型正常进入任务。用例自建适配器并同步执行
+// 任务，绕开全局适配器指针的跨套件生命周期影响。
+namespace {
+class VcpCountingCallback : public VcpStackCallback {
+public:
+    int notifyCount = 0;
+    void OnVolumeChangeEvent(const RawAddress &device, uint8_t volume) override {}
+    void OnMuteStatusChangeEvent(const RawAddress &device, uint8_t muteStatus) override {}
+    void OnConnectionStateChanged(const RawAddress &device, uint8_t state, uint8_t preState) override {}
+    void OnNotifyVolumeChange(const RawAddress &device, const std::list<StreamVolume> &streamVolumes) override
+    {
+        notifyCount++;
+    }
+};
+} // namespace
+
+HWTEST_F(NearlinkVcpStackAdapterTest, OnNotifyVolumeChange002, TestSize.Level1)
+{
+    HILOGI("OnNotifyVolumeChange002 start");
+    ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
+        THREAD_ID_VCP, ThreadUtil::ThreadState::NOT_SWITCH_THREAD);
+    VcpCountingCallback callback;
+    {
+        VcpStackAdapter adapter(callback);
+        SLE_Addr_S device;
+        (void)memset_s(&device, sizeof(SLE_Addr_S), 0x00, sizeof(SLE_Addr_S));
+        NLSTK_McpStreamVolumeStatus_S info;
+        (void)memset_s(&info, sizeof(NLSTK_McpStreamVolumeStatus_S), 0x00, sizeof(NLSTK_McpStreamVolumeStatus_S));
+
+        adapter.OnNotifyVolumeChange(&device, NLSTK_McpVolumePropertyType_E::NLSTK_MCP_VOLUME_STATUS, &info);
+        EXPECT_EQ(0, callback.notifyCount);
+
+        adapter.OnNotifyVolumeChange(&device, NLSTK_McpVolumePropertyType_E::NLSTK_MCP_STREAM_VOLUME_STATUS,
+            &info);
+        EXPECT_EQ(1, callback.notifyCount);
+    }
+    ThreadUtil::GetInstance().InitThreadStateMap();
+    HILOGI("OnNotifyVolumeChange002 end");
 }
 
 } // namespace TEST
