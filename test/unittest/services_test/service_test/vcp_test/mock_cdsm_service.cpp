@@ -286,25 +286,25 @@ bool CdsmService::CdsmCheckIsCooperationReport(const RawAddress &devAddr)
 
 bool CdsmService::CdsmCheckIsSameCooperation(const std::vector<RawAddress> &devAddrList)
 {
-    if (devAddrList.size() < 2) {
-        return true;
-    }
-    for (const auto &addr : devAddrList) {
-        if (!IsGroupMember(addr.GetAddress())) {
-            return false;
-        }
+    // 测试目的：对齐产品集合相等语义——空列表拒绝；入参地址列表排序后须与首地址所在组的
+    // 全体成员列表排序后完全一致（子集不算同组），保证用例结论可迁移到产品行为。
+    if (devAddrList.empty()) {
+        return false;
     }
     uint32_t grpId = CDSM_SERVICE_INVALID_GROUP_ID;
     std::shared_ptr<CdsmInfo> cdsmData;
     if (!FindGroupByMember(devAddrList[0].GetAddress(), grpId, cdsmData) || cdsmData == nullptr) {
         return false;
     }
+    std::vector<std::string> inputAddrs;
     for (const auto &addr : devAddrList) {
-        if (!cdsmData->CdsmIsGroupMember(addr.GetAddress())) {
-            return false;
-        }
+        inputAddrs.push_back(addr.GetAddress());
     }
-    return true;
+    std::vector<std::string> memberAddrs;
+    cdsmData->CdsmGetAllMember(memberAddrs);
+    std::sort(inputAddrs.begin(), inputAddrs.end());
+    std::sort(memberAddrs.begin(), memberAddrs.end());
+    return inputAddrs == memberAddrs;
 }
 
 void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
