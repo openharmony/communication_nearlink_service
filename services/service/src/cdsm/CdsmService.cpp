@@ -24,6 +24,7 @@
 #include "nearlink_dft_device_data.h"
 #include "SleServiceFfrtLog.h"
 #include "IRemoteDeviceQuery.h"
+#include "nlstk_public_define_ext.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -187,7 +188,7 @@ bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, 
     NL_CHECK_RETURN_RET(!isShuttingDown_.load(), false, "[Cdsm Service]skip invite adv: service shutting down");
     NL_CHECK_RETURN_RET(info != nullptr, false, "[Cdsm Service]skip invite adv: group info is null");
     NL_CHECK_RETURN_RET(!hadConnectedMember, false,
-        "[Cdsm Service]skip invite adv: already had connected members, gid:%{public}u", info->cdsmGrpId_);
+        "[Cdsm Service]skip invite adv: not first connected cdsm member, gid:%{public}u", info->cdsmGrpId_);
     NL_CHECK_RETURN_RET(!info->isVendorTws_, false,
         "[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", info->cdsmGrpId_);
     NL_CHECK_RETURN_RET(!info->isInviteAdvRunning_, false,
@@ -209,8 +210,9 @@ void CdsmService::UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock)
     CdsmServiceCreateNewCdsm(dataBlock);
     NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
         "[Cdsm Service]missing group after connection, gid:%{public}u", dataBlock.cdmsGroupId);
-    if (info->AreAllMembersConnected()) {
-        HILOGI("[Cdsm Service]all CDSM members connected, stop invite adv, gid:%{public}u", info->cdsmGrpId_);
+    if (info->AreAllMembersConnected() && info->isInviteAdvRunning_) {
+        HILOGI("[Cdsm Service]all CDSM members connected, but adv is running, stop invite adv, "
+            "gid:%{public}u, device:%{public}s", info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
         return;
     }
