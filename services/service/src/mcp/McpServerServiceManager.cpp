@@ -185,6 +185,11 @@ private:
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
     void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
 
+    /* 按键事件下发 */
+    std::shared_ptr<MMI::KeyEvent> CreateKeyDownEvent(const RawAddress &device, uint8_t key);
+    void SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key, uint16_t requestId,
+        int32_t instanceId, const ProfileASC &ascService, const MMI::KeyEvent &keyEvent);
+
     /* 初始化媒体控制实例 */
     void CreateMcpInstance(uint8_t instanceId);
     /* 初始化AvSession相关 */
@@ -595,29 +600,41 @@ int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddre
     return -1; // IPC/权限/频控等故障：回退原路径保底
 }
 
+std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent(const RawAddress &device,
+    uint8_t key)
+{
+    auto iter = mcpToAKeyEventCodeMap_.find(key);
+    if (iter == mcpToAKeyEventCodeMap_.end()) {
+        DftReportAudioError(device.GetAddress(), ERROR_NEARLINK_INNER, SUB_ERRCODE_CASE5, std::to_string(key));
+        HILOGW("[McpServer]not find key in map, don't deal key %{public}d.", key);
+        return nullptr;
+    }
+    auto keyEvent = OHOS::MMI::KeyEvent::Create();
+    if (keyEvent == nullptr) {
+        HILOGE("[McpServer]KeyEvent::Create error.");
+        return nullptr;
+    }
+    keyEvent->SetKeyCode(iter->second);
+    keyEvent->SetKeyAction(MMI::KeyEvent::KEY_ACTION_DOWN);
+    auto keyItem = MMI::KeyEvent::KeyItem();
+    keyItem.SetKeyCode(iter->second);
+    keyItem.SetDownTime(1);
+    keyItem.SetPressed(true);
+    keyEvent->AddKeyItem(keyItem);
+    return keyEvent;
+}
+
 void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId,
     int32_t instanceId)
 {
     // 下发控制指令的设备和该设备是否为激活设备无关，即使非激活设备有可以进行控制，因此不需要是否激活设备的校验
     HILOGI("[McpServer][SendKeyEventToAvSession]key=%{public}d, requestId=%{public}d, instanceId=%{public}d",
            key, requestId, instanceId);
-    auto iter = mcpToAKeyEventCodeMap_.find(key);
-    if (iter == mcpToAKeyEventCodeMap_.end()) {
-        DftReportAudioError(device.GetAddress(), ERROR_NEARLINK_INNER, SUB_ERRCODE_CASE5, std::to_string(key));
-        HILOGW("[McpServer]not find key in map, don't deal key %{public}d.", key);
+    auto keyEvent = CreateKeyDownEvent(device, key);
+    if (keyEvent == nullptr) {
+        // 非法按键或事件创建失败：上报与日志已在 CreateKeyDownEvent 内完成
         return;
     }
-    auto keyEvent = OHOS::MMI::KeyEvent::Create();
-    NL_CHECK_RETURN(keyEvent != nullptr, "[McpServer]KeyEvent::Create error.");
-    keyEvent->SetKeyCode(iter->second);
-    keyEvent->SetKeyAction(MMI::KeyEvent::KEY_ACTION_DOWN);
-
-    auto keyItem = MMI::KeyEvent::KeyItem();
-    keyItem.SetKeyCode(iter->second);
-    keyItem.SetDownTime(1);
-    keyItem.SetPressed(true);
-    keyEvent->AddKeyItem(keyItem);
-
     NL_CHECK_RETURN(getAscProfileFunc_, "[McpServer]getAscProfileFunc_ is null");
     ProfileASC *ascService = getAscProfileFunc_();
     NL_CHECK_RETURN(ascService != nullptr, "[McpServer]Get ascService error!");
@@ -640,15 +657,21 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
         return;
     }
-    NearlinkRawAddress activeDevice = ascService->GetActiveSinkDevice();
+    SendKeyEventToActiveDevice(device, key, requestId, instanceId, *ascService, *keyEvent);
+}
+
+void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
+    uint16_t requestId, int32_t instanceId, const ProfileASC &ascService, const MMI::KeyEvent &keyEvent)
+{
+    NearlinkRawAddress activeDevice = ascService.GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
     if (IsValidAddress(activeDevice.GetAddress()) && activeDevice.GetAddress() != INVALID_MAC_ADDRESS) {
         AAFwk::Want addressParams;
         addressParams.SetParam("deviceId", activeDevice.GetAddress());
-        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(*keyEvent, addressParams);
+        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(keyEvent, addressParams);
     } else {
-        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(*keyEvent);
+        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(keyEvent);
     }
     HILOGI("[McpServer]send av key event result = %{public}d.", result);
     WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
