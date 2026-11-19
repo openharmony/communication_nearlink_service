@@ -197,6 +197,9 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
     constexpr uint8_t EXTEND_RSSI = 0x02;
     constexpr uint8_t EXTEND_MODEL_ID = 0x03;
     constexpr uint8_t EXTEND_SUB_MODEL_ID = 0x04;
+    constexpr uint8_t EXTEND_NEW_MODEL_ID = 0x12;
+    constexpr uint8_t EXTEND_ICON_ID = 0x13;
+    constexpr uint8_t EXTEND_BLE_ADV_ADDR = 0x15;
     auto buildData = [](uint8_t business, const std::string &extend) {
         std::string data;
         data += static_cast<char>(0x01); // 版本
@@ -205,7 +208,7 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
         data += extend;
         return data;
     };
-    // 扩展 TLV：RSSI 1 字节；产品编号 3 字节；子编号 1 字节
+    // 扩展 TLV：RSSI 1 字节；产品编号 3 字节；子编号 1 字节；新编号 4 字节；图标 2 字节；BLE 地址 6 字节
     std::string extend;
     extend += static_cast<char>(EXTEND_RSSI);
     extend += static_cast<char>(-60);
@@ -215,6 +218,21 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
     extend += static_cast<char>(0xCC);
     extend += static_cast<char>(EXTEND_SUB_MODEL_ID);
     extend += static_cast<char>(0x01);
+    extend += static_cast<char>(EXTEND_NEW_MODEL_ID);
+    extend += static_cast<char>(0x11);
+    extend += static_cast<char>(0x22);
+    extend += static_cast<char>(0x33);
+    extend += static_cast<char>(0x44);
+    extend += static_cast<char>(EXTEND_ICON_ID);
+    extend += static_cast<char>(0x55);
+    extend += static_cast<char>(0x66);
+    extend += static_cast<char>(EXTEND_BLE_ADV_ADDR);
+    extend += static_cast<char>(0xA1);
+    extend += static_cast<char>(0xA2);
+    extend += static_cast<char>(0xA3);
+    extend += static_cast<char>(0xA4);
+    extend += static_cast<char>(0xA5);
+    extend += static_cast<char>(0xA6);
 
     SlePeripheralDevice device;
     device.AddServiceUuid(hiLinkUuid);
@@ -222,6 +240,9 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
     device.ParseSleServiceData();
     EXPECT_FALSE(device.GetModelId().empty());
     EXPECT_FALSE(device.GetSubModelId().empty());
+    EXPECT_FALSE(device.GetNewModelId().empty());
+    EXPECT_FALSE(device.GetIconId().empty());
+    EXPECT_FALSE(device.GetBtAddr().empty());
 
     // 未知业务号：整体跳过
     SlePeripheralDevice unknownBusiness;

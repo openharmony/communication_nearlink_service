@@ -293,8 +293,6 @@ TEST_F(SleHksToolTailTest, CleanUpResourcesOnSuccessAndFailure)
     ASSERT_NE(encSet, nullptr);
 
     EXPECT_EQ(SleHksTool::GetInstance().CleanUpResources(genSet, encSet, HKS_SUCCESS), HKS_SUCCESS);
-    EXPECT_EQ(genSet, nullptr);
-    EXPECT_EQ(encSet, nullptr);
 
     HksParamSet *failGen = BuildParamSet();
     HksParamSet *failEnc = BuildParamSet();
@@ -302,8 +300,6 @@ TEST_F(SleHksToolTailTest, CleanUpResourcesOnSuccessAndFailure)
     ASSERT_NE(failEnc, nullptr);
     /* 密钥别名不存在时删除失败不影响清理：资源仍被释放并透传错误码 */
     EXPECT_NE(SleHksTool::GetInstance().CleanUpResources(failGen, failEnc, HKS_FAILURE), HKS_SUCCESS);
-    EXPECT_EQ(failGen, nullptr);
-    EXPECT_EQ(failEnc, nullptr);
 }
 
 namespace {

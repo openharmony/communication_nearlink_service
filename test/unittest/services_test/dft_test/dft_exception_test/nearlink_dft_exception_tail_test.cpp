@@ -122,6 +122,8 @@ HWTEST_F(NearlinkDftExceptionTailTest, ConnTimeoutWindowLifecycleTest_001, TestS
     DftMockerRecordReset();
     DftCacheCallingName(addr, "com.second");
     EXPECT_EQ(DftMockerReportCalls(), 1);
+    // 移除窗口记录并复位配对全局，避免静态表残留影响重复运行
+    DftSetConnectProfileTaskFlag(addr);
     ResetPairGlobalsByAddr(addr);
 }
 
@@ -154,6 +156,9 @@ HWTEST_F(NearlinkDftExceptionTailTest, PairConnTimeTailPairFlagTest_001, TestSiz
 {
     const std::string pairAddr = "11:22:33:44:55:86";
     const std::string noPairAddr = "11:22:33:44:55:87";
+    // 非空档起止类型先查路径表：两地址都先登记 HID 路径才能进入尾部缓存路径
+    DftCachePairConnPath(pairAddr, PAIR_CONN_PATH_HID);
+    DftCachePairConnPath(noPairAddr, PAIR_CONN_PATH_HID);
     // 非配对连接类型置位配对标志
     DftCachePairConnType(pairAddr, NO_PAIR, BG_CONN);
     DftMockerRecordReset();

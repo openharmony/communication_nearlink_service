@@ -208,11 +208,11 @@ HWTEST(NearlinkDftTailTest, CountryInfoGatesTest_001, TestSize.Level1)
 {
     auto &local = DftLocalDataManager::GetInstance();
 
-    // 停服状态：取数与刷新直接早退
+    // 停服状态：取数与刷新直接早退；无电话能力构建下注册观察者按"未发起"返回
     DftLocalDataManager::SetServiceRunning(false);
     ASSERT_EQ(local.GetCountryInfo(), "");
     local.RefreshCountryInfo();
-    ASSERT_EQ(local.RegisterCountryInfoObserver(), REGISTER_RET_NOT_ATTEMPTED);
+    ASSERT_EQ(local.RegisterCountryInfoObserver(), -1);
     local.UnregisterCountryInfoObserver();
 
     // 运行状态：首次取数失败落冷却时间，冷却期内第二次不再发起取数
