@@ -381,12 +381,13 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return NormalizeAddress(device.macAddress_) == normalizedDevAddr;
 }
 
-// 分流停流定向：查询当前在指定星闪设备上正在播放(RENDERER_RUNNING)的应用uid列表。
-// 数据源为音频框架GetCurrentRendererChangeInfos实时快照，uid按应用去重。
-// 返回false仅表示音频框架查询失败，"查询成功但无在播应用"返回true+空列表
-bool SleAudioFrameworkAdapter::GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids)
+// 分流判定：查询指定星闪设备的播放快照。
+// 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 同时存在输出到其它设备的活跃流；
+// 音频框架分流通过zone把流路由到目标设备，因此"多设备同时有声"是渲染快照里可观测的分流事实。
+// 返回false仅表示音频框架查询失败；"查询成功但无活跃流"返回true+空列表
+bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
 {
-    uids.clear();
+    info = SleDevicePlaybackInfo{};
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
     int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
     if (ret != SUCCESS) {
@@ -394,25 +395,39 @@ bool SleAudioFrameworkAdapter::GetPlayingUidsOnDevice(const RawAddress &device, 
         return false;
     }
     std::string devAddr = NormalizeAddress(device.GetAddress());
-    std::set<int32_t> uidSet;
-    for (const auto &info : rendererInfos) {
-        if (info == nullptr) {
+    std::set<std::string> activeDeviceKeys;
+    std::set<int32_t> playingSet;
+    std::set<int32_t> activeSet;
+    bool isThisDeviceActive = false;
+    for (const auto &stream : rendererInfos) {
+        if (stream == nullptr || stream->clientUID < 0) {
             continue;
         }
-        if (info->rendererState != AudioStandard::RendererState::RENDERER_RUNNING) {
+        // 排除STOPPED/RELEASED，避免已停但未释放的陈旧renderer造成误判
+        if (stream->rendererState != AudioStandard::RendererState::RENDERER_RUNNING &&
+            stream->rendererState != AudioStandard::RendererState::RENDERER_PAUSED) {
             continue;
         }
-        if (!IsRendererOnDevice(*info, devAddr)) {
+        // 设备键 = 设备类型 + 归一化mac；未路由(DEVICE_TYPE_NONE)的流不计入
+        const AudioStandard::AudioDeviceDescriptor &outputDevice = stream->outputDeviceInfo;
+        if (outputDevice.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NONE) {
+            activeDeviceKeys.insert(std::to_string(static_cast<int32_t>(outputDevice.deviceType_)) + ":" +
+                                    NormalizeAddress(outputDevice.macAddress_));
+        }
+        if (!IsRendererOnDevice(*stream, devAddr)) {
             continue;
         }
-        int32_t uid = info->clientUID;
-        if (uid < 0) {
-            continue;
+        isThisDeviceActive = true;
+        activeSet.insert(stream->clientUID);
+        if (stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING) {
+            playingSet.insert(stream->clientUID);
         }
-        uidSet.insert(uid);
     }
-    uids.assign(uidSet.begin(), uidSet.end());
-    HILOGI("[SleAudioFrameworkAdapter] playing uids on device size=%{public}zu", uids.size());
+    info.playingUids.assign(playingSet.begin(), playingSet.end());
+    info.activeUids.assign(activeSet.begin(), activeSet.end());
+    info.isSplitCastMode = isThisDeviceActive && activeDeviceKeys.size() >= 2;
+    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d deviceKeys=%{public}zu playing=%{public}zu active=%{public}zu",
+        info.isSplitCastMode ? 1 : 0, activeDeviceKeys.size(), info.playingUids.size(), info.activeUids.size());
     return true;
 }
 

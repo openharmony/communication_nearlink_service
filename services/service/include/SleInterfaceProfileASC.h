@@ -95,6 +95,13 @@ public:
     virtual void OnDeleteSleVirtualAudioDevice(const NearlinkRawAddress &device);
 };
 
+/* 设备播放快照：一次音频框架快照内的流状态、设备分布与本设备在播应用 */
+struct SleDevicePlaybackInfo {
+    bool isSplitCastMode = false;      // 本设备与其它输出设备同时存在活跃流（分流态）
+    std::vector<int32_t> playingUids;  // 本设备 RENDERER_RUNNING 流 uid（去重升序）
+    std::vector<int32_t> activeUids;   // 本设备 RUNNING/PAUSED 流 uid（去重升序）
+};
+
 class ProfileASC : public SleInterfaceProfile {
 public:
     virtual int AudioControl(const RawAddress &device, AudioStreamType streamType, int cmd) = 0;
@@ -179,11 +186,12 @@ public:
     virtual void SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8_t playOrPauseKey) = 0;
 
     /**
-     * @brief 查询当前在该星闪设备上正在播放的应用uid列表（音频框架实时快照）。
-     * @param uids 输出：在播应用uid列表（去重）
-     * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无在播应用）
+     * @brief 查询该星闪设备上的播放快照（音频框架实时快照，一次拉取）。
+     *        分流态按"本设备有活跃流且同时存在其它输出设备的活跃流"推导。
+     * @param info 输出：分流标志、本设备在播/活跃应用uid列表
+     * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无活跃流）
      */
-    virtual bool GetPlayingUidsOnDevice(const RawAddress &devAddr, std::vector<int32_t> &uids) = 0;
+    virtual bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) = 0;
 
     virtual void AcbSubrateChanged(const RawAddress &device, uint32_t subrate) = 0;
 

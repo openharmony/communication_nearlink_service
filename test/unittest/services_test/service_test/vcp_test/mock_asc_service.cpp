@@ -243,10 +243,10 @@ bool ASCService::IsCalling()
     return isCalling_;
 }
 
-bool ASCService::GetPlayingUidsOnDevice(const RawAddress &devAddr, std::vector<int32_t> &uids)
+bool ASCService::GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info)
 {
-    HILOGI("[AscService Mocker] GetPlayingUidsOnDevice enter");
-    uids.clear();
+    HILOGI("[AscService Mocker] GetDevicePlaybackInfo enter");
+    info = SleDevicePlaybackInfo{};
     return false;
 }
 

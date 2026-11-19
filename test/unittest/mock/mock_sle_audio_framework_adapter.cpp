@@ -87,9 +87,9 @@ bool SleAudioFrameworkAdapter::IsNearlinkOut()
 void SleAudioFrameworkAdapter::RegisterCollaborativeAudioListener()
 {}
 
-bool SleAudioFrameworkAdapter::GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids)
+bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
 {
-    uids.clear();
+    info = SleDevicePlaybackInfo{};
     return false;
 }
 

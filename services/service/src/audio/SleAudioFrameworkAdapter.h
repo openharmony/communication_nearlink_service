@@ -60,8 +60,8 @@ public:
     void RegisterAudioFrameworkAdapterListener();
     void UnregisterAudioFrameworkAdapterListener();
     void GetCurrentOutputPipeInfos();
-    // 分流停流定向：查询当前在指定星闪设备上正在播放的应用uid列表
-    bool GetPlayingUidsOnDevice(const RawAddress &device, std::vector<int32_t> &uids);
+    // 分流判定：查询指定星闪设备的播放快照（在播/活跃uid、分流态）
+    bool GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info);
     bool IsMusicActive();
     bool IsVoiceCallActive();
     bool IsAudioServiceActivate();
