@@ -703,7 +703,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, JudgeVolumeMuteStreamTimerDecisions001, T
     RawAddress device = CreateTestDevice();
     auto type = MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_VOL_ZERO;
     auto presetTimer = [&adapter, type]() {
-        adapter.SetEmptyMuteCheckTimer(type, std::make_shared<NearlinkTimer>([]() {});
+        adapter.SetEmptyMuteCheckTimer(type, std::make_shared<NearlinkTimer>([]() {}));
     };
 
     presetTimer();
