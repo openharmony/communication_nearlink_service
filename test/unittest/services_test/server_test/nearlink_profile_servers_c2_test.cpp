@@ -338,7 +338,7 @@ HWTEST_F(NearlinkProfileServersC2Test, CdsmSystemState001, TestSize.Level1)
 
 /**
  * @tc.name: CdsmRegister001
- * @tc.desc: cdsm 回调注册按参数与服务回传, 状态变化只上报登记地址一致且有权回调
+ * @tc.desc: cdsm 回调注册与注销按登记地址匹配, 状态变化只上报登记地址一致且有权回调
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkProfileServersC2Test, CdsmRegister001, TestSize.Level1)
@@ -370,6 +370,7 @@ HWTEST_F(NearlinkProfileServersC2Test, CdsmRegister001, TestSize.Level1)
         EXPECT_EQ(1, callbackB->eventCount);
     
         CdsmServer().pimpl->remoteContainer_->DeleteRemoteInfo(callbackB->AsObject());
+    CdsmServer().DeregisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR));
 }
 
 /**
@@ -461,12 +462,14 @@ HWTEST_F(NearlinkProfileServersC2Test, DtSystemState001, TestSize.Level1)
  */
 HWTEST_F(NearlinkProfileServersC2Test, CdsmDeregister001, TestSize.Level1)
 {
+    const NearlinkRawAddress ownAddr("A1:B2:C3:D4:E5:FD");
+    const NearlinkRawAddress missAddr("A1:B2:C3:D4:E5:FE");
     sptr<FakeCdsmCallback> callback = new FakeCdsmCallback();
-    ASSERT_EQ(NL_NO_ERROR, CdsmServer().RegisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR), callback));
+    ASSERT_EQ(NL_NO_ERROR, CdsmServer().RegisterCdsmClientCallback(ownAddr, callback));
 
-    EXPECT_EQ(NL_ERR_INVALID_PARAM, CdsmServer().DeregisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR_ALT)));
-    EXPECT_EQ(NL_NO_ERROR, CdsmServer().DeregisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR)));
-    EXPECT_EQ(NL_ERR_INVALID_PARAM, CdsmServer().DeregisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR)));
+    EXPECT_EQ(NL_ERR_INVALID_PARAM, CdsmServer().DeregisterCdsmClientCallback(missAddr));
+    EXPECT_EQ(NL_NO_ERROR, CdsmServer().DeregisterCdsmClientCallback(ownAddr));
+    EXPECT_EQ(NL_ERR_INVALID_PARAM, CdsmServer().DeregisterCdsmClientCallback(ownAddr));
 }
 
 /**

@@ -657,6 +657,14 @@ public:
     static void SetUpTestCase()
     {
         NearlinkAccessTokenMock::SetNativeTokenInfo();
+        // 存量配额用例会把观察者名册灌满到上限且不复原, 先清空腾出注册额度
+        std::vector<sptr<INearlinkSleAdvertiseCallback>> staleObservers;
+        g_advertiserServer->pimpl->observers_.ForEach(
+            [&staleObservers](sptr<INearlinkSleAdvertiseCallback> observer) { staleObservers.push_back(observer); });
+        for (const auto &observer : staleObservers) {
+            g_advertiserServer->pimpl->observers_.Deregister(observer);
+            g_advertiserServer->pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+        }
     }
     static void TearDownTestCase() {}
     void SetUp() override {}

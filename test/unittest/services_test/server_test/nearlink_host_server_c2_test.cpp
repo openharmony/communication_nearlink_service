@@ -388,6 +388,7 @@ void NearlinkHostServerC2Test::SetUpTestCase()
 
 void NearlinkHostServerC2Test::SetUp()
 {
+    SetProfileService(PROFILE_NAME_BAS, g_basProfile.get());
     g_adapter->ResetCounters();
     g_basProfile->getBatteryCount = 0;
     g_basProfile->registerDeviceObserverCount = 0;
