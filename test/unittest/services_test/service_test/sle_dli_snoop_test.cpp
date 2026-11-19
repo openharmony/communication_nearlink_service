@@ -791,21 +791,28 @@ HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_022, TestSize.Level1)
     sleep(1);
     std::vector<uint8_t> smallPacket(10, 0x42);
     g_dliSnoopPtr->DliSnoopCaptureTask(smallPacket, false);
-    ASSERT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
-    EXPECT_NE(g_dliSnoopPtr->files_[0].path, g_dliSnoopPtr->files_[1].path);
-    EXPECT_EQ(g_dliSnoopPtr->files_.back().path, g_dliSnoopPtr->snoopLogfilePath_);
+    size_t entryCountAfterRoll = g_dliSnoopPtr->files_.size();
+    std::string rolledPath = g_dliSnoopPtr->snoopLogfilePath_;
+    EXPECT_EQ(static_cast<size_t>(2), entryCountAfterRoll);
+    if (entryCountAfterRoll >= 2) {
+        EXPECT_NE(g_dliSnoopPtr->files_[0].path, g_dliSnoopPtr->files_[1].path);
+        EXPECT_EQ(rolledPath, g_dliSnoopPtr->files_[1].path);
+    }
     EXPECT_NE(INVALID_FD, g_dliSnoopPtr->logFileFd_);
-    std::vector<std::string> newLines = ReadSnoopLines(g_dliSnoopPtr->snoopLogfilePath_);
+    std::vector<std::string> newLines = ReadSnoopLines(rolledPath);
     EXPECT_EQ(static_cast<size_t>(1), newLines.size());
 
-    uint64_t previousEntrySize = g_dliSnoopPtr->files_[0].fileSize;
-    g_dliSnoopPtr->files_.pop_back();
-    g_dliSnoopPtr->DliSnoopCaptureTask(smallPacket, false);
-    EXPECT_EQ(previousEntrySize, g_dliSnoopPtr->files_.back().fileSize);
+    uint64_t previousEntrySize = g_dliSnoopPtr->files_.empty() ? 0 : g_dliSnoopPtr->files_[0].fileSize;
+    if (!g_dliSnoopPtr->files_.empty()) {
+        g_dliSnoopPtr->files_.pop_back();
+        g_dliSnoopPtr->DliSnoopCaptureTask(smallPacket, false);
+        EXPECT_EQ(previousEntrySize, g_dliSnoopPtr->files_.back().fileSize);
+    }
 
-    RemoveFixtureFile(g_dliSnoopPtr->files_.back().path);
-    std::string rolledFile = g_dliSnoopPtr->snoopLogfilePath_;
-    RemoveFixtureFile(rolledFile);
+    for (const auto &entry : g_dliSnoopPtr->files_) {
+        RemoveFixtureFile(entry.path);
+    }
+    RemoveFixtureFile(rolledPath);
     HILOGI("Dli_Snoop_test_022 end");
 }
 
@@ -822,14 +829,14 @@ HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_023, TestSize.Level1)
     g_dliSnoopPtr->fileNameEnableTimeStr_ = "";
 
     g_dliSnoopPtr->CreateSnoopFileTask(true);
-    ASSERT_EQ(static_cast<size_t>(1), g_dliSnoopPtr->files_.size());
+    EXPECT_EQ(static_cast<size_t>(1), g_dliSnoopPtr->files_.size());
     std::string firstPath = g_dliSnoopPtr->snoopLogfilePath_;
     EXPECT_NE(std::string::npos, firstPath.find(g_dliSnoopPtr->fileNameEnableTimeStr_));
 
     g_dliSnoopPtr->fileNameEnableTimeStr_ = "20200101-000000";
     sleep(1);
     g_dliSnoopPtr->CreateSnoopFileTask(false);
-    ASSERT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
+    EXPECT_EQ(static_cast<size_t>(2), g_dliSnoopPtr->files_.size());
     std::string secondPath = g_dliSnoopPtr->snoopLogfilePath_;
     EXPECT_NE(std::string::npos, secondPath.find("20200101-000000"));
     EXPECT_NE(firstPath, secondPath);
@@ -837,7 +844,7 @@ HWTEST_F(SleDliSnoopTest, Dli_Snoop_test_023, TestSize.Level1)
     g_dliSnoopPtr->fileNameEnableTimeStr_ = "";
     sleep(1);
     g_dliSnoopPtr->CreateSnoopFileTask(false);
-    ASSERT_EQ(static_cast<size_t>(3), g_dliSnoopPtr->files_.size());
+    EXPECT_EQ(static_cast<size_t>(3), g_dliSnoopPtr->files_.size());
     std::string thirdPath = g_dliSnoopPtr->snoopLogfilePath_;
     EXPECT_NE(firstPath, thirdPath);
     EXPECT_NE(secondPath, thirdPath);

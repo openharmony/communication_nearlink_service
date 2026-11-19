@@ -558,7 +558,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, RegisterAudioFrameworkAdapterListenerEarl
 /**
  * @tc.number: DftEmptyMuteCheckAllTypes001
  * @tc.name: 静音流维测场景码分发
- * @tc.desc: 三类静音控制类型分别映射到对应场景码，未知类型不上报（单测环境维测链路为空转）
+ * @tc.desc: 三类静音控制类型与未知类型直调分发不越界，单测环境维测上报链路为空转（分支覆盖）
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, DftEmptyMuteCheckAllTypes001, TestSize.Level1)
 {
@@ -760,7 +760,7 @@ int32_t StubRegisterOutputPipeChangeCallback(AudioStandard::AudioEngineClientMan
 {
     (void)self;
     (void)callback;
-    return 1;
+    return 0;
 }
 
 int32_t StubUnregisterOutputPipeChangeCallback(AudioStandard::AudioEngineClientManager *self,
@@ -825,6 +825,12 @@ HWTEST_F(SleAudioFrameworkAdapterTest, AudioDeviceAndStreamQueryWithStub001, Tes
     EXPECT_FALSE(adapter.IsAudioServiceActivate());
 
     SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_SCO);
+    EXPECT_TRUE(adapter.IsBtOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP);
+    EXPECT_TRUE(adapter.IsBtOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP_IN);
     EXPECT_TRUE(adapter.IsBtOut());
 
     SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK);
