@@ -122,8 +122,8 @@ HWTEST_F(NearlinkDftExceptionTailTest, ConnTimeoutWindowLifecycleTest_001, TestS
     DftMockerRecordReset();
     DftCacheCallingName(addr, "com.second");
     EXPECT_EQ(DftMockerReportCalls(), 1);
-    // 移除窗口记录并复位配对全局，避免静态表残留影响重复运行
-    DftSetConnectProfileTaskFlag(addr);
+    // 配对成功上报链自带窗口终结冲刷：快照后擦除窗口记录，避免静态表残留影响重复运行
+    DftReportUnPairSuccessInfo(addr, 0, 0);
     ResetPairGlobalsByAddr(addr);
 }
 
