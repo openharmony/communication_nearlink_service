@@ -23,6 +23,8 @@
 #include "stack_cm_stub.h"
 #include "stack_dtap_mock.h"
 #include "stack_dtap_stub.h"
+#include "dli_callback.h"
+#include "cp_worker.h"
 #include "nlstk_ssap_app_link.h"
 
 #include "sdf_mem.h"
@@ -44,6 +46,16 @@ using namespace OHOS;
 
 namespace {
 constexpr int MAX_RECORD = 8;
+
+// DLI 投递钩子对齐产品运行形态（参照 ssap_client_find_api_test 既有配方）
+void InitDliCallbacks()
+{
+    DLI_Callback dliCallback = {0};
+    dliCallback.postOtherThread = CP_PostTask;
+    dliCallback.postOtherBlockedThread = CP_PostTaskBlocked;
+    DLI_SetCallback(&dliCallback);
+}
+
 SLE_Addr_S g_addr = {.type = PUBLIC_ADDRESS, .addr = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06}};
 
 struct IcceStateRecord {
@@ -105,6 +117,7 @@ protected:
     void SetUp() override
     {
         TEST_ScheduleInit();
+        InitDliCallbacks();
         EXPECT_CALL(scheduleMock, SchedulePostTask).WillRepeatedly(TEST_SchedulePostTaskQueueStub);
         EXPECT_CALL(scheduleMock, SchedulePostTaskBlocked).WillRepeatedly(TEST_SchedulePostTaskBlockedStub);
         EXPECT_CALL(scheduleMock, ScheduleTimerAdd).WillRepeatedly(TEST_ScheduleTimerAddStub);
