@@ -107,9 +107,6 @@ void McpServerServiceTest::TearDown()
         SleTransport::ADAPTER_SLE, PROFILE_NAME_ASC, nullptr);
     service_.reset();
     ThreadUtil::GetInstance().InitThreadStateMap();
-    // 桩单例上的 EXPECT_CALL 跨套件存活：不清会在后续套件 SetUp 重建监听时被再次命中而
-    // over-saturated（McpServerServiceManagerTest.OnMetaDataChange001 真机首例即如此）。
-    testing::Mock::VerifyAndClearExpectations(&MockAVSessionManager::StubGetInstance());
 }
 
 /**
@@ -192,7 +189,7 @@ HWTEST_F(McpServerServiceTest, InitMediaListener001, TestSize.Level1)
     Stub stub;
     stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(1)
-        .WillOnce(Return(AVSESSION_SUCCESS));
+        .WillOnce(Return(AVSESSION_SUCCESS)).RetiresOnSaturation();
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(1)
         .WillOnce(Invoke([](std::vector<AVSessionDescriptor> &avSessionDescriptor) -> int32_t {
             AVSessionDescriptor descriptor1;
@@ -202,14 +199,14 @@ HWTEST_F(McpServerServiceTest, InitMediaListener001, TestSize.Level1)
             descriptor1.isTopSession_ = true;
             avSessionDescriptor.push_back(descriptor1);
             return AVSESSION_SUCCESS;
-        }));
+        })).RetiresOnSaturation();
 
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), CreateController(_, _)).Times(1)
         .WillOnce(Invoke([](const std::string& sessionId,
                     std::shared_ptr<AVSessionController>& controller) -> int32_t {
             controller = g_mockAVSessionController;
             return AVSESSION_SUCCESS;
-        }));
+        })).RetiresOnSaturation();
 
     McpServerService* mcpServerService = McpServerService::GetService();
     ASSERT_NE(nullptr, mcpServerService);
@@ -234,7 +231,7 @@ HWTEST_F(McpServerServiceTest, SendKeyEventByWearDetection001, TestSize.Level1)
     Stub stub;
     stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_))
-        .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
+        .Times(1).WillOnce(Return(AVSESSION_SUCCESS)).RetiresOnSaturation();
 
     McpServerService* mcpServerService = McpServerService::GetService();
     ASSERT_NE(nullptr, mcpServerService);
@@ -486,7 +483,7 @@ HWTEST_F(McpServerServiceTest, InitMediaListener002, TestSize.Level1)
     Stub stub;
     stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(1)
-        .WillOnce(Return(AVSESSION_SUCCESS));
+        .WillOnce(Return(AVSESSION_SUCCESS)).RetiresOnSaturation();
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(1)
         .WillOnce(Invoke([](std::vector<AVSessionDescriptor> &avSessionDescriptor) -> int32_t {
             AVSessionDescriptor descriptor1;
@@ -496,7 +493,7 @@ HWTEST_F(McpServerServiceTest, InitMediaListener002, TestSize.Level1)
             descriptor1.isTopSession_ = true;
             avSessionDescriptor.push_back(descriptor1);
             return AVSESSION_SUCCESS;
-        }));
+        })).RetiresOnSaturation();
 
     McpServerService* mcpServerService = McpServerService::GetService();
     ASSERT_NE(nullptr, mcpServerService);
