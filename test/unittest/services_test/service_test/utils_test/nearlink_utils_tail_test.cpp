@@ -260,8 +260,8 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
 
     // 未知扩展类型：解析安全中断
     SlePeripheralDevice badType;
-    badType.AddServiceUuid(hiLinkUuid);
-    badType.AddServiceData(hiLinkUuid, buildData(BUSINESS_NEARBY, std::string("\x7F\x01\x02", 3)));
+    badType.SetServiceUUID(hiLinkUuid);
+    badType.SetServiceDataUUID(hiLinkUuid, buildData(BUSINESS_NEARBY, std::string("\x7F\x01\x02", 3)));
     badType.ParseSleServiceData();
     EXPECT_TRUE(badType.GetModelId().empty());
 }
