@@ -69,6 +69,7 @@ ohos_unittest("nearlink_dft_manager_test") {
   sources = [
     "nearlink_dft_manager_test.cpp",
     "nearlink_dft_common_event_helper_test.cpp",
+    "nearlink_dft_tail_test.cpp",
   ]
 
   configs = [ ":dft_test_config" ]

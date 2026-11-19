@@ -72,6 +72,8 @@ ohos_unittest("nearlink_dft_exception_test") {
 
   sources = [
     "$NL_DFT_EXCEPTION_TEST_DIR/nearlink_dft_exception_test.cpp",
+    "$NL_DFT_EXCEPTION_TEST_DIR/nearlink_dft_exception_tail_test.cpp",
+    "$NL_DFT_EXCEPTION_TEST_DIR/nearlink_dft_local_data_stub.cpp",
     "$NL_DFT_EXCEPTION_TEST_DIR/nearlink_dft_manager_c_mocker.cpp",
     "$NEARLINK_ROOT/services/dft/src/nearlink_dft_utils.cpp",
     "$NEARLINK_ROOT/services/dft/src/nearlink_dft_exception.cpp",
