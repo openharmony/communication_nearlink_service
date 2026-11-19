@@ -107,6 +107,9 @@ void McpServerServiceTest::TearDown()
         SleTransport::ADAPTER_SLE, PROFILE_NAME_ASC, nullptr);
     service_.reset();
     ThreadUtil::GetInstance().InitThreadStateMap();
+    // 桩单例上的 EXPECT_CALL 跨套件存活：不清会在后续套件 SetUp 重建监听时被再次命中而
+    // over-saturated（McpServerServiceManagerTest.OnMetaDataChange001 真机首例即如此）。
+    testing::Mock::VerifyAndClearExpectations(&MockAVSessionManager::StubGetInstance());
 }
 
 /**
