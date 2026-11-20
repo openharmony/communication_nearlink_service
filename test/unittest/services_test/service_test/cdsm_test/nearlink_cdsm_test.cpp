@@ -972,6 +972,9 @@ HWTEST_F(NearlinkCdsmTest, OnlyFirstMemberStartsBeforeAdvCallbackAndAfterTimeout
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
         g_inviteAdvStartCount = 0;
         g_inviteAdvStopCount = 0;
+        service->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
+        const std::string secondMember = "11:22:33:44:55:77";
+        service->cdsmClients_.EnsureInsert(secondMember, std::make_shared<MockCdsmClient>(secondMember));
         auto event = MakeInviteConnectEvent(info, "11:22:33:44:55:66", {1, 0, 0});
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
@@ -1072,6 +1075,9 @@ HWTEST_F(NearlinkCdsmTest, RestoredReportIsIndependentOfFirstMemberInRound, Test
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
         g_inviteAdvStartCount = 0;
         g_inviteAdvStopCount = 0;
+        service->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
+        const std::string secondMember = "11:22:33:44:55:77";
+        service->cdsmClients_.EnsureInsert(secondMember, std::make_shared<MockCdsmClient>(secondMember));
         auto event = MakeInviteConnectEvent(info, "11:22:33:44:55:77", {0, 1, 0});
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
@@ -1098,6 +1104,7 @@ HWTEST_F(NearlinkCdsmTest, NewVendorGroupDoesNotRequestInvitation, TestSize.Leve
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
         g_inviteAdvStartCount = 0;
         g_inviteAdvStopCount = 0;
+        service->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
         auto event = MakeInviteConnectEvent(info, info->reportAddr_, {1, 0});
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_EQ(g_inviteAdvStartCount.load(), 0u);
@@ -1119,6 +1126,7 @@ HWTEST_F(NearlinkCdsmTest, NewPublicGroupStartsOnlyOnce, TestSize.Level1)
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
         g_inviteAdvStartCount = 0;
         g_inviteAdvStopCount = 0;
+        service->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
         auto event = MakeInviteConnectEvent(info, info->reportAddr_, {1, 0});
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);

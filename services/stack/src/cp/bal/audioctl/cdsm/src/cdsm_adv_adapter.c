@@ -131,6 +131,9 @@ uint32_t CdsmAdvAdapterStart(CdsmCoopSet_S *set)
     params.data.advData = payload;
     params.data.scanRspDataLen = sizeof(payload);
     params.data.scanRspData = payload;
+    CP_LOG_INFO("[CDSM] submit invite adv start, gid: %u, handle: %u, mode: %s(%d)",
+        set->gid, set->advHandle,
+        set->advStm.mode == CDSM_ADV_MODE_DEFAULT ? "DEFAULT" : "LONG", set->advStm.mode);
     // NLSTK_DevdStartAdv synchronously deep-copies parameters and both payloads before posting.
     return NLSTK_DevdStartAdv(&params);
 }

@@ -49,6 +49,8 @@ static void CdsmAdvTransition(CdsmCoopSet_S *set, CdsmAdvStmState_E next)
 static void CdsmCancelRequestTimer(CdsmCoopSet_S *set)
 {
     if (set->requestTimer != CDSM_TIMER_NO_USED_HANDLE) {
+        CP_LOG_INFO("[CDSM] cancel request timer, gid: %u, timer: %d, handle: %u, state: %s",
+            set->gid, set->requestTimer, set->advHandle, CdsmAdvStateName(set->advStm.state));
         CP_TimerDel(set->requestTimer);
         set->requestTimer = CDSM_TIMER_NO_USED_HANDLE;
     }
@@ -66,6 +68,9 @@ static bool CdsmArmRequestTimer(CdsmCoopSet_S *set)
             set->gid, set->advStm.state, ret);
         return false;
     }
+    CP_LOG_INFO("[CDSM] start request timer, gid: %u, timer: %d, timeout: %lu ms, handle: %u, state: %s",
+        set->gid, set->requestTimer, CDSM_ADV_REQUEST_TIMEOUT_MS, set->advHandle,
+        CdsmAdvStateName(set->advStm.state));
     return true;
 }
 
@@ -85,6 +90,8 @@ bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
         return false;
     }
     set->advStm.deadlineMs = DP_GetMonoTimeMs() + CDSM_ADV_TIMEOUT_MS;
+    CP_LOG_INFO("[CDSM] start invite timer, gid: %u, timer: %d, timeout: %lu ms, deadline: %llu ms",
+        set->gid, set->timer, CDSM_ADV_TIMEOUT_MS, (unsigned long long)set->advStm.deadlineMs);
     return true;
 }
 
@@ -92,6 +99,8 @@ void CdsmDelInviteAdvTimer(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
     if (set->timer != CDSM_TIMER_NO_USED_HANDLE) {
+        CP_LOG_INFO("[CDSM] cancel invite timer, gid: %u, timer: %d, handle: %u, state: %s",
+            set->gid, set->timer, set->advHandle, CdsmAdvStateName(set->advStm.state));
         CP_TimerDel(set->timer);
         set->timer = CDSM_TIMER_NO_USED_HANDLE;
     }
@@ -274,6 +283,8 @@ static bool CdsmEnabledResult(CdsmCoopSet_S *set, uint32_t result)
         return CdsmBeginStop(set);
     }
     CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
+    CP_LOG_INFO("[CDSM] invite adv enabled, gid: %u, handle: %u, mode: %d",
+        set->gid, set->advHandle, set->advStm.mode);
     CdsmNotifyAdvState(set, CDSM_ADV_STATE_RUNNING, result);
     return true;
 }
@@ -429,8 +440,9 @@ bool CdsmAdvStmCall(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         CP_CHECK_LOG_RETURN(event.mode == CDSM_ADV_MODE_DEFAULT || event.mode == CDSM_ADV_MODE_LONG,
             false, "[CDSM] invalid adv mode: %d", event.mode);
     }
-    CP_LOG_INFO("[CDSM] adv stm, gid: %u, handle: %u, state: %d, event: %d, continue: %u, result: %u",
-        set->gid, set->advHandle, set->advStm.state, event.what, set->advStm.wantRunning, event.result);
+    CP_LOG_INFO("[CDSM] adv stm, gid: %u, handle: %u, state: %d, event: %d, mode: %d, target: %d, "
+        "continue: %u, result: %u", set->gid, set->advHandle, set->advStm.state, event.what,
+        set->advStm.mode, set->advStm.targetMode, set->advStm.wantRunning, event.result);
     return dispatch[set->advStm.state](set, event);
 }
 
@@ -456,6 +468,8 @@ void CdsmInviteAdvTimeoutCbk(void *arg)
 {
     CdsmCoopSet_S *set = arg;
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
+    CP_LOG_INFO("[CDSM] invite timer expired, gid: %u, timer: %d, handle: %u, state: %s",
+        set->gid, set->timer, set->advHandle, CdsmAdvStateName(set->advStm.state));
     set->timer = CDSM_TIMER_NO_USED_HANDLE;
     (void)CdsmAdvStmCall(set, (CdsmAdvStmParam_S){.what = CDSM_ADV_STM_TIMEOUT});
 }
@@ -464,6 +478,8 @@ void CdsmAdvRequestTimeoutCbk(void *arg)
 {
     CdsmCoopSet_S *set = arg;
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
+    CP_LOG_WARN("[CDSM] request timer expired, gid: %u, timer: %d, handle: %u, state: %s, retry: %u",
+        set->gid, set->requestTimer, set->advHandle, CdsmAdvStateName(set->advStm.state), set->advStm.retryCount);
     set->requestTimer = CDSM_TIMER_NO_USED_HANDLE;
     (void)CdsmAdvStmCall(set, (CdsmAdvStmParam_S){.what = CDSM_ADV_STM_REQUEST_TIMEOUT});
 }
