@@ -1287,6 +1287,7 @@ HWTEST_F(NearlinkCdsmTest, CdsmVendorConfig_RoundTrip, TestSize.Level1)
     HILOGI("NearlinkCdsmTest:CdsmVendorConfig_RoundTrip start");
     const std::string report = "11:22:33:44:99:AA";
     auto &config = SleConfig::GetInstance();
+    ASSERT_TRUE(config.LoadConfigInfo());
     config.RemoveCdsmGroup(report);
     const std::vector<std::string> memberList = {report, "11:22:33:44:99:BB"};
     ASSERT_TRUE(config.SetCdsmMemberList(report, memberList));

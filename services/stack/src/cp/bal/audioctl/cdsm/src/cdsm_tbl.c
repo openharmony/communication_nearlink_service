@@ -17,12 +17,20 @@
 #include <string.h>
 #include "cdsm_event.h"
 #include "cdsm.h"
+#include "cdsm_adv_adapter.h"
 #include "ssapc_app.h"
 #include "cpfwk_log.h"
 #include "sdf_mem.h"
 #include "securec.h"
 
 SDF_DListHead_S g_CoopSetList;
+
+static void ResetCdsmAdv(CdsmCoopSet_S *set)
+{
+    uint8_t advHandle = set->advHandle;
+    CdsmAdvStmReset(set);
+    CdsmAdvAdapterForceRemoveHandle(advHandle);
+}
 
 void CdsmSetInit(void)
 {
@@ -31,7 +39,7 @@ void CdsmSetInit(void)
 
 static void FreeCdsmCoopSetNode(CdsmCoopSetNode_S *node)
 {
-    CdsmAdvStmReset(&node->set);
+    ResetCdsmAdv(&node->set);
     SDF_DestroyVector(node->set.mebs);
     SDF_MemFree(node);
 }
@@ -49,7 +57,7 @@ void CdsmClearSet(void)
     CdsmCoopSetNode_S *tmpNode = NULL;
     SDF_DListElmSafeForeach(node, tmpNode, &g_CoopSetList, entry) {
         CdsmCoopSet_S *set = &node->set;
-        CdsmAdvStmReset(set);
+        ResetCdsmAdv(set);
         if (set->deletePending) {
             CdsmDeleteCoopSet(set->gid);
             continue;

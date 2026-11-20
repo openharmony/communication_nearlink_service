@@ -171,6 +171,14 @@ void CdsmAdvAdapterReleaseHandle(uint8_t handle)
     DevdRemoveAdvNode(handle, DEVD_ADV_LIST);
 }
 
+void CdsmAdvAdapterForceRemoveHandle(uint8_t handle)
+{
+    if (handle == INVALID_ADV_HANDLE || DevdGetAdvNode(handle, DEVD_ADV_LIST) == NULL) {
+        return;
+    }
+    DevdRemoveAdvNode(handle, DEVD_ADV_LIST);
+}
+
 static void CdsmAdvAdapterEventTask(void *arg)
 {
     NLSTK_DevdAdvCbkParam_S *param = arg;

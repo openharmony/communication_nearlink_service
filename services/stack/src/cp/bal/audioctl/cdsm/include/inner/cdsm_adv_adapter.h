@@ -38,6 +38,8 @@ uint32_t CdsmAdvAdapterDisable(uint8_t handle);
 uint32_t CdsmAdvAdapterRemove(uint8_t handle);
 // Release a local handle only when no DEVD task owns it yet.
 void CdsmAdvAdapterReleaseHandle(uint8_t handle);
+// Remove a CDSM-owned DEVD node while the CDSM module is being disabled.
+void CdsmAdvAdapterForceRemoveHandle(uint8_t handle);
 
 #ifdef __cplusplus
 }
