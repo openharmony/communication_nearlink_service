@@ -24,6 +24,8 @@ static const DLI_CbkLineStru *g_cmdCbk = NULL;
 static uint8_t g_cmdCbkSize = 0;
 static const DLI_CbkLineStru *g_cmdConnectionCbk = NULL;
 static uint8_t g_cmdConnectionCbkSize = 0;
+static const DLI_CbkLineStru *g_icbCbk = NULL;
+static uint8_t g_icbCbkSize = 0;
 static bool g_cmDisconnectIsNoNeedAtOnce = false;
 
 uint32_t DLI_CancelCreateConnection(void)
@@ -160,6 +162,11 @@ uint32_t DLI_CmdCbkReg(const ModuleType module, const DLI_InnerCbkLineStru *inne
         g_cmdConnectionCbkSize = size;
         return DLI_SUCCESS;
     }
+    if (module == CM_ICB) {
+        g_icbCbk = table;
+        g_icbCbkSize = size;
+        return DLI_SUCCESS;
+    }
     if (module != CM) {
         CM_LOGE("DLI_CmdCbkReg module is not CM");
         return DLI_INVALID_PARAMETERS;
@@ -192,12 +199,36 @@ void DLI_CmdCbkUnReg(const ModuleType module, const DLI_InnerCbkLineStru *innerT
     const DLI_CbkLineStru *table, const uint32_t size)
 {
     CM_LOGI("DLI_CmdCbkUnReg enter");
+    if (module == CM_ICB) {
+        g_icbCbk = NULL;
+        g_icbCbkSize = 0;
+        return;
+    }
+    if (module == CM_COMMON) {
+        g_cmdConnectionCbk = NULL;
+        g_cmdConnectionCbkSize = 0;
+        return;
+    }
+    if (module == CM) {
+        g_cmdCbk = NULL;
+        g_cmdCbkSize = 0;
+    }
     return;
 }
 
 const DLI_CbkLineStru *DLI_GetCbk(void)
 {
     return g_cmdCbk;
+}
+
+const DLI_CbkLineStru *DLI_GetIcbCbk(void)
+{
+    return g_icbCbk;
+}
+
+uint8_t DLI_GetIcbCbkSize(void)
+{
+    return g_icbCbkSize;
 }
 
 const DLI_CbkLineStru *DLI_GetDisconectCbk(void)
