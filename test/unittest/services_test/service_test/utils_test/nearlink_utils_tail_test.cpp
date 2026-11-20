@@ -62,7 +62,7 @@ HWTEST(NearlinkUtilsTailTest, IsValidAddressMatrixTest_001, TestSize.Level1)
 /* 短输入与完整输入的字节序转换：不足 16 字节返回默认 UUID，16 字节得到 128 位 UUID */
 HWTEST(NearlinkUtilsTailTest, UuidFromBytesSleTest_001, TestSize.Level1)
 {
-    uint8_t bytes[UUID128_BYTES_TYPE] = {0};
+    uint8_t bytes[Uuid::UUID128_BYTES_TYPE] = {0};
     bytes[0] = 0x11;
     bytes[15] = 0x22;
     Uuid full = Uuid::ConvertFromBytesSle(bytes, sizeof(bytes));
@@ -78,7 +78,7 @@ HWTEST(ScanResultTailTest, ConversionCarriesAllFieldsTest_001, TestSize.Level1)
 {
     SlePeripheralDevice device;
     device.SetAddress(RawAddress("11:22:33:44:55:66"));
-    device.SetRssi(-42);
+    device.SetRSSI(-42);
     device.SetAdFlag(1);
     device.SetConnectable(true);
     device.SetManufacturerData(0x12AB, "mfg");
@@ -112,12 +112,12 @@ HWTEST(AdvertiserSettingsTailTest, TxPowerLevelMatrixTest_001, TestSize.Level1)
     SleAdvertiserSettingsImpl settings;
     int previous = -1;
     const int levels[] = {
-        SLE_ADV_TX_POWER_ULTRA_LOW,
-        SLE_ADV_TX_POWER_LOW,
-        SLE_ADV_TX_POWER_MEDIUM,
-        SLE_ADV_TX_POWER_HIGH,
-        SLE_ADV_TX_POWER_ULTRA_HIGH,
-        SLE_ADV_TX_POWER_FIND,
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_ULTRA_LOW),
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_LOW),
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_MEDIUM),
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_HIGH),
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_ULTRA_HIGH),
+        static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_FIND),
     };
     for (int level : levels) {
         EXPECT_EQ(settings.SetTxPower(level), static_cast<int>(ReturnValue::RET_NO_ERROR));
@@ -126,7 +126,7 @@ HWTEST(AdvertiserSettingsTailTest, TxPowerLevelMatrixTest_001, TestSize.Level1)
     }
     // 越界：负值与超出无效档位的值被拒绝
     EXPECT_EQ(settings.SetTxPower(-1), static_cast<int>(ReturnValue::RET_BAD_PARAM));
-    EXPECT_EQ(settings.SetTxPower(SLE_ADV_TX_POWER_INVAILD), static_cast<int>(ReturnValue::RET_BAD_PARAM));
+    EXPECT_EQ(settings.SetTxPower(static_cast<int>(SleAdvertiserTxPowerLevel::SLE_ADV_TX_POWER_INVAILD)), static_cast<int>(ReturnValue::RET_BAD_PARAM));
     EXPECT_EQ(settings.SetTxPower(99), static_cast<int>(ReturnValue::RET_BAD_PARAM));
 }
 
@@ -151,8 +151,8 @@ HWTEST(PeripheralDeviceTailTest, ServiceUuidBoundsTest_001, TestSize.Level1)
     SlePeripheralDevice device;
     Uuid first = Uuid::ConvertFrom16Bits(0x180F);
     Uuid second = Uuid::ConvertFrom16Bits(0x1810);
-    device.AddServiceUuid(first);
-    device.AddServiceUuid(second);
+    device.SetServiceUUID(first);
+    device.SetServiceUUID(second);
     EXPECT_TRUE(device.GetServiceUUID(0) == first);
     EXPECT_TRUE(device.GetServiceUUID(1) == second);
     EXPECT_TRUE(device.GetServiceUUID(2) == Uuid());
@@ -173,15 +173,15 @@ HWTEST(PeripheralDeviceTailTest, ParseDisServiceDataTest_001, TestSize.Level1)
     disData += static_cast<char>(0x09);
 
     SlePeripheralDevice device;
-    device.AddServiceUuid(disUuid);
-    device.AddServiceData(disUuid, disData);
+    device.SetServiceUUID(disUuid);
+    device.SetServiceDataUUID(disUuid, disData);
     device.ParseSleServiceData();
     EXPECT_EQ(device.GetName(), std::string("EAR"));
 
     // 声明长度超出实际数据：解析安全中断，名称不落位
     SlePeripheralDevice broken;
-    broken.AddServiceUuid(disUuid);
-    broken.AddServiceData(disUuid, std::string("\x06\x03E", 3));
+    broken.SetServiceUUID(disUuid);
+    broken.SetServiceDataUUID(disUuid, std::string("\x06\x03E", 3));
     broken.ParseSleServiceData();
     EXPECT_NE(broken.GetName(), std::string("EAR"));
 }
@@ -235,8 +235,8 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
     extend += static_cast<char>(0xA6);
 
     SlePeripheralDevice device;
-    device.AddServiceUuid(hiLinkUuid);
-    device.AddServiceData(hiLinkUuid, buildData(BUSINESS_NEARBY, extend));
+    device.SetServiceUUID(hiLinkUuid);
+    device.SetServiceDataUUID(hiLinkUuid, buildData(BUSINESS_NEARBY, extend));
     device.ParseSleServiceData();
     EXPECT_FALSE(device.GetModelId().empty());
     EXPECT_FALSE(device.GetSubModelId().empty());
@@ -246,15 +246,15 @@ HWTEST(PeripheralDeviceTailTest, ParseHiLinkServiceDataTest_001, TestSize.Level1
 
     // 未知业务号：整体跳过
     SlePeripheralDevice unknownBusiness;
-    unknownBusiness.AddServiceUuid(hiLinkUuid);
-    unknownBusiness.AddServiceData(hiLinkUuid, buildData(0x09, extend));
+    unknownBusiness.SetServiceUUID(hiLinkUuid);
+    unknownBusiness.SetServiceDataUUID(hiLinkUuid, buildData(0x09, extend));
     unknownBusiness.ParseSleServiceData();
     EXPECT_TRUE(unknownBusiness.GetModelId().empty());
 
     // 虚连接业务号：当前无解析动作，安全通过
     SlePeripheralDevice virtualConnect;
-    virtualConnect.AddServiceUuid(hiLinkUuid);
-    virtualConnect.AddServiceData(hiLinkUuid, buildData(BUSINESS_VIRTUAL_CONNECT, extend));
+    virtualConnect.SetServiceUUID(hiLinkUuid);
+    virtualConnect.SetServiceDataUUID(hiLinkUuid, buildData(BUSINESS_VIRTUAL_CONNECT, extend));
     virtualConnect.ParseSleServiceData();
     EXPECT_TRUE(virtualConnect.GetModelId().empty());
 

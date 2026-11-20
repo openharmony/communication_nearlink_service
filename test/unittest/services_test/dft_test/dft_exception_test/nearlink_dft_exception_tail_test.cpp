@@ -104,20 +104,28 @@ HWTEST_F(NearlinkDftExceptionTailTest, ConnStateChangeIgnoresOtherStatesTest_001
  *   发起方应用变更时先冲刷移交旧窗口再登记新发起方
  * @tc.type: FUNC
  */
+/* 建链超时经公共入口触发：DftCacheAcbFinishConn 断连+无效LCID+超时原因直达窗口处理。
+ * 每次公共入口额外附带一条多设备状态上报（DFT_MULTIDEVICE_CONN），配对路径表已被
+ * 窗口上报链擦除，PairAcbFinish 段早退不再追加上报。 */
+constexpr uint32_t TAIL_CONN_DISCONNECTED = 2;      // CM_STATE_DISCONNECTED
+constexpr int32_t TAIL_CONN_TIMEOUT_REASON = 0x07;  // DFT_CONNECTION_TIMEOUT
+constexpr uint32_t TAIL_CONN_COUNT = 0;
+constexpr uint16_t TAIL_INVALID_LCID = 0xFFFF;      // DFT_INVALID_LCID
+
 HWTEST_F(NearlinkDftExceptionTailTest, ConnTimeoutWindowLifecycleTest_001, TestSize.Level1)
 {
     const std::string addr = "11:22:33:44:55:83";
     // 无主地址建档即认领
     DftCacheCallingName(addr, "com.first");
-    // 首个超时：立即上报一轮窗口数据
+    // 首个超时：窗口立即上报一轮数据（1 条配对异常 + 1 条多设备状态），写三段缓存
     DftMockerRecordReset();
-    DftDealConnTimeoutExcep(addr, 7);
-    EXPECT_EQ(DftMockerReportCalls(), 1);
+    DftCacheAcbFinishConn(addr, TAIL_CONN_DISCONNECTED, TAIL_CONN_TIMEOUT_REASON, TAIL_CONN_COUNT, TAIL_INVALID_LCID);
+    EXPECT_EQ(DftMockerReportCalls(), 2);
     EXPECT_EQ(DftMockerCacheCalls(), 3);
-    // 窗口期内的第二个超时：限频只计数，不再上报
+    // 窗口期内的第二个超时：限频只计数，窗口不再上报（仅剩公共入口附带的多设备状态）
     DftMockerRecordReset();
-    DftDealConnTimeoutExcep(addr, 7);
-    EXPECT_EQ(DftMockerReportCalls(), 0);
+    DftCacheAcbFinishConn(addr, TAIL_CONN_DISCONNECTED, TAIL_CONN_TIMEOUT_REASON, TAIL_CONN_COUNT, TAIL_INVALID_LCID);
+    EXPECT_EQ(DftMockerReportCalls(), 1);
     // 发起方变更：先冲刷移交旧窗口（补一轮上报）再登记新发起方
     DftMockerRecordReset();
     DftCacheCallingName(addr, "com.second");

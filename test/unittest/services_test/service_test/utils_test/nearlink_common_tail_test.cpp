@@ -34,7 +34,9 @@
 #include "message.h"
 #include "nearlink_access_token_mock.h"
 #include "nearlink_common_event_helper.h"
+#include "SleDefs.h"
 #include "nearlink_def_types.h"
+#include "nearlink_errorcode.h"
 #include "nearlink_permission_manager.h"
 #include "nearlink_system_ability_subscriber.h"
 #include "nearlink_timer.h"
@@ -309,7 +311,7 @@ HWTEST(CommonStateMachineTailTest, InitStateKnownAndUnknownTest_001, TestSize.Le
 {
     utility::StateMachine sm;
     std::atomic<int> entries(0);
-    auto idle = std::make_unique<CountingState>("idle", sm, entries);
+    std::unique_ptr<utility::StateMachine::State> idle = std::make_unique<CountingState>("idle", sm, entries);
     sm.Move(idle);
 
     sm.InitState("idle");
@@ -327,7 +329,7 @@ HWTEST(CommonStateMachineTailTest, ProcessMessageRequiresInitTest_001, TestSize.
 {
     utility::StateMachine sm;
     std::atomic<int> entries(0);
-    auto idle = std::make_unique<CountingState>("idle", sm, entries);
+    std::unique_ptr<utility::StateMachine::State> idle = std::make_unique<CountingState>("idle", sm, entries);
     sm.Move(idle);
 
     utility::Message msg(1);
@@ -345,12 +347,15 @@ HWTEST(CommonStateMachineTailTest, SiblingTransitionKeepsParentTest_001, TestSiz
     std::atomic<int> firstEntries(0);
     std::atomic<int> secondEntries(0);
 
-    auto parent = std::make_unique<CountingState>("busy", sm, parentEntries);
-    CountingState *parentRaw = parent.get();
+    auto parentMade = std::make_unique<CountingState>("busy", sm, parentEntries);
+    CountingState *parentRaw = parentMade.get();
+    std::unique_ptr<utility::StateMachine::State> parent = std::move(parentMade);
     sm.Move(parent);
 
-    auto first = std::make_unique<CountingState>("first", sm, *parentRaw, firstEntries);
-    auto second = std::make_unique<CountingState>("second", sm, *parentRaw, secondEntries);
+    std::unique_ptr<utility::StateMachine::State> first =
+        std::make_unique<CountingState>("first", sm, *parentRaw, firstEntries);
+    std::unique_ptr<utility::StateMachine::State> second =
+        std::make_unique<CountingState>("second", sm, *parentRaw, secondEntries);
     sm.Move(first);
     sm.Move(second);
 

@@ -41,9 +41,9 @@ namespace {
 const std::string SPECIAL_TEXT = "a&b<c>d\"e'f-;";
 
 /* 构造一条指定地址与参数的连接信息 */
-CoexistConnInfo MakeConnInfo(uint16_t lcid, uint16_t interval, uint16_t latency, uint16_t timeout, uint8_t addrByte)
+OHOS::Nearlink::CoexistConnInfo MakeConnInfo(uint16_t lcid, uint16_t interval, uint16_t latency, uint16_t timeout, uint8_t addrByte)
 {
-    CoexistConnInfo info;
+    OHOS::Nearlink::CoexistConnInfo info;
     info.lcid = lcid;
     info.interval = interval;
     info.latency = latency;
@@ -128,7 +128,7 @@ TEST_F(XmlParseTailTest, CharBufferGetValueGuards)
     WriteRawFile("<?xml version=\"1.0\"?><config><T1 section=\"host\">"
         "<T1 property=\"blank\"/></T1></config>");
     ASSERT_TRUE(reloaded.Load(testFile_));
-    EXPECT_FALSE(reloaded.GetValue("host", "blank", buffer, sizeof(buffer)));
+    EXPECT_FALSE(reloaded.GetValue("host", "", "blank", buffer, sizeof(buffer)));
 }
 
 /* 十六进制整数带尾随垃圾字符：换算成功但未消费完整内容，按失败处理 */
@@ -277,7 +277,7 @@ protected:
             { .tag = HKS_TAG_PURPOSE, .uint32Param = HKS_KEY_PURPOSE_ENCRYPT },
         };
         HksParamSet *paramSet = nullptr;
-        EXPECT_EQ(HksInitParamSet(&paramSet, params, sizeof(params) / sizeof(params[0])), HKS_SUCCESS);
+        EXPECT_EQ(HksInitParamSet(&paramSet), HKS_SUCCESS);
         EXPECT_EQ(HksAddParams(paramSet, params, sizeof(params) / sizeof(params[0])), HKS_SUCCESS);
         EXPECT_EQ(HksBuildParamSet(&paramSet), HKS_SUCCESS);
         return paramSet;
