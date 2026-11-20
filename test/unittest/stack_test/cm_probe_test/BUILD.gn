@@ -122,6 +122,7 @@ ohos_unittest("nl_stack_cm_test") {
     "cm_icb_dli_stub.c",
     "ut_cm_trans_channel_mgr_d6.cpp",
     "ut_cm_icb_mgr_d6.cpp",
+    "ut_cm_conn_probe_d6.cpp",
   ]
 
   configs = [ ":stack_unit_test_config" ]

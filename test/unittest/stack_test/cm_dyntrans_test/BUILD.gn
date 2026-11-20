@@ -10,7 +10,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-#
 import("//build/test.gni")
 import("../../../../nearlink_config.gni")
 import("../../../../test/utils/test_utils.gni")
@@ -114,13 +113,13 @@ test_out_path = "nearlink_service/nearlink_service"
 ohos_unittest("nl_stack_cm_dyntrans_test") {
   module_out_path = test_out_path
 
-  branch_protector_ret = "pac_ret"  # Enable PAC CFI
+  branch_protector_ret = "pac_ret"
   sanitize = {
-    cfi = true                             # Enable/disable control flow integrity detection
-    boundary_sanitize = true               # Enable boundary san detection
-    cfi_cross_dso = true                   # Cross-SO CFI Checks
-    integer_overflow = true                # Enable integer overflow detection
-    ubsan = true                           # Enable some Ubsan options
+    cfi = true
+    boundary_sanitize = true
+    cfi_cross_dso = true
+    integer_overflow = true
+    ubsan = true
     debug = false
   }
 
@@ -176,6 +175,7 @@ ohos_unittest("nl_stack_cm_dyntrans_test") {
     "cm_signaling_trans_channel_mocker.cpp",
     "cm_dyn_tcid_test.cpp",
     "cm_dyn_trans_channel_test.cpp",
+    "ut_cm_dyntrans_d6.cpp",
   ]
 
   configs = [ ":stack_unit_test_config" ]
