@@ -25,12 +25,19 @@ namespace Nearlink {
 std::atomic<uint32_t> g_updateMediaPropertyCount {0};
 std::atomic<uint32_t> g_playControlResultCount {0};
 std::atomic<uint32_t> g_updateMediaPropertyError {0};
+std::atomic<int> g_lastPlayControlErrorCode {0};
 
 void NlstkMcpMockReset()
 {
     g_updateMediaPropertyCount.store(0);
     g_playControlResultCount.store(0);
     g_updateMediaPropertyError.store(0);
+    g_lastPlayControlErrorCode.store(0);
+}
+
+uint8_t NlstkMcpMockLastPlayControlErrorCode()
+{
+    return static_cast<uint8_t>(g_lastPlayControlErrorCode.load());
 }
 
 uint32_t NlstkMcpMockUpdateMediaPropertyCount()
@@ -62,6 +69,7 @@ uint32_t NLSTK_McpPlayControlResult(uint16_t requestId, int32_t instanceId, uint
 {
     HILOGI("[McpStack Mocker] NLSTK_McpPlayControlResult enter");
     OHOS::Nearlink::g_playControlResultCount.fetch_add(1);
+    OHOS::Nearlink::g_lastPlayControlErrorCode.store(errorCode);
     return NLSTK_ERRCODE_SUCCESS;
 }
 

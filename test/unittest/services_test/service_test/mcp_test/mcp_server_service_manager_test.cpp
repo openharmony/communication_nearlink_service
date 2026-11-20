@@ -39,6 +39,7 @@ namespace Nearlink {
 void NlstkMcpMockReset();
 uint32_t NlstkMcpMockUpdateMediaPropertyCount();
 uint32_t NlstkMcpMockPlayControlResultCount();
+uint8_t NlstkMcpMockLastPlayControlErrorCode();
 void DftUeMockReset();
 int DftUeMockAudioControlCount();
 int DftUeMockAudioSourceCount();
@@ -665,7 +666,9 @@ HWTEST_F(McpServerServiceManagerTest, SendKeyEventToAvSession006, TestSize.Level
 
     g_McpManager->pimpl->SendKeyEventToAvSession(device, MCP_ID_PLAY, 1, 1);
 
-    EXPECT_EQ(0U, NlstkMcpMockPlayControlResultCount());
+    // 自 upstream !388 起：通话中拦截路径由静默丢弃改为向对端回告控制失败（携带 requestId/instanceId 时）
+    EXPECT_EQ(1U, NlstkMcpMockPlayControlResultCount());
+    EXPECT_EQ(static_cast<int>(NLSTK_MCP_CONTROL_FAILED), static_cast<int>(NlstkMcpMockLastPlayControlErrorCode()));
     HILOGI("SendKeyEventToAvSession006 end");
 }
 
