@@ -381,7 +381,8 @@ TEST_F(UT_CM_CONN_PROBE_D6, ConnProbeConnectFailPaths)
 
     const uint16_t failHandle = PROBE_ACTIVE_HANDLE + 0x10;
     CM_ConnectSetParamReq_S setParam = { 0 };
-    ProbeSetNormalParam(setParam, true);
+    // 白名单模式预置全0空地址链路，产品对空地址失败不通知；改用直连模式走真实地址通知
+    ProbeSetNormalParam(setParam, false);
     EXPECT_EQ(CM_ConnectSetParamReq(&setParam), CM_SUCCESS);
     SLE_Addr_S addr = { 0 };
     UT_CM_GenDifferentAddress(&addr, failHandle);
@@ -446,6 +447,12 @@ TEST_F(UT_CM_CONN_PROBE_D6, ConnProbeBackgroundAndDirectApi)
     UT_CM_SleConnectCompleteEvt(directHandle, DLI_SUCCESS, CM_CONN_COMPLETE_SCAN);
     EXPECT_EQ(CM_DirectConnectRemove(CM_MODULE_SSAP, &directAddr, CM_DISC_REASON_REMOTE_USER_TERMINATED),
         CM_SUCCESS);
+    // 背景地址从列表移除不拆除已建链路（产品语义），sentinel 侧仍保留该链路
+    EXPECT_EQ(UT_CM_GetTestConnectListSize(), 1U);
+    CM_DisconnectParamReq_S bgDisc = {};
+    (void)memcpy_s(&bgDisc.addr, sizeof(SLE_Addr_S), &bgAddr, sizeof(SLE_Addr_S));
+    bgDisc.discReason = CM_DISC_REASON_REMOTE_USER_TERMINATED;
+    EXPECT_EQ(CM_ConnectReleaseReq(&bgDisc), CM_SUCCESS);
     EXPECT_EQ(UT_CM_GetTestConnectListSize(), 0U);
 }
 

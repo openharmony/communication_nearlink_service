@@ -393,7 +393,8 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbImgSetAndRemoveParamEvt)
     EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
     SDF_MemFree(evt);
 
-    // 删除事件：标识不匹配上报失败
+    // 删除事件：标识不匹配上报失败（失败上报会追加一条记录，先清空）
+    ClearIcbRecords();
     DLI_ICGCbkParam rmContext = {};
     rmContext.type = CM_IMB;
     rmContext.id = imgId;
