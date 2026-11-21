@@ -141,6 +141,8 @@ public:
     NearlinkSafeMap<std::string, TwsDevWearStatus> twsDevWearStatus_ {};
 
     void ResetVirtualAutoSwitch(const RawAddress &devAddr);
+    uint8_t GetVirtualAutoSwitch(const RawAddress &devAddr);
+    void SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue);
     void RecoverDataFromConf(const RawAddress &devAddr);
     RawAddress GetPrimaryAddr(const RawAddress &device);
     void TwsServiceSendReqInner(const TwsMessage &event);
