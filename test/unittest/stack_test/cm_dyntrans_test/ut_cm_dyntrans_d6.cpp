@@ -71,7 +71,7 @@ void ClearDynRecords(void)
 SleLogicLink_S *PrepareDynLogicLink(void)
 {
     SLE_Addr_S addr = {};
-    addr.addr[0] = DYN_PROBE_LCID;
+    addr.addr[0] = (uint8_t)DYN_PROBE_LCID;
     SleLogicLink_S *node = SleLogicLinkAdd(&addr);
     if (node != nullptr) {
         node->lcid = DYN_PROBE_LCID;
