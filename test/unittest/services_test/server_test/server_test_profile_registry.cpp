@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -15,21 +15,25 @@
 
 #include "server_test_profile_registry.h"
 
-#include "ProfileServiceManager.cpp"
+#include "ClassCreator.h"
+#include "ProfileServiceManager.h"
 
 namespace OHOS {
 namespace Nearlink {
 namespace TEST {
-void SetProfileService(const std::string &name, SleInterfaceProfile *profile)
+void SetTestProfileCreator(const std::string &name, void *(*creator)())
 {
-    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
-        SleTransport::ADAPTER_SLE, name, profile);
+    ClassFactory::RegisterClass(name, creator);
 }
 
-void ClearProfileService(const std::string &name)
+void RecreateTestProfileServices()
 {
-    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
-        SleTransport::ADAPTER_SLE, name, nullptr);
+    ProfileServiceManager::GetInstance().CreateSleProfileServices();
+}
+
+void ClearTestProfileServices()
+{
+    ProfileServiceManager::GetInstance().Stop();
 }
 } // namespace TEST
 } // namespace Nearlink

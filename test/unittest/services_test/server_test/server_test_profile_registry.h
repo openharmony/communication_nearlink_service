@@ -18,15 +18,16 @@
 
 #include <string>
 
-#include "SleInterfaceProfile.h"
-
 namespace OHOS {
 namespace Nearlink {
 namespace TEST {
-// 将 profile 服务测试替身注册进产品注册表; 其余编译单元一律经本头文件访问, 产品注册表源文件只编译一次
-void SetProfileService(const std::string &name, SleInterfaceProfile *profile);
-// 清除指定 profile 注册条目, 不删除对象
-void ClearProfileService(const std::string &name);
+// 在产品类工厂登记 profile 测试替身的创建函数（同名后写胜出，随产品公开创建流程生效），
+// 本目录不编入任何产品源文件；其余编译单元一律经本头文件访问
+void SetTestProfileCreator(const std::string &name, void *(*creator)());
+// 经产品公开创建流程创建全部 profile（被覆盖的名字产出测试替身），供用例SetUp重建干净实例
+void RecreateTestProfileServices();
+// 清空 profile 注册表（产品公开接口），供服务缺失腿构造查询落空
+void ClearTestProfileServices();
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

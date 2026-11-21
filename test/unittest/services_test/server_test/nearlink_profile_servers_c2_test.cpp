@@ -82,12 +82,13 @@ class MockAscProfile : public ProfileASC {
 public:
     int registerCount = 0;
     int stopSinkCount = 0;
+    utility::Context mockContext_{"C2AscMock", "1.0"};
 
     int Connect(const RawAddress &device) override { return 0; }
     int Disconnect(const RawAddress &device) override { return 0; }
     std::list<RawAddress> GetConnectDevices() override { return {}; }
     int GetConnectState() override { return 0; }
-    utility::Context *GetContext() override { return nullptr; }
+    utility::Context *GetContext() override { return &mockContext_; }
     int AudioControl(const RawAddress &device, AudioStreamType streamType, int cmd) override { return 0; }
     void StopSink() override { stopSinkCount++; }
     int GetAudioDeviceList(std::vector<NearlinkRawAddress> &devices) override { return 0; }
@@ -237,9 +238,30 @@ public:
 };
 
 namespace {
-std::shared_ptr<MockCdsmProfile> g_cdsmProfile = nullptr;
-std::shared_ptr<MockAscProfile> g_ascProfile = nullptr;
-std::shared_ptr<MockTwsProfile> g_twsProfile = nullptr;
+MockCdsmProfile *g_cdsmLatest = nullptr;
+MockCdsmProfile *g_cdsmProfile = nullptr;
+MockAscProfile *g_ascLatest = nullptr;
+MockAscProfile *g_ascProfile = nullptr;
+MockTwsProfile *g_twsLatest = nullptr;
+MockTwsProfile *g_twsProfile = nullptr;
+
+void *CreateC2CdsmProfile()
+{
+    g_cdsmLatest = new MockCdsmProfile();
+    return g_cdsmLatest;
+}
+
+void *CreateC2AscProfile()
+{
+    g_ascLatest = new MockAscProfile();
+    return g_ascLatest;
+}
+
+void *CreateC2TwsProfile()
+{
+    g_twsLatest = new MockTwsProfile();
+    return g_twsLatest;
+}
 
 NearlinkCdsmClientServer &CdsmServer()
 {
@@ -295,12 +317,9 @@ public:
 void NearlinkProfileServersC2Test::SetUpTestCase()
 {
     NearlinkAccessTokenMock::SetNativeTokenInfo();
-    g_cdsmProfile = std::make_shared<MockCdsmProfile>();
-    g_ascProfile = std::make_shared<MockAscProfile>();
-    g_twsProfile = std::make_shared<MockTwsProfile>();
-    SetProfileService(PROFILE_NAME_CDSM, g_cdsmProfile.get());
-    SetProfileService(PROFILE_NAME_ASC, g_ascProfile.get());
-    SetProfileService(PROFILE_NAME_TWS, g_twsProfile.get());
+    SetTestProfileCreator(PROFILE_NAME_CDSM, CreateC2CdsmProfile);
+    SetTestProfileCreator(PROFILE_NAME_ASC, CreateC2AscProfile);
+    SetTestProfileCreator(PROFILE_NAME_TWS, CreateC2TwsProfile);
 }
 
 void NearlinkProfileServersC2Test::TearDownTestCase()
@@ -309,12 +328,10 @@ void NearlinkProfileServersC2Test::TearDownTestCase()
 
 void NearlinkProfileServersC2Test::SetUp()
 {
-    g_cdsmProfile->registerCount = 0;
-    g_cdsmProfile->deregisterCount = 0;
-    g_cdsmProfile->handleCount = 0;
-    g_ascProfile->registerCount = 0;
-    g_ascProfile->stopSinkCount = 0;
-    g_twsProfile->fillStreamData = true;
+    RecreateTestProfileServices();
+    g_cdsmProfile = g_cdsmLatest;
+    g_ascProfile = g_ascLatest;
+    g_twsProfile = g_twsLatest;
 }
 
 void NearlinkProfileServersC2Test::TearDown()
@@ -346,9 +363,10 @@ HWTEST_F(NearlinkProfileServersC2Test, CdsmRegister001, TestSize.Level1)
     sptr<FakeCdsmCallback> callback = new FakeCdsmCallback();
     EXPECT_EQ(NL_ERR_INVALID_PARAM, CdsmServer().RegisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR), nullptr));
 
-    ClearProfileService(PROFILE_NAME_CDSM);
+    ClearTestProfileServices();
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, CdsmServer().RegisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR), callback));
-    SetProfileService(PROFILE_NAME_CDSM, g_cdsmProfile.get());
+    RecreateTestProfileServices();
+    g_cdsmProfile = g_cdsmLatest;
 
     EXPECT_EQ(NL_NO_ERROR, CdsmServer().RegisterCdsmClientCallback(NearlinkRawAddress(C2_ADDR), callback));
     EXPECT_EQ(1, g_cdsmProfile->handleCount);
@@ -524,9 +542,9 @@ HWTEST_F(NearlinkProfileServersC2Test, TwsStreamState001, TestSize.Level1)
     g_twsProfile->fillStreamData = false;
     EXPECT_EQ(NL_ERR_INVALID_PARAM, TwsServer().QueryStreamState(C2_ADDR, streamData));
 
-    ClearProfileService(PROFILE_NAME_TWS);
+    ClearTestProfileServices();
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, TwsServer().QueryStreamState(C2_ADDR, streamData));
-    SetProfileService(PROFILE_NAME_TWS, g_twsProfile.get());
+    RecreateTestProfileServices();
 }
 
 /**

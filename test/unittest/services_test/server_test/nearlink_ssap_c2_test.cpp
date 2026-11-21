@@ -243,8 +243,22 @@ public:
 };
 
 namespace {
-std::shared_ptr<MockSsapClientProfile> g_clientProfile = nullptr;
-std::shared_ptr<MockSsapServerProfile> g_serverProfile = nullptr;
+MockSsapClientProfile *g_clientLatest = nullptr;
+MockSsapClientProfile *g_clientProfile = nullptr;
+MockSsapServerProfile *g_serverLatest = nullptr;
+MockSsapServerProfile *g_serverProfile = nullptr;
+
+void *CreateC2SsapClientProfile()
+{
+    g_clientLatest = new MockSsapClientProfile();
+    return g_clientLatest;
+}
+
+void *CreateC2SsapServerProfile()
+{
+    g_serverLatest = new MockSsapServerProfile();
+    return g_serverLatest;
+}
 
 // 服务实例进程内常驻: 构造会向管理器登记系统状态观察者, 按既有惯例不随用例析构
 NearlinkSsapClientServer &ClientServer()
@@ -271,10 +285,8 @@ public:
 void NearlinkSsapC2Test::SetUpTestCase()
 {
     NearlinkAccessTokenMock::SetNativeTokenInfo();
-    g_clientProfile = std::make_shared<MockSsapClientProfile>();
-    g_serverProfile = std::make_shared<MockSsapServerProfile>();
-    SetProfileService(PROFILE_NAME_SSAP_CLIENT, g_clientProfile.get());
-    SetProfileService(PROFILE_NAME_SSAP_SERVER, g_serverProfile.get());
+    SetTestProfileCreator(PROFILE_NAME_SSAP_CLIENT, CreateC2SsapClientProfile);
+    SetTestProfileCreator(PROFILE_NAME_SSAP_SERVER, CreateC2SsapServerProfile);
 }
 
 void NearlinkSsapC2Test::TearDownTestCase()
@@ -283,6 +295,9 @@ void NearlinkSsapC2Test::TearDownTestCase()
 
 void NearlinkSsapC2Test::SetUp()
 {
+    RecreateTestProfileServices();
+    g_clientProfile = g_clientLatest;
+    g_serverProfile = g_serverLatest;
     g_clientProfile->registerAppIdRet = C2_APP_ID;
     g_clientProfile->deregisterRet = SsapStatus::SSAP_SUCCESS;
     g_clientProfile->opRet = SsapStatus::SSAP_SUCCESS;
@@ -307,10 +322,12 @@ HWTEST_F(NearlinkSsapC2Test, SsapClientRegister001, TestSize.Level1)
     NearlinkRawAddress addr("A1:B2:C3:D4:E5:F6");
     int32_t appId = -1;
 
-    ClearProfileService(PROFILE_NAME_SSAP_CLIENT);
+    ClearTestProfileServices();
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, ClientServer().RegisterApplication(callback, 0, addr, C2_TRANSPORT_SLE,
         appId));
-    SetProfileService(PROFILE_NAME_SSAP_CLIENT, g_clientProfile.get());
+    RecreateTestProfileServices();
+    g_clientProfile = g_clientLatest;
+    g_serverProfile = g_serverLatest;
 
     g_clientProfile->registerAppIdRet = -1;
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, ClientServer().RegisterApplication(callback, 0, addr, C2_TRANSPORT_SLE,
@@ -467,9 +484,11 @@ HWTEST_F(NearlinkSsapC2Test, SsapServerRegister001, TestSize.Level1)
     sptr<FakeSsapServerCallback> callback = new FakeSsapServerCallback();
     int32_t appId = -1;
 
-    ClearProfileService(PROFILE_NAME_SSAP_SERVER);
+    ClearTestProfileServices();
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, ServerServer().RegisterApplication(callback, appId));
-    SetProfileService(PROFILE_NAME_SSAP_SERVER, g_serverProfile.get());
+    RecreateTestProfileServices();
+    g_clientProfile = g_clientLatest;
+    g_serverProfile = g_serverLatest;
 
     g_serverProfile->registerAppIdRet = -1;
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, ServerServer().RegisterApplication(callback, appId));

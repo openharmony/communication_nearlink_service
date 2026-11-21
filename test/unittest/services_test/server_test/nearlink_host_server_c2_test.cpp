@@ -325,7 +325,14 @@ public:
 
 namespace {
 std::shared_ptr<TestSleAdapter> g_adapter = nullptr;
-std::shared_ptr<MockBasProfile> g_basProfile = nullptr;
+MockBasProfile *g_basLatest = nullptr;
+MockBasProfile *g_basProfile = nullptr;
+
+void *CreateC2BasProfile()
+{
+    g_basLatest = new MockBasProfile();
+    return g_basLatest;
+}
 sptr<FakeHostObserver> g_hostObserver = nullptr;
 sptr<FakeBatteryObserver> g_batteryObserver = nullptr;
 sptr<FakePeripheralObserver> g_peripheralObserver = nullptr;
@@ -376,8 +383,7 @@ void NearlinkHostServerC2Test::SetUpTestCase()
 {
     NearlinkAccessTokenMock::SetNativeTokenInfo();
     g_adapter = std::make_shared<TestSleAdapter>();
-    g_basProfile = std::make_shared<MockBasProfile>();
-    SetProfileService(PROFILE_NAME_BAS, g_basProfile.get());
+    SetTestProfileCreator(PROFILE_NAME_BAS, CreateC2BasProfile);
     g_hostObserver = new FakeHostObserver();
     g_batteryObserver = new FakeBatteryObserver();
     g_peripheralObserver = new FakePeripheralObserver();
@@ -388,10 +394,9 @@ void NearlinkHostServerC2Test::SetUpTestCase()
 
 void NearlinkHostServerC2Test::SetUp()
 {
-    SetProfileService(PROFILE_NAME_BAS, g_basProfile.get());
+    RecreateTestProfileServices();
+    g_basProfile = g_basLatest;
     g_adapter->ResetCounters();
-    g_basProfile->getBatteryCount = 0;
-    g_basProfile->registerDeviceObserverCount = 0;
     g_adapter->boolRet = true;
     g_adapter->profileConnState = static_cast<int>(SleConnectState::CONNECTED);
     g_hostObserver->ResetCounters();
@@ -796,16 +801,21 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel001, TestSize.Level1)
 
         Mock().profileConnState = static_cast<int>(SleConnectState::INVALID_STATE);
         EXPECT_EQ(NL_ERR_CONNECTION_NOT_ESTABLISHED, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
-        EXPECT_EQ(1, Mock().getProfileConnState_);
+        // 本用例共三次通过权限门的查询, 各触发一次连接态查询
+        EXPECT_EQ(3, Mock().getProfileConnState_);
 }
 
 /**
  * @tc.name: BatteryLevel003
- * @tc.desc: 电量上报事件只发给发起查询且标记在途的调用者, 事件到达后在途地址被清除
+ * @tc.desc: 电量查询在途地址去重, 事件到达清除在途后再次查询恢复下发
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkHostServerC2Test, BatteryLevel003, TestSize.Level1)
 {
+    EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
+    EXPECT_EQ(1, g_basProfile->getBatteryCount);
+
+    // 地址仍在途时再次查询不重复下发
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
     EXPECT_EQ(1, g_basProfile->getBatteryCount);
 
@@ -826,8 +836,9 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel003, TestSize.Level1)
         IPCSkeleton::GetCallingUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), selfInfo);
+    // 事件已清除在途地址, 再次查询恢复下发
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
-    EXPECT_EQ(1, g_basProfile->getBatteryCount);
+    EXPECT_EQ(2, g_basProfile->getBatteryCount);
 }
 
 /**
