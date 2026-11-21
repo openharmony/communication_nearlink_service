@@ -21,6 +21,7 @@
 #include "cm_api.h"
 #include "cm_def.h"
 #include "cm_dyn_trans_channel_api.h"
+#include "cm_dyn_tcid.h"
 #include "cm_dyn_trans_chan_state_mgr.h"
 #include "cm_errno.h"
 #include "cm_signaling_struct.h"
@@ -127,11 +128,14 @@ protected:
         cbks.releaseRspCbk = DynReleaseRspCbk;
         cbks.statusIndicationCbk = DynStatusIndicationCbk;
         EXPECT_EQ(CM_RegDynTransChannelCbks(&cbks), CM_SUCCESS);
+        // 产品在链路 CONNECTED 回调中激活动态 tcid 池；直插链路无通知，这里显式激活
+        EXPECT_EQ(CM_DynTcidActivatePool(DYN_PROBE_LCID), CM_SUCCESS);
     }
 
     virtual void TearDown()
     {
         CM_UnRegDynTransChannelCbks();
+        CM_DynTcidDestroyPool(DYN_PROBE_LCID);
         CM_TransChannelMgrDeInit();
         SleLogicLinkDeInit();
         CM_DeInit();
