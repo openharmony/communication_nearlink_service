@@ -57,6 +57,7 @@ void InitDliCallbacks()
     DLI_Callback dliCallback = {0};
     dliCallback.postOtherThread = CP_PostTask;
     dliCallback.postOtherBlockedThread = CP_PostTaskBlocked;
+    dliCallback.recvAcbHandler = [](uint16_t lcid, SDF_Buff_S *buf) {}; // 必填钩子，缺省会被 DLI_SetCallback 整体拒绝
     DLI_SetCallback(&dliCallback);
 }
 
