@@ -71,7 +71,7 @@ public:
      * @brief Set virtual auto connect switch of device.
      *
      * @param device Remote device address.
-     * @return Returns switch value, 0: off, 1: on.
+     * @param switchValue switch value, 0: off, 1: on.
      */
     virtual void SetVirtualAutoSwitch(const RawAddress &device, int switchValue) = 0;
 };
