@@ -107,6 +107,7 @@ ohos_unittest("nl_stack_cm_test") {
     "$STACK_DIR/src/cp/bsl/sle/cm/icb/src/cm_icb_init.c",
     "$STACK_DIR/src/cp/bsl/sle/cm/icb/src/cm_icb_api.c",
     "$STACK_DIR/src/cp/bsl/sle/cm/icb/src/cm_icb_dft.c",
+    "$STACK_DIR/src/cp/nlstkfwk/dft/src/nlstk_dft.c",
     "$STACK_DIR/src/utils/src/crc16.c",
     "$STACK_DIR/src/utils/src/time_utils.c",
     "$STACK_DIR/src/adapter/src/dli_reg_ext_func.c",
