@@ -53,7 +53,8 @@ typedef struct {
     NLSTK_CdsmAdvMode_E mode;       // 当前提交的广播模式
     NLSTK_CdsmAdvMode_E targetMode; // 通话变化时合并为最新目标模式
     bool wantRunning;              // Stop/90秒到期后保持false，直到本轮结束
-    uint8_t retryCount;
+    uint8_t retryCount;           // 快速恢复次数，超过上限后饱和并使用低频恢复
+    bool removeFailed;            // 已收到移除失败结果，可以重试遗留BUSY标记的节点
     uint64_t deadlineMs;           // 本轮邀请的固定截止时间，改周期不延长
 } CdsmAdvStmContext_S;
 

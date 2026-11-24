@@ -59,7 +59,9 @@ static void CdsmCancelRequestTimer(CdsmCoopSet_S *set)
 static bool CdsmArmRequestTimer(CdsmCoopSet_S *set)
 {
     CdsmCancelRequestTimer(set);
-    SDF_TimerParam param = {.expires = CDSM_ADV_REQUEST_TIMEOUT_MS, .period = false,
+    unsigned long timeoutMs = set->advStm.retryCount > CDSM_ADV_STM_RETRY_MAX ?
+        CDSM_ADV_RECOVERY_TIMEOUT_MS : CDSM_ADV_REQUEST_TIMEOUT_MS;
+    SDF_TimerParam param = {.expires = timeoutMs, .period = false,
         .callback = CdsmAdvRequestTimeoutCbk, .args = set};
     uint32_t ret = CP_TimerAdd(&set->requestTimer, &param);
     if (ret != SDF_OK) {
@@ -69,7 +71,7 @@ static bool CdsmArmRequestTimer(CdsmCoopSet_S *set)
         return false;
     }
     CP_LOG_INFO("[CDSM] start request timer, gid: %u, timer: %d, timeout: %lu ms, handle: %u, state: %s",
-        set->gid, set->requestTimer, CDSM_ADV_REQUEST_TIMEOUT_MS, set->advHandle,
+        set->gid, set->requestTimer, timeoutMs, set->advHandle,
         CdsmAdvStateName(set->advStm.state));
     return true;
 }
@@ -106,6 +108,7 @@ void CdsmDelInviteAdvTimer(CdsmCoopSet_S *set)
     }
 }
 
+/* 明确的启动失败由CdsmAbortStart/CdsmEnabledResult上报FAILED；此处表示清理尚未确认成功。 */
 static void CdsmReportCommandFailure(CdsmCoopSet_S *set, uint32_t result)
 {
     NLSTK_CdsmAdvState_E state = set->advStm.state == CDSM_ADV_STM_REMOVING ?
@@ -121,6 +124,7 @@ static bool CdsmFinishRemove(CdsmCoopSet_S *set)
     CdsmDelInviteAdvTimer(set);
     CdsmAdvTransition(set, CDSM_ADV_STM_IDLE);
     set->advHandle = INVALID_ADV_HANDLE;
+    set->advStm.removeFailed = false;
     set->advStm.wantRunning = false;
     set->advStm.deadlineMs = 0;
     if (set->advState != CDSM_ADV_STATE_FAILED && set->advState != CDSM_ADV_STATE_STOPPED) {
@@ -139,12 +143,21 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
     set->advStm.wantRunning = false;
     CdsmAdvTransition(set, CDSM_ADV_STM_REMOVING);
     // 参数配置失败时，DEVD可能已经自行释放节点。
-    if (CdsmAdvAdapterGetState(set->advHandle) == CDSM_ADV_ADAPTER_ABSENT) {
+    CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
+    if (state == CDSM_ADV_ADAPTER_ABSENT) {
         CP_LOG_INFO("[CDSM] skip adv remove: node already absent, gid: %u, handle: %u", set->gid, set->advHandle);
         return CdsmFinishRemove(set);
     }
     bool armed = CdsmArmRequestTimer(set);
+    // 无结果的旧命令仍可能在途；只有收到明确的移除失败，才允许重试其遗留的BUSY节点。
+    if (state == CDSM_ADV_ADAPTER_BUSY && !set->advStm.removeFailed) {
+        CP_LOG_INFO("[CDSM] wait before adv remove, gid: %u, handle: %u", set->gid, set->advHandle);
+        return armed;
+    }
     uint32_t ret = CdsmAdvAdapterRemove(set->advHandle);
+    if (ret == NLSTK_ERRCODE_SUCCESS) {
+        set->advStm.removeFailed = false;
+    }
     if (ret != NLSTK_ERRCODE_SUCCESS || !armed) {
         CdsmReportCommandFailure(set, ret != NLSTK_ERRCODE_SUCCESS ? ret : NLSTK_ERRCODE_FAIL);
     }
@@ -153,12 +166,20 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
 
 static bool CdsmBeginStop(CdsmCoopSet_S *set)
 {
+    // BUSY也是停止流程的一部分，不能继续把该集合对外标记为RUNNING。
+    const bool alreadyStopping = set->advStm.state == CDSM_ADV_STM_STOPPING ||
+        set->advState == CDSM_ADV_STATE_STOPPING;
+    CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
+    if (!alreadyStopping) {
+        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
+    }
     CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
     if (state == CDSM_ADV_ADAPTER_ABSENT) {
         CP_LOG_INFO("[CDSM] skip adv disable: node absent, gid: %u, handle: %u", set->gid, set->advHandle);
         return CdsmBeginRemove(set);
     }
     bool armed = CdsmArmRequestTimer(set);
+    // 开启/关闭结果丢失时可到达BUSY；等待期间不重开，操作超时后以停止清理为目标。
     if (state == CDSM_ADV_ADAPTER_BUSY) {
         CP_LOG_INFO("[CDSM] wait for adv command, gid: %u, handle: %u, status: %u",
             set->gid, set->advHandle, state);
@@ -168,13 +189,11 @@ static bool CdsmBeginStop(CdsmCoopSet_S *set)
         CP_LOG_INFO("[CDSM] skip adv disable: already disabled, gid: %u, handle: %u", set->gid, set->advHandle);
         return CdsmDisabledResult(set, NLSTK_ERRCODE_SUCCESS);
     }
-    CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
     uint32_t ret = CdsmAdvAdapterDisable(set->advHandle);
     if (ret != NLSTK_ERRCODE_SUCCESS || !armed) {
         CdsmReportCommandFailure(set, ret != NLSTK_ERRCODE_SUCCESS ? ret : NLSTK_ERRCODE_FAIL);
         return false;
     }
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, ret);
     return true;
 }
 
@@ -225,11 +244,19 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
 
 static bool CdsmCanRetryCommand(CdsmCoopSet_S *set)
 {
-    if (++set->advStm.retryCount > CDSM_ADV_STM_RETRY_MAX) {
-        CdsmReportCommandFailure(set, NLSTK_ERRCODE_FAIL);
-        return false; // 保留状态和句柄，迟到回调/后续Stop仍可继续清理。
+    if (set->advStm.retryCount < CDSM_ADV_STM_RETRY_MAX) {
+        ++set->advStm.retryCount;
+        return true;
     }
-    return true;
+    if (set->advStm.retryCount == CDSM_ADV_STM_RETRY_MAX) {
+        ++set->advStm.retryCount; // 饱和，避免长期恢复导致计数溢出。
+        CdsmReportCommandFailure(set, NLSTK_ERRCODE_FAIL);
+        CP_LOG_WARN("[CDSM] switch to slow adv recovery, gid: %u, handle: %u, state: %s",
+            set->gid, set->advHandle, CdsmAdvStateName(set->advStm.state));
+        (void)CdsmArmRequestTimer(set);
+        return false;
+    }
+    return true; // 后续30秒定时器继续检查，不丢弃句柄或依赖外部Stop。
 }
 
 static bool CdsmTerminatedResult(CdsmCoopSet_S *set, uint32_t result)
@@ -342,6 +369,9 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             CP_LOG_INFO("[CDSM] ignore event while running, gid: %u, event: %d", set->gid, event.what);
             return true;
     }
+    if (set->requestTimer != CDSM_TIMER_NO_USED_HANDLE) {
+        return true; // BUSY等待中的重复Stop/改频只合并目标，不重置恢复次数和定时器。
+    }
     set->advStm.retryCount = 0;
     return CdsmBeginStop(set);
 }
@@ -420,6 +450,7 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
     if (event.result == NLSTK_ERRCODE_SUCCESS) {
         return CdsmFinishRemove(set);
     }
+    set->advStm.removeFailed = true;
     CdsmReportCommandFailure(set, event.result);
     return CdsmArmRequestTimer(set);
 }
@@ -493,6 +524,7 @@ void CdsmAdvStmInit(CdsmCoopSet_S *set)
         .targetMode = CDSM_ADV_MODE_DEFAULT,
         .wantRunning = false,
         .retryCount = 0,
+        .removeFailed = false,
         .deadlineMs = 0,
     };
     set->advHandle = INVALID_ADV_HANDLE;

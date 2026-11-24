@@ -993,6 +993,37 @@ HWTEST_F(NearlinkCdsmTest, OnlyFirstMemberStartsBeforeAdvCallbackAndAfterTimeout
     HILOGI("NearlinkCdsmTest:OnlyFirstMemberStartsBeforeAdvCallbackAndAfterTimeout end");
 }
 
+HWTEST_F(NearlinkCdsmTest, ReconnectionInvitesOnlyFirstMemberOfNewRound, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:ReconnectionInvitesOnlyFirstMemberOfNewRound start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
+        const std::string first = "11:22:33:44:55:66";
+        const std::string second = "11:22:33:44:55:77";
+        service->cdsmClients_.EnsureInsert(first, std::make_shared<MockCdsmClient>(first));
+        service->cdsmClients_.EnsureInsert(second, std::make_shared<MockCdsmClient>(second));
+        auto event = MakeInviteConnectEvent(info, first, {1, 0, 0});
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
+        NLSTK_CdsmAdvEvent_S stopped = {info->cdsmGrpId_, CDSM_ADV_STATE_STOPPED, 0};
+        service->ProcessCdsmAdvEvent(stopped);
+        event = MakeInviteConnectEvent(info, second, {1, 1, 0});
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
+        info->CdsmUpdateDevState(second, CDSM_STACK_CLIENT_DISCONNECTED);
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 1u); // 仍有其他成员在线，不因单耳回连补发。
+        info->memberList_.Iterate([](const std::string &, uint8_t &state) {
+            state = CDSM_STACK_CLIENT_DISCONNECTED;
+        });
+        event = MakeInviteConnectEvent(info, second, {0, 1, 0});
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 2u); // 全断开后，本轮首个回连成员可发起。
+    }));
+    HILOGI("NearlinkCdsmTest:ReconnectionInvitesOnlyFirstMemberOfNewRound end");
+}
+
 HWTEST_F(NearlinkCdsmTest, LastCdsmMemberStopsBeforeAllProfilesFinish, TestSize.Level1)
 {
     HILOGI("NearlinkCdsmTest:LastCdsmMemberStopsBeforeAllProfilesFinish start");

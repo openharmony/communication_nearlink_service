@@ -25,6 +25,7 @@
 extern "C" {
 #endif
 
+/* 同地址旧组清理未完成时返回0xFFFFFFFF；不等待清理、不自动创建，调用方可稍后重试。 */
 uint32_t NLSTK_CdsmCreateSet(SLE_Addr_S *addr);
 
 void NLSTK_CdsmRemoveSet(uint32_t gid);

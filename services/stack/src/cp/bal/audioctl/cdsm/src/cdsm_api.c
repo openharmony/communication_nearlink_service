@@ -60,7 +60,9 @@ static void CdsmCreateSetInner(void *arg)
     SLE_Addr_S *addr = (SLE_Addr_S *)arg;
     CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
     if (set != NULL) {
-        CP_CHECK_LOG_RETURN_VOID(!set->deletePending, "[CDSM] group cleanup pending, gid: %u", set->gid);
+        CP_CHECK_LOG_RETURN_VOID(!set->deletePending,
+            "[CDSM] create rejected: group cleanup pending; retry later, gid: %u, handle: %u, state: %d",
+            set->gid, set->advHandle, set->advStm.state);
         CP_LOG_DEBUG("[CDSM] already in coop set, gid = 0x%x", set->gid);
         g_createId = set->gid;
         return;

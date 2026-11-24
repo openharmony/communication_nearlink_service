@@ -27,6 +27,12 @@
 #include "sdf_string.h"
 #include "securec.h"
 
+_Static_assert(DEVD_CBK_EVENT_ENABLE_ADV <= UINT8_MAX && DEVD_CBK_EVENT_DISABLE_ADV <= UINT8_MAX,
+    "CDSM DEVD adv status values exceed storage width");
+_Static_assert(ADV_DISABLED != ADV_ENABLED && ADV_DISABLED != DEVD_CBK_EVENT_ENABLE_ADV &&
+    DEVD_CBK_EVENT_DISABLE_ADV != ADV_ENABLED &&
+    DEVD_CBK_EVENT_DISABLE_ADV != DEVD_CBK_EVENT_ENABLE_ADV, "CDSM DEVD adv status values overlap");
+
 #define CDSM_SERVICE_UUID 0x0600
 // 广播参数
 #define CDSM_SLE_ADV_ACCESS_MODE_SLE 0x02
@@ -150,6 +156,10 @@ CdsmAdvAdapterState_E CdsmAdvAdapterGetState(uint8_t handle)
     // Normalize DEVD's legacy event-valued status and the standard enabled/disabled status.
     if (node->advStatus == ADV_DISABLED || node->advStatus == DEVD_CBK_EVENT_DISABLE_ADV) {
         return CDSM_ADV_ADAPTER_DISABLED;
+    }
+    if (node->advStatus != ADV_ENABLED && node->advStatus != DEVD_CBK_EVENT_ENABLE_ADV) {
+        CP_LOG_WARN("[CDSM] unknown DEVD adv status, handle: %u, status: %u; assume enabled",
+            handle, node->advStatus);
     }
     return CDSM_ADV_ADAPTER_ENABLED;
 }

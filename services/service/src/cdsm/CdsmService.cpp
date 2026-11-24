@@ -205,7 +205,7 @@ void CdsmService::UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock)
 {
     std::shared_ptr<CdsmInfo> info;
     cdsmList_.GetValue(dataBlock.cdmsGroupId, info);
-    // 在更新快照之前识别本轮首个成员，不依赖广播状态回调到达的时机。
+    // 首次配对和回连均仅由本轮首个已连接成员触发邀请，后续成员不补发、不延长本轮窗口。
     const bool hadConnectedMember = info != nullptr && info->GetConnectedMemberCount() != 0;
     CdsmServiceCreateNewCdsm(dataBlock);
     NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
