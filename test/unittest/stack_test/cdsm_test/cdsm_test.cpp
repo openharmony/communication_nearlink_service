@@ -737,20 +737,37 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeRecoversAfterStartupWatchdogExhaustion)
     for (int i = 0; i <= CDSM_ADV_STM_RETRY_MAX; ++i) {
         FireTimer(set->requestTimer);
     }
+    const auto recovery = set->requestTimer;
+    ASSERT_NE(recovery, CDSM_TIMER_NO_USED_HANDLE);
+    ASSERT_EQ(timers.at(recovery).expires, CDSM_ADV_RECOVERY_TIMEOUT_MS);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     auto node = DevdGetAdvNode(set->advHandle, DEVD_ADV_LIST);
     ASSERT_NE(node, nullptr);
     node->status = DEVD_SLE_STATUS_IDLE;
     node->advStatus = DEVD_CBK_EVENT_ENABLE_ADV;
     FireTimer(set->timer);
+    // 生命周期到期只保留停止目标，不刷新已有的低频恢复周期。
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(set->requestTimer, recovery);
+    EXPECT_EQ(set->advStm.retryCount, CDSM_ADV_STM_RETRY_MAX + 1);
+    EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_FALSE(set->advStm.wantRunning);
+    FireTimer(recovery);
     EXPECT_EQ(stopRequests, 1);
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
+    const auto handle = set->advHandle;
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
     CP_LOG_INFO("[UT_CDSM] end: LifetimeRecoversAfterStartupWatchdogExhaustion");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, StopSubmissionFailureIsBoundedAndKeepsLifetime)
+TEST_F(CDSM_INVITE_ADV_TEST, StopSubmissionFailureBoundsFastRetriesAndKeepsRecovery)
 {
-    CP_LOG_INFO("[UT_CDSM] start: StopSubmissionFailureIsBoundedAndKeepsLifetime");
+    CP_LOG_INFO("[UT_CDSM] start: StopSubmissionFailureBoundsFastRetriesAndKeepsRecovery");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
@@ -763,12 +780,28 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopSubmissionFailureIsBoundedAndKeepsLifetime)
     EXPECT_EQ(stopRequests, CDSM_ADV_STM_RETRY_MAX + 1);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOP_FAILED);
     EXPECT_EQ(set->timer, lifetime);
+    const auto recovery = set->requestTimer;
+    ASSERT_NE(recovery, CDSM_TIMER_NO_USED_HANDLE);
+    ASSERT_EQ(timers.at(recovery).expires, CDSM_ADV_RECOVERY_TIMEOUT_MS);
     failStop = false;
     FireTimer(lifetime);
+    // 不以生命周期事件绕过低频恢复，也不重置已经耗尽的快速重试次数。
+    EXPECT_EQ(stopRequests, CDSM_ADV_STM_RETRY_MAX + 1);
+    EXPECT_EQ(set->requestTimer, recovery);
+    EXPECT_EQ(set->advStm.retryCount, CDSM_ADV_STM_RETRY_MAX + 1);
+    EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_FALSE(set->advStm.wantRunning);
+    FireTimer(recovery);
     EXPECT_EQ(stopRequests, CDSM_ADV_STM_RETRY_MAX + 2);
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
+    const auto handle = set->advHandle;
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
-    CP_LOG_INFO("[UT_CDSM] end: StopSubmissionFailureIsBoundedAndKeepsLifetime");
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: StopSubmissionFailureBoundsFastRetriesAndKeepsRecovery");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureDoesNotReportStopped)
