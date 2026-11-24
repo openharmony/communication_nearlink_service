@@ -28,6 +28,7 @@
 #include "nearlink_dft_ue.h"
 #include "log.h"
 #include "mock_cdsm_control.h"
+#include "mock_device_config.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -67,13 +68,18 @@ private:
 void NearlinkVcpServiceTest::SetUpTestCase()
 {
     HILOGI("SetUpTestCase NearlinkVcpServiceTest start");
-    // VCP service tests own their service; vendor stack startup is an integration dependency.
+    // 测试目的：把设备配置换成内存实现——单测进程不加载真实 xml 配置，音量的写会失败、
+    // 读回退默认值；替换后音量槽位的存与读在本进程内自洽，断言可确定性成立。
+    static MockDeviceConfig memConfig;
+    SleConfig::GetInstance().config_ = &memConfig;
     HILOGI("SetUpTestCase NearlinkVcpServiceTest end");
 }
 
 void NearlinkVcpServiceTest::TearDownTestCase()
 {
     HILOGI("TearDownTestCase NearlinkVcpServiceTest");
+    // 测试目的：还原真实配置实现，避免影响同进程后续套件。
+    SleConfig::GetInstance().config_ = AdapterDeviceConfig::GetInstance();
 }
 
 void NearlinkVcpServiceTest::SetUp()
