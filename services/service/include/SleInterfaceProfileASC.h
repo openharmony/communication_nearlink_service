@@ -97,7 +97,7 @@ public:
 
 /* 设备播放快照：一次音频框架快照内的流状态、设备分布与本设备在播应用 */
 struct SleDevicePlaybackInfo {
-    bool isSplitCastMode = false;      // 本设备与其它输出设备同时存在活跃流（分流态）
+    bool isSplitCastMode = false;      // 本设备活跃流由音频框架分流路由承载（分流态）
     std::vector<int32_t> playingUids;  // 本设备 RENDERER_RUNNING 流 uid（去重升序）
     std::vector<int32_t> activeUids;   // 本设备 RUNNING/PAUSED 流 uid（去重升序）
 };

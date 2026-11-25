@@ -382,8 +382,8 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
 }
 
 // 分流判定：查询指定星闪设备的播放快照。
-// 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 同时存在输出到其它设备的活跃流；
-// 音频框架分流通过zone把流路由到目标设备，因此"多设备同时有声"是渲染快照里可观测的分流事实。
+// 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 该流带音频框架下发的分流标记
+// outputDeviceInfo.isSplitDevice_，由音频框架在分流路由上打标
 // 返回false仅表示音频框架查询失败；"查询成功但无活跃流"返回true+空列表
 bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
 {
@@ -395,10 +395,10 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
         return false;
     }
     std::string devAddr = NormalizeAddress(device.GetAddress());
-    std::set<std::string> activeDeviceKeys;
     std::set<int32_t> playingSet;
     std::set<int32_t> activeSet;
     bool isThisDeviceActive = false;
+    bool isThisDeviceSplit = false;
     for (const auto &stream : rendererInfos) {
         if (stream == nullptr || stream->clientUID < 0) {
             continue;
@@ -408,16 +408,12 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
             stream->rendererState != AudioStandard::RendererState::RENDERER_PAUSED) {
             continue;
         }
-        // 设备键 = 设备类型 + 归一化mac；未路由(DEVICE_TYPE_NONE)的流不计入
         const AudioStandard::AudioDeviceDescriptor &outputDevice = stream->outputDeviceInfo;
-        if (outputDevice.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NONE) {
-            activeDeviceKeys.insert(std::to_string(static_cast<int32_t>(outputDevice.deviceType_)) + ":" +
-                                    NormalizeAddress(outputDevice.macAddress_));
-        }
         if (!IsRendererOnDevice(*stream, devAddr)) {
             continue;
         }
         isThisDeviceActive = true;
+        isThisDeviceSplit = isThisDeviceSplit || outputDevice.isSplitDevice_;
         activeSet.insert(stream->clientUID);
         if (stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING) {
             playingSet.insert(stream->clientUID);
@@ -425,9 +421,9 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
     }
     info.playingUids.assign(playingSet.begin(), playingSet.end());
     info.activeUids.assign(activeSet.begin(), activeSet.end());
-    info.isSplitCastMode = isThisDeviceActive && activeDeviceKeys.size() >= 2;
-    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d deviceKeys=%{public}zu playing=%{public}zu active=%{public}zu",
-        info.isSplitCastMode ? 1 : 0, activeDeviceKeys.size(), info.playingUids.size(), info.activeUids.size());
+    info.isSplitCastMode = isThisDeviceActive && isThisDeviceSplit;
+    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d splitMarker=%{public}d playing=%{public}zu active=%{public}zu",
+        info.isSplitCastMode ? 1 : 0, isThisDeviceSplit ? 1 : 0, info.playingUids.size(), info.activeUids.size());
     return true;
 }
 
