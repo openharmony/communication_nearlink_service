@@ -1006,7 +1006,8 @@ void SSAPC_ReadRspHandle(SSAP_Link_S *link, SDF_Buff_S *sdfBuff)
     if (handleNum == 1) {
         SingleReadRspDecode(link, readReq, readRsp, len);
     } else {
-        MultiReadRspDecode(link, (Ssap_PduReadReqItem_S *)(readReq->items), handleNum, readRsp->items, len);
+        MultiReadRspDecode(link, (Ssap_PduReadReqItem_S *)(readReq->items), handleNum, readRsp->items,
+            len - SSAP_READ_RSP_DATA_OFFSET);
     }
 }
 
