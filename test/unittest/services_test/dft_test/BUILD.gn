@@ -25,7 +25,10 @@ config("dft_test_config") {
     "LOG_TAG = \"nearlink_test\"",
     "LOG_DOMAIN = 0xD000151",
   ]
-  cflags_cc = [ "--coverage" ]
+  cflags_cc = [
+    "--coverage",
+    "-Wno-unused-const-variable",
+  ]
   ldflags = [ "--coverage" ]
 }
 
