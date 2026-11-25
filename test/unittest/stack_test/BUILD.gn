@@ -20,6 +20,7 @@ group("nl_stack_test") {
     "cm_dyntrans_test:nl_stack_cm_dyntrans_unittest",
     "cm_signaling_test:nl_stack_cm_signaling_unittest",
     "dli_test:nl_stack_dli_unittest",
+    "dli_full_test:nl_stack_dli_full_test",
     "devd_test:nl_stack_devd_unittest",
     "devd_api_test:nl_stack_devd_api_unittest",
     "devd_scan_test:nl_stack_devd_scan_unittest",
@@ -58,6 +59,7 @@ group("nl_stack_test") {
     "ssap_server_exchange_test:nl_stack_ssap_server_exchange_unittest",
     "ssap_server_find_hisiold_test:nl_stack_ssap_server_find_hisiold_unittest",
     "qosm_autorate_test:nl_stack_qosm_autorate_unittest",
+    "nl_stack_qosm_test:nl_stack_qosm_unittest",
     "cdsm_test:nl_stack_cdsm_unittest",
     "mcp_media_test:nl_stack_mcp_media_unittest",
     "mcp_volume_test:nl_stack_mcp_volume_unittest",
@@ -77,5 +79,8 @@ group("nl_stack_test") {
     "ssap_link_state_replay_test:nl_stack_ssap_link_state_replay_unittest",
     "ssap_test:nl_stack_ssap_unittest",
     "sdf_test:nl_stack_sdf_unittest",
+    "nai_test:nl_stack_nai_unittest",
+    "dtap_trans_test:nl_stack_dtap_trans_unittest",
+    "adapter_wrapper_test:nl_stack_adapter_wrapper_unittest",
   ]
 }

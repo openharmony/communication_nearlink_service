@@ -18,7 +18,6 @@
 #include <cstring>
 #include <cmath>
 #include <unordered_map>
-#include "ipc_skeleton.h"
 #include "SleInterfaceProfileManager.h"
 #include "ClassCreator.h"
 #include "ThreadUtil.h"
@@ -28,7 +27,6 @@
 #include "avsession_controller.h"
 #include "avplayback_state.h"
 #include "nlstk_mcp_media_server.h"
-#include "audio_stream_client_policy.h"
 #include "nearlink_dft_ue.h"
 #include "nearlink_dft_exception.h"
 #include "nearlink_timer.h"
@@ -64,6 +62,9 @@ public:
 
     void ProcessEvent(const McpMessage &event);
     McpRenderState GetMcpRealTimeRenderState();
+
+    /* 所有音频设备断连后清理媒体播放状态 */
+    void ResetMediaPlaybackState();
 
     /**
     * @brief This class implement the <b>SessionListener</b> interface for observing the state change.
@@ -154,30 +155,6 @@ public:
         std::weak_ptr<McpServerServiceManager::impl> pimpl_;
     };
 
-    class NearlinkAudioRendererStateListener : public AudioStandard::AudioRendererStateChangeCallback {
-    public:
-        explicit NearlinkAudioRendererStateListener(std::weak_ptr<impl> implPtr) : pimpl_(implPtr) {}
-        ~NearlinkAudioRendererStateListener() override = default;
-
-    private:
-        void OnRendererStateChange(const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>>
-            &audioRendererChangeInfos) override
-        {
-            HILOGD("[McpServer]OnRendererStateChange");
-            auto ptr = pimpl_.lock();
-            if (ptr) {
-                NL_CHECK_RETURN_LOGD(ptr->CheckNowHasDeviceConnected(), "current connect nearlink device is empty");
-                auto func = [ptr](const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &infos) {
-                    ptr->OnRendererStateChange(infos);
-                };
-                DoInMcpThread([func, audioRendererChangeInfos]() { func(audioRendererChangeInfos); });
-            }
-        }
-
-    private:
-        std::weak_ptr<impl> pimpl_;
-    };
-
 private:
     /* 消息处理 */
     bool IsActiveDevice(std::string &addr);
@@ -190,7 +167,6 @@ private:
     void CreateMcpInstance(uint8_t instanceId);
     /* 初始化AvSession相关 */
     void RegisterAvSessionListener();
-    void RegisterAudioRendererEventListener();
     void AttemptCreateAvSessionController();
     void CreateAvSessionController(const AVSession::AVSessionDescriptor &descriptor);
     void SetAVSessionFilter();
@@ -210,7 +186,6 @@ private:
     std::shared_ptr<AVSession::AVSessionController> avSessionController_{ nullptr };
     std::shared_ptr<AVControllerObserverImpl> avControllerObserver_{ nullptr };
     std::shared_ptr<AVSessionObserverImpl> avSessionObserver_{ nullptr };
-    std::shared_ptr<NearlinkAudioRendererStateListener> rendererStateCallback_{ nullptr };
     GetTwsFunc getTwsProfileFunc_ = nullptr;
     GetCdsmFunc getCdsmProfileFunc_ = nullptr;
     GetAscFunc getAscProfileFunc_ = nullptr;
@@ -265,7 +240,6 @@ void McpServerServiceManager::impl::Init(std::weak_ptr<McpServerServiceManager::
     // 创建通用媒体播放控制实例
     avSessionObserver_ = std::make_shared<AVSessionObserverImpl>(impl);
     avControllerObserver_ = std::make_shared<AVControllerObserverImpl>(impl);
-    rendererStateCallback_ = std::make_shared<NearlinkAudioRendererStateListener>(impl);
 }
 
 void McpServerServiceManager::impl::CleanUp()
@@ -277,7 +251,6 @@ void McpServerServiceManager::impl::CleanUp()
     }
     avSessionObserver_ = nullptr;
     avControllerObserver_ = nullptr;
-    rendererStateCallback_ = nullptr;
     isCreatedAVSession = false;
 }
 
@@ -291,7 +264,6 @@ void McpServerServiceManager::impl::InitMediaListener()
     // 注册AVSession相关监听
     RegisterAvSessionListener();
     AttemptCreateAvSessionController();
-    RegisterAudioRendererEventListener();
     isCreatedAVSession = true;
 }
 
@@ -378,6 +350,8 @@ void McpServerServiceManager::impl::StartStateTimer()
         auto func = [pimplSptr]() {
             auto ptr = pimplSptr.lock();
             NL_CHECK_RETURN(ptr, "[McpServer]ptr is null");
+            // 复位时已置空定时器，丢弃复位前已触发并入队的旧回调
+            NL_CHECK_RETURN(ptr->stateTimer_ != nullptr, "[McpServer]state timer already reset");
             ptr->renderState_ = McpRenderState::KPausing;
             ptr->stateTimer_ = nullptr;
             ptr->UpdateMediaPlaybackState(AVSession::AVPlaybackState::PLAYBACK_STATE_PAUSE);
@@ -439,20 +413,6 @@ void McpServerServiceManager::impl::OnPlaybackStateChange(const AVSession::AVPla
 {
     HILOGI("[McpServer]enter");
     ProcessMediaStateChange();
-}
-
-void McpServerServiceManager::impl::RegisterAudioRendererEventListener()
-{
-    HILOGD("[McpServer]enter");
-    const int32_t clientPid = IPCSkeleton::GetCallingPid();
-    int32_t result = AudioStandard::AudioStreamPolicyClient::GetInstance().RegisterAudioRendererEventListener(
-        clientPid, rendererStateCallback_);
-    if (result != AVSession::AVSESSION_SUCCESS) {
-        DftReportAudioError("", ERROR_AUDIO_FWK, SUB_ERRCODE_CASE1);
-        HILOGE("[McpServer]McpServerService RegisterAudioRendererEventListener fail");
-        return;
-    }
-    HILOGI("[McpServer]McpServerService RegisterAudioRendererEventListener success, result=%{public}d", result);
 }
 
 void McpServerServiceManager::impl::RegisterAvSessionListener()
@@ -567,7 +527,11 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     NL_CHECK_RETURN(getAscProfileFunc_, "[McpServer]getAscProfileFunc_ is null");
     ProfileASC *ascService = getAscProfileFunc_();
     NL_CHECK_RETURN(ascService != nullptr, "[McpServer]Get ascService error!");
-    NL_CHECK_RETURN(!ascService->IsCalling(), "[McpServer]in call!");
+    if (ascService->IsCalling()) {
+        HILOGE("[McpServer]in call!");
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
+        return;
+    }
     NearlinkRawAddress activeDevice = ascService->GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
@@ -744,6 +708,28 @@ void McpServerServiceManager::impl::UpdateMediaPlaybackState(int32_t state)
         return;
     }
     HILOGI("[McpServer]McpUpdateMediaProperty-PlaybackState success.");
+}
+
+void McpServerServiceManager::impl::ResetMediaPlaybackState()
+{
+    HILOGI("[McpServer]all audio devices disconnected, reset media playback state.");
+    // 判定在ASC线程完成，这里在执行侧复核一次，避免判定与清理之间设备重连后被误复位
+    NL_CHECK_RETURN(!CheckNowHasDeviceConnected(), "[McpServer]device connected again, skip reset playback state.");
+    NLSTK_McpReadyState_E mcpState = NLSTK_MCP_STATE_READY;
+    uint32_t ret = NLSTK_McpUpdateMediaProperty(mcpInstanceId_, NLSTK_MCP_PLAYBACK_STATE, &mcpState);
+    if (ret != NLSTK_ERRCODE_SUCCESS) {
+        DftReportAudioError("", ERROR_NEARLINK_INNER, SUB_ERRCODE_CASE1);
+        HILOGE("[McpServer]McpUpdateMediaProperty-ResetPlaybackState error ret=%{public}d.", ret);
+    }
+    // 复位本地缓存，保证设备重连后可重新同步真实播放状态
+    currPlaybackState_.SetState(AVSession::AVPlaybackState::PLAYBACK_STATE_INITIAL);
+    currentReportState_ = NLSTK_MCP_STATE_READY;
+    renderState_ = McpRenderState::KUninitalize;
+    realTimeRenderState_ = McpRenderState::KUninitalize;
+    if (stateTimer_ != nullptr) {
+        stateTimer_->Stop();
+        stateTimer_ = nullptr;
+    }
 }
 
 void McpServerServiceManager::impl::UpdateMediaPlaybackLocation()
@@ -998,6 +984,12 @@ void McpServerServiceManager::InitMediaListener()
     pimpl->InitMediaListener();
 }
 
+void McpServerServiceManager::ResetMediaPlaybackState()
+{
+    HILOGI("enter");
+    pimpl->ResetMediaPlaybackState();
+}
+
 void McpServerServiceManager::SendKeyEventToAvSession(const RawAddress &device, uint8_t key)
 {
     HILOGI("enter");
@@ -1036,6 +1028,17 @@ void McpServerServiceManager::RendererStreamStateChange(int state)
         pimpl->UpdateMediaPlaybackState(avState);
     });
     return;
+}
+
+void McpServerServiceManager::OnRendererStateChange(
+    const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &audioRendererChangeInfos)
+{
+    HILOGD("[McpServer]OnRendererStateChange");
+    NL_CHECK_RETURN_LOGD(pimpl->CheckNowHasDeviceConnected(), "[McpServer]current connect nearlink device is empty");
+    auto func = [ptr = pimpl](const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &infos) {
+        ptr->OnRendererStateChange(infos);
+    };
+    DoInMcpThread([func, audioRendererChangeInfos]() { func(audioRendererChangeInfos); });
 }
 
 extern "C" {

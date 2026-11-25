@@ -40,7 +40,10 @@ public:
     bool IsAVPlaybackStatePlay();
     void PostEvent(const McpMessage &event);
     void RendererStreamStateChange(int state);
+    void OnRendererStateChange(
+        const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &audioRendererChangeInfos);
     McpRenderState GetMcpRealTimeRenderState();
+    void ResetMediaPlaybackState();
 
     /**
      * @brief Load the dynamic library, may cost 20ms ~ 50ms。
