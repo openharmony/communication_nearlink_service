@@ -24,7 +24,6 @@
 #include "SleAudioFrameworkAdapter.h"
 #include "McpServerService.h"
 #include "log.h"
-#include "parameter_default_provider.h"
 #include "stub.h"
 
 namespace OHOS {
@@ -844,27 +843,6 @@ HWTEST_F(SleAudioFrameworkAdapterTest, StartEmptyMuteScMcpPauseTimer002, TestSiz
 }
 
 /**
- * @tc.number: RegisterAudioFrameworkAdapterListenerEarlyReturn001
- * @tc.name: 静音控制开关未开启时不注册音频监听
- * @tc.desc: 开关参数缺省关闭时注册接口直接返回，不创建任何音频回调对象
- */
-HWTEST_F(SleAudioFrameworkAdapterTest, RegisterAudioFrameworkAdapterListenerEarlyReturn001, TestSize.Level1)
-{
-    HILOGI("RegisterAudioFrameworkAdapterListenerEarlyReturn001 start");
-    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
-    uint8_t originalParam = ParameterManager::GetMuteControlEnable();
-    if (originalParam == SLE_SUPPORT_AND_OPEN) {
-        DefaultParameterProvider::GetInstance().UpdateMuteControlEnable(SLE_SUPPORT_AND_CLOSE);
-    }
-    adapter.RegisterAudioFrameworkAdapterListener();
-    adapter.UnregisterAudioFrameworkAdapterListener();
-    EXPECT_EQ(nullptr, adapter.audioOutputPipeCallback_);
-    EXPECT_EQ(nullptr, adapter.audioRendererDataCallback_);
-    DefaultParameterProvider::GetInstance().UpdateMuteControlEnable(originalParam);
-    HILOGI("RegisterAudioFrameworkAdapterListenerEarlyReturn001 end");
-}
-
-/**
  * @tc.number: DftEmptyMuteCheckAllTypes001
  * @tc.name: 静音流维测场景码分发
  * @tc.desc: 三类静音控制类型与未知类型直调分发不越界，单测环境维测上报链路为空转（分支覆盖）
@@ -1160,15 +1138,13 @@ HWTEST_F(SleAudioFrameworkAdapterTest, AudioDeviceAndStreamQueryWithStub001, Tes
 
 /**
  * @tc.number: RegisterUnregisterAudioListenerWithStub001
- * @tc.name: 静音控制开关开启时的音频监听注册与注销
- * @tc.desc: 开关开启后注册创建回调对象并完成注销清理，回调对象随注销置空
+ * @tc.name: 音频监听注册与注销
+ * @tc.desc: 注册创建回调对象并完成注销清理，回调对象随注销置空
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, RegisterUnregisterAudioListenerWithStub001, TestSize.Level1)
 {
     HILOGI("RegisterUnregisterAudioListenerWithStub001 start");
     SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
-    uint8_t originalParam = ParameterManager::GetMuteControlEnable();
-    DefaultParameterProvider::GetInstance().UpdateMuteControlEnable(SLE_SUPPORT_AND_OPEN);
     {
         Stub stub;
         stub.set(ADDR(AudioStandard::AudioEngineClientManager, RegisterOutputPipeChangeCallback),
@@ -1192,7 +1168,6 @@ HWTEST_F(SleAudioFrameworkAdapterTest, RegisterUnregisterAudioListenerWithStub00
         EXPECT_EQ(nullptr, adapter.audioOutputPipeCallback_);
         EXPECT_EQ(nullptr, adapter.audioRendererDataCallback_);
     }
-    DefaultParameterProvider::GetInstance().UpdateMuteControlEnable(originalParam);
     HILOGI("RegisterUnregisterAudioListenerWithStub001 end");
 }
 

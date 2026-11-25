@@ -49,7 +49,6 @@ config("nl_audio_service_unit_test_config") {
     "$NEARLINK_ROOT/services/stack/src/sdf/interface",
     "$NEARLINK_ROOT/services/stack/src/dli/interface",
     "$NEARLINK_ROOT/services/stack/include/ext",
-    "$NEARLINK_ROOT/services/common/src",
     "$NL_UNIT_TEST_DIR/service_test/mcp_test/stub.h",
     "$NL_UNIT_TEST_DIR/service_test/mcp_test",
   ]
