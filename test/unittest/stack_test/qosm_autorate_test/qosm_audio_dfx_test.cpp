@@ -93,6 +93,18 @@ void DftReportAudioCodecExcep(const QOSM_DftAudioCodecExcep *excep)
     (void)memcpy_s(&g_codecExcep, sizeof(QOSM_DftAudioCodecExcep), excep, sizeof(QOSM_DftAudioCodecExcep));
 }
 
+void DftUpdateAudioLinkInfo(const uint8_t *addr, uint16_t powerLevel, uint16_t frameType)
+{
+    (void)addr;
+    (void)powerLevel;
+    (void)frameType;
+}
+
+void DftRemoveAudioLinkInfo(const uint8_t *addr)
+{
+    (void)addr;
+}
+
 bool QOSM_ExecuteBitrateChangeDecision(uint16_t connHandle, uint16_t qosIndex, uint16_t reportedDirection,
     uint16_t reportedQosLevel)
 {

@@ -8,6 +8,8 @@
     DftManagerReport;
     DftManagerStart;
     DftManagerStop;
+    DftUpdateAudioLinkInfo;
+    DftRemoveAudioLinkInfo;
     DftReportAudioChoppyExcep;
     DftReportAudioCodecExcep;
     DftReportAudioStats;

@@ -145,6 +145,7 @@ void QOSM_NotifyReportedBitrateChangedCb(const QOSM_ICGInfo *icgInfo, uint16_t r
     // notify ASC and DSP change bitrate here
     g_autoRateCallback.bitrateChangedCbk(&param, 1);
     QOSM_AudioDfxUpdateBitrate(qosParam->downwardBitrate);
+    QOSM_AudioDfxUpdateFrameType(qosParam->frameT2G);
 }
 
 void QOSM_SendAutoRateMsg(const QOSM_ICGInfo *icgInfo, uint16_t direction, uint8_t labelId,

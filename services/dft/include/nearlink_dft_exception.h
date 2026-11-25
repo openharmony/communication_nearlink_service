@@ -58,7 +58,7 @@
 #define PAIR_HID_HOST_CLOSE "Hid Host Close Event"
 #define PAIR_HID_CONN_TIMEOUT "His Connect Timeout"
 
-constexpr uint32_t AUDIO_EXCEP_SCENE_MASK = 0x0F;
+constexpr uint32_t AUDIO_EXCEP_SCENE_MASK = 0x01;
 constexpr uint32_t AUDIO_EXCEP_ERROR_MASK = 0xFF0;
 
 constexpr uint16_t AUDIO_RSSI_SOURCE_MASK = 0xFF;
@@ -296,6 +296,8 @@ typedef struct {
     int32_t audioDeviceAppear;
     std::string audioDeviceName;
     uint16_t freqBand;
+    uint16_t isoPower;
+    uint16_t acbPower;
     uint16_t audioSceneCode;
     uint16_t userSceneCode;
     uint16_t errorCode;
@@ -314,6 +316,8 @@ typedef struct {
     uint16_t midChannelNum;
     uint16_t weakChannelNum;
     int32_t noiseAvgValue;
+    uint16_t powerLevel;
+    uint16_t frameType;
 } AudioHeadsetExcep;
 
 #pragma pack(1) // 开始使用1字节对齐

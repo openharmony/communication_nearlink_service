@@ -116,15 +116,24 @@ typedef struct {
     int32_t peerRssi;
     uint32_t txflushNum;
     uint32_t ackRate;
+    uint32_t frameType;
     char channelStatus24g[DFX_STR_LEN];
     int32_t noiseAvgValue24g;
     char channelStatus5g[DFX_STR_LEN];
     int32_t noiseAvgValue5g;
 } QOSM_DftAudioChoppyExcep;
 
+typedef struct {
+    uint16_t powerLevel;
+    uint16_t frameType;
+} QOSM_DftAudioLinkInfo;
+
 void DftReportAudioStats(const QOSM_DftAudioStats *stats);
 void DftReportAudioChoppyExcep(const QOSM_DftAudioChoppyExcep *excep);
 void DftReportAudioCodecExcep(const QOSM_DftAudioCodecExcep *excep);
+
+void DftUpdateAudioLinkInfo(const uint8_t *addr, uint16_t powerLevel, uint16_t frameType);
+void DftRemoveAudioLinkInfo(const uint8_t *addr);
 
 #ifdef __cplusplus
 }

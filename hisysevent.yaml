@@ -251,6 +251,8 @@ NEARLINK_AUDIO_HEADSET_EXCEP:
   MID_CHANNEL_NUM: {type: UINT16, desc: mediate interference channel num}
   WEAK_CHANNEL_NUM: {type: UINT16, desc: weak interference channel num}
   NOISE_AVG_VALUE: {type: INT32, desc: average noise value}
+  POWER_LEVEL: {type: UINT16, desc: power level}
+  FRAME_TYPE: {type: UINT16, desc: frame type}
   AUDIO_LOCAL_COUNTRY_INFO: {type: STRING, desc: local country code info}
 
 NEARLINK_AUDIO_STREAM_EXCEP:
@@ -305,6 +307,7 @@ NEARLINK_DSP_CHOPPY_EXCEPTION:
   DSP_NOISE_AVG_VALUE_24G: {type: INT32, desc: average noise floor in 2.4G band}
   DSP_CHANNEL_STATUS_5G: {type: STRING, desc: interference status in 5.8G band}
   DSP_NOISE_AVG_VALUE_5G: {type: INT32, desc: average noise floor value in 5.8G}
+  DSP_FRAME_TYPE: {type: UINT32, desc: frame type}
   DSP_LOCAL_COUNTRY_INFO: {type: STRING, desc: local country code info}
 
 NEARLINK_DSP_OFFLOAD_STATS:

@@ -24,6 +24,7 @@
 #include "qosm.h"
 #include "qosm_errno.h"
 #include "qosm_trans_channel.h"
+#include "qosm_audio_dfx.h"
 #include "sdf_map.h"
 #include "sdf_addr.h"
 #include "sdf_dlist.h"

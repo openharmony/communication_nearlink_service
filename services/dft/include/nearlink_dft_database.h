@@ -571,6 +571,8 @@ typedef enum DftAudioHeadsetExcepParamEnum : int {
     MID_CHANNEL_NUM,
     WEAK_CHANNEL_NUM,
     NOISE_AVG_VALUE,
+    POWER_LEVEL,
+    FRAME_TYPE,
     AUDIO_LOCAL_COUNTRY_INFO,
     // add normal param above this
     AUDIO_HEADSET_EXCEP_PARAM_BUTT,

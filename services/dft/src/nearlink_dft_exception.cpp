@@ -84,6 +84,7 @@ static NearlinkSafeMap<uint32_t, std::string> g_scanPkgMap;     // <scannerId, p
 constexpr const uint16_t CDSM_AUDIO_DEVICE_NUM = 2;
 static uint16_t g_streamCountSuccess = 0;
 static bool g_airplaneModeFlag = false;
+static NearlinkSafeMap<std::string, QOSM_DftAudioLinkInfo> g_audioLinkInfoMap; // <addr, 音频链路信息>
 static NearlinkSafeMap<std::string, ConnTimeoutRecord> g_connTimeoutRecords; // <addr, 建链超时失败限频统计>
 static void DftDealConnTimeoutExcep(const std::string &addr, int32_t reason);
 static void DftFlushConnTimeoutExcep(const std::string &addr);
@@ -1135,8 +1136,12 @@ static void DftHandleAudioExcepInner(AudioHeadsetExcep& audioHeadsetData, DftAud
                                                      AUDIO_RETRANS_RXSEQ_MASK) >> AUDIO_EIGHT_SHIFT);
     audioHeadsetData.nosyncRate = static_cast<uint16_t>((dftAudioExcepData.audioQualityRetrans &
                                                AUDIO_RETRANS_NOSYNC_MASK) >> AUDIO_SIXTEEN_SHIFT);
-    audioHeadsetData.freqBand = static_cast<uint16_t>((dftAudioExcepData.audioQualityRetrans &
-                                                AUDIO_EXCEP_BAND_MASK) >> AUDIO_TWENTY_FOUR_SHIFT);
+    audioHeadsetData.freqBand = static_cast<uint16_t>(((dftAudioExcepData.audioQualityRetrans &
+        AUDIO_EXCEP_BAND_MASK) >> AUDIO_TWENTY_FOUR_SHIFT) & AUDIO_FREQ_BAND_FREQ_MASK);
+    audioHeadsetData.isoPower = (((dftAudioExcepData.audioQualityRetrans &
+        AUDIO_EXCEP_BAND_MASK) >> AUDIO_TWENTY_FOUR_SHIFT) & AUDIO_FREQ_BAND_ISO_PWR_MASK) >> AUDIO_TWO_SHIFT;
+    audioHeadsetData.acbPower = (((dftAudioExcepData.audioQualityRetrans &
+        AUDIO_EXCEP_BAND_MASK) >> AUDIO_TWENTY_FOUR_SHIFT) & AUDIO_FREQ_BAND_ACB_PWR_MASK) >> AUDIO_FIVE_SHIFT; 
 
     audioHeadsetData.lnaSwitch = static_cast<uint16_t>(dftAudioExcepData.audioQualityScene & AUDIO_SCENE_LNA_MASK);
     audioHeadsetData.doubleTunedState = static_cast<uint16_t>((dftAudioExcepData.audioQualityScene &
@@ -1179,11 +1184,9 @@ static void AssembleStutteringData(cJSON *root, const AudioHeadsetExcep &audioHe
 	cJSON_AddNumberToObject(root, "wrongPackRate", audioHeadsetData.wrongPackRate);
 	cJSON_AddNumberToObject(root, "misorderCntRxseq", audioHeadsetData.misorderCntRxseq);
 	cJSON_AddNumberToObject(root, "nosyncRate", audioHeadsetData.nosyncRate);
-	cJSON_AddNumberToObject(root, "freqBand", audioHeadsetData.freqBand & AUDIO_FREQ_BAND_FREQ_MASK);
-	cJSON_AddNumberToObject(root, "syncLinkTxPower",
-        (audioHeadsetData.freqBand & AUDIO_FREQ_BAND_ISO_PWR_MASK) >> AUDIO_TWO_SHIFT);
-	cJSON_AddNumberToObject(root, "asyncLinkTxPower",
-        (audioHeadsetData.freqBand & AUDIO_FREQ_BAND_ACB_PWR_MASK) >> AUDIO_FIVE_SHIFT);
+	cJSON_AddNumberToObject(root, "freqBand", audioHeadsetData.freqBand);
+	cJSON_AddNumberToObject(root, "syncLinkTxPower", audioHeadsetData.isoPower);
+	cJSON_AddNumberToObject(root, "asyncLinkTxPower", audioHeadsetData.acbPower);
 	cJSON_AddNumberToObject(root, "lnaSwitch", audioHeadsetData.lnaSwitch);
 	cJSON_AddNumberToObject(root, "doubleTunedState", audioHeadsetData.doubleTunedState);
 	cJSON_AddNumberToObject(root, "codecType", audioHeadsetData.codecType);
@@ -1224,7 +1227,7 @@ void ReportStutteringData(AudioHeadsetExcep& audioHeadsetData, const std::string
 void DftHandleAudioExcep(const RawAddress &addr, DftAudioExceptionData &dftAudioExcepData,
     const std::string &localAddr)
 {
-    AudioHeadsetExcep audioHeadsetData;
+    AudioHeadsetExcep audioHeadsetData = {};
     std::string peerDeviceName = DEFAULT_DEVICE_NAME;
     int appearance = DEFAULT_APPEARANCE;
     NL_CHECK_RETURN(IsValidAddress(addr.GetAddress()), "invalid addr");
@@ -1233,6 +1236,11 @@ void DftHandleAudioExcep(const RawAddress &addr, DftAudioExceptionData &dftAudio
     audioHeadsetData.audioDeviceAppear = appearance;
     audioHeadsetData.audioDeviceName = peerDeviceName;
     DftHandleAudioExcepInner(audioHeadsetData, dftAudioExcepData);
+    QOSM_DftAudioLinkInfo linkInfo = { 0 };
+    if (g_audioLinkInfoMap.GetValue(addr.GetAddress(), linkInfo)) {
+        audioHeadsetData.powerLevel = linkInfo.powerLevel;
+        audioHeadsetData.frameType = linkInfo.frameType;
+    }
     NearlinkDftManager *nearlinkDftManager = NearlinkDftManager::GetInstance();
     if (nearlinkDftManager == nullptr) {
         HILOGE("NearlinkDftManager is nullptr");
@@ -1270,6 +1278,8 @@ void DftReportAudioHeadSet(AudioHeadsetExcep &audioHeadsetData)
     params.emplace_back(CreateUi16ParamC(MID_CHANNEL_NUM, audioHeadsetData.midChannelNum));
     params.emplace_back(CreateUi16ParamC(WEAK_CHANNEL_NUM, audioHeadsetData.weakChannelNum));
     params.emplace_back(CreateI32ParamC(NOISE_AVG_VALUE, audioHeadsetData.noiseAvgValue));
+    params.emplace_back(CreateUi16ParamC(POWER_LEVEL, audioHeadsetData.powerLevel));
+    params.emplace_back(CreateUi16ParamC(FRAME_TYPE, audioHeadsetData.frameType));
     std::string countryInfo = DftLocalDataManager::GetInstance().GetCountryInfo();
     if (!countryInfo.empty()) {
         params.emplace_back(CreateStrParamC(AUDIO_LOCAL_COUNTRY_INFO, countryInfo));
@@ -1577,6 +1587,7 @@ extern "C" void DftReportAudioChoppyExcep(const QOSM_DftAudioChoppyExcep *excep)
     params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_FREQ_BAND, excep->freqBand));
     params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_POWER_INFO, excep->powerInfo));
     params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_MAC_INFO, excep->macInfo));
+    params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_FRAME_TYPE, excep->frameType));
     params.emplace_back(CreateI32ParamC(NL_DFT_CHOPPY_EXCEP_PEER_RSSI, excep->peerRssi));
     params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_TXFLUSH_NUM, excep->txflushNum));
     params.emplace_back(CreateUi32ParamC(NL_DFT_CHOPPY_EXCEP_ACK_RATE, excep->ackRate));
@@ -1644,6 +1655,25 @@ extern "C" void DftReportAudioStats(const QOSM_DftAudioStats *stats)
         params.emplace_back(CreateStrParamC(NL_DFT_STATS_LOCAL_COUNTRY_INFO, countryInfo));
     }
     DftManagerReport(DFT_QOSM_STATS, params.data(), params.size());
+}
+
+extern "C" void DftUpdateAudioLinkInfo(const uint8_t *addr, uint16_t powerLevel, uint16_t frameType)
+{
+    if (addr == nullptr) {
+        return;
+    }
+    RawAddress device = RawAddress::ConvertToString(addr, DFX_MAC_LEN);
+    QOSM_DftAudioLinkInfo linkInfo = { powerLevel, frameType };
+    g_audioLinkInfoMap.EnsureInsert(device.GetAddress(), linkInfo);
+}
+
+extern "C" void DftRemoveAudioLinkInfo(const uint8_t *addr)
+{
+    if (addr == nullptr) {
+        return;
+    }
+    RawAddress device = RawAddress::ConvertToString(addr, DFX_MAC_LEN);
+    g_audioLinkInfoMap.Erase(device.GetAddress());
 }
 
 void DftSetAirplaneMode(bool isOn)
