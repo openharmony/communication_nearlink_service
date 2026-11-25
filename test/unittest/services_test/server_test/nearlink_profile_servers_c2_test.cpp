@@ -77,12 +77,20 @@ public:
     }
 };
 
+// 最小可实例化的 Context: 产品创建流程会向 Context 登记回调, 故不能返回空实现
+class C2TestContext : public utility::Context {
+public:
+    C2TestContext() : utility::Context("C2TestContext", "1.0") {}
+    void Enable() override {}
+    void Disable() override {}
+};
+
 // 受控 Mock: asc profile 服务, 直接实现产品接口避免音频部件编译耦合
 class MockAscProfile : public ProfileASC {
 public:
     int registerCount = 0;
     int stopSinkCount = 0;
-    utility::Context mockContext_{"C2AscMock", "1.0"};
+    C2TestContext mockContext_;
 
     int Connect(const RawAddress &device) override { return 0; }
     int Disconnect(const RawAddress &device) override { return 0; }

@@ -28,6 +28,8 @@ void SetTestProfileCreator(const std::string &name, void *(*creator)())
 
 void RecreateTestProfileServices()
 {
+    // 先释放上一轮实例再重建, 避免重复叠实例
+    ProfileServiceManager::GetInstance().Stop();
     ProfileServiceManager::GetInstance().CreateSleProfileServices();
 }
 
