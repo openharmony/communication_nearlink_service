@@ -438,9 +438,10 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         CP_LOG_INFO("[CDSM] reject adv start: removal pending, gid: %u, handle: %u", set->gid, set->advHandle);
         return false; // 新一轮须等待旧资源清理完成，不能把旧Stop改成重启。
     }
-    if (event.what == CDSM_ADV_STM_STOP_REQUEST && set->requestTimer == CDSM_TIMER_NO_USED_HANDLE) {
-        set->advStm.retryCount = 0;
-        return CdsmBeginRemove(set);
+    if (event.what == CDSM_ADV_STM_STOP_REQUEST) {
+        CP_LOG_INFO("[CDSM] ignore duplicate stop while removing, gid: %u, handle: %u",
+            set->gid, set->advHandle);
+        return true;
     }
     if (event.what != CDSM_ADV_STM_REMOVE_RESULT) {
         CP_LOG_INFO("[CDSM] ignore event while removing, gid: %u, event: %d", set->gid, event.what);

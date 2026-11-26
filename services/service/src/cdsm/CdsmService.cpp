@@ -210,8 +210,8 @@ void CdsmService::UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock)
     CdsmServiceCreateNewCdsm(dataBlock);
     NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
         "[Cdsm Service]missing group after connection, gid:%{public}u", dataBlock.cdmsGroupId);
-    if (info->AreAllMembersConnected() && info->isInviteAdvRunning_) {
-        HILOGI("[Cdsm Service]all CDSM members connected, but adv is running, stop invite adv, "
+    if (info->AreAllMembersConnected()) {
+        HILOGI("[Cdsm Service]all CDSM members connected, stop invite adv, "
             "gid:%{public}u, device:%{public}s", info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
         return;

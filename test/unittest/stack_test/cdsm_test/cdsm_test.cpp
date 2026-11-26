@@ -858,9 +858,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureRetainsHandleUntilConfirmed)
     CP_LOG_INFO("[UT_CDSM] end: RemoveFailureRetainsHandleUntilConfirmed");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, RemoveTimeoutKeepsRecoveryTimerAndRejectsStart)
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveTimeoutIgnoresDuplicateStopAndRejectsStart)
 {
-    CP_LOG_INFO("[UT_CDSM] start: RemoveTimeoutKeepsRecoveryTimerAndRejectsStart");
+    CP_LOG_INFO("[UT_CDSM] start: RemoveTimeoutIgnoresDuplicateStopAndRejectsStart");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
@@ -876,12 +876,40 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveTimeoutKeepsRecoveryTimerAndRejectsStart)
     const auto recoveryTimer = set->requestTimer;
     StopGroup();
     EXPECT_EQ(set->requestTimer, recoveryTimer);
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_EQ(timers.at(set->requestTimer).expires, CDSM_ADV_RECOVERY_TIMEOUT_MS);
     NLSTK_CdsmStartAdv(&g_addr1);
     DrainTasks();
     EXPECT_EQ(startRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    CP_LOG_INFO("[UT_CDSM] end: RemoveTimeoutKeepsRecoveryTimerAndRejectsStart");
+    CP_LOG_INFO("[UT_CDSM] end: RemoveTimeoutIgnoresDuplicateStopAndRejectsStart");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, DuplicateStopDoesNotResubmitRemoveWithoutWatchdog)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DuplicateStopDoesNotResubmitRemoveWithoutWatchdog");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    failRequestTimer = true;
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_EQ(set->requestTimer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(removeRequests, 1);
+    for (int i = 0; i < 10; ++i) {
+        StopGroup();
+    }
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_EQ(set->advHandle, handle);
+    EXPECT_EQ(set->requestTimer, CDSM_TIMER_NO_USED_HANDLE);
+    failRequestTimer = false;
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: DuplicateStopDoesNotResubmitRemoveWithoutWatchdog");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, SlowRemoveRecoveryFinishesPendingDeletionWithoutExternalStop)

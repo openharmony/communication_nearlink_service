@@ -1054,9 +1054,9 @@ HWTEST_F(NearlinkCdsmTest, LastCdsmMemberStopsBeforeAllProfilesFinish, TestSize.
     HILOGI("NearlinkCdsmTest:LastCdsmMemberStopsBeforeAllProfilesFinish end");
 }
 
-HWTEST_F(NearlinkCdsmTest, AllConnectedMembersSkipStopWhenAdvInactive, TestSize.Level1)
+HWTEST_F(NearlinkCdsmTest, AllConnectedMembersRequestStopWhenAdvInactive, TestSize.Level1)
 {
-    HILOGI("NearlinkCdsmTest:AllConnectedMembersSkipStopWhenAdvInactive start");
+    HILOGI("NearlinkCdsmTest:AllConnectedMembersRequestStopWhenAdvInactive start");
     auto service = std::make_shared<MockCdsmService>();
     auto info = AddInviteAdvTestGroup(*service);
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
@@ -1067,14 +1067,14 @@ HWTEST_F(NearlinkCdsmTest, AllConnectedMembersSkipStopWhenAdvInactive, TestSize.
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_TRUE(info->AreAllMembersConnected());
         EXPECT_EQ(g_inviteAdvStartCount.load(), 0u);
-        EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
     }));
-    HILOGI("NearlinkCdsmTest:AllConnectedMembersSkipStopWhenAdvInactive end");
+    HILOGI("NearlinkCdsmTest:AllConnectedMembersRequestStopWhenAdvInactive end");
 }
 
-HWTEST_F(NearlinkCdsmTest, LastCdsmMemberSkipsStopAfterAdvStopped, TestSize.Level1)
+HWTEST_F(NearlinkCdsmTest, LastCdsmMemberRequestsStopAfterAdvStopped, TestSize.Level1)
 {
-    HILOGI("NearlinkCdsmTest:LastCdsmMemberSkipsStopAfterAdvStopped start");
+    HILOGI("NearlinkCdsmTest:LastCdsmMemberRequestsStopAfterAdvStopped start");
     auto service = std::make_shared<MockCdsmService>();
     auto info = AddInviteAdvTestGroup(*service);
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
@@ -1093,9 +1093,9 @@ HWTEST_F(NearlinkCdsmTest, LastCdsmMemberSkipsStopAfterAdvStopped, TestSize.Leve
         service->UpdateInviteAdvForConnectedMember(event);
         EXPECT_TRUE(info->AreAllMembersConnected());
         EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
-        EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
     }));
-    HILOGI("NearlinkCdsmTest:LastCdsmMemberSkipsStopAfterAdvStopped end");
+    HILOGI("NearlinkCdsmTest:LastCdsmMemberRequestsStopAfterAdvStopped end");
 }
 
 HWTEST_F(NearlinkCdsmTest, RestoredReportIsIndependentOfFirstMemberInRound, TestSize.Level1)
