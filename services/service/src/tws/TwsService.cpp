@@ -1939,15 +1939,12 @@ void TwsService::SetVirtualAutoSwitchInner(const RawAddress &devAddr, uint8_t sw
 void TwsService::RecoverDataFromConf(const RawAddress &devAddr)
 {
     /* 恢复虚拟开关状态 */
-    TwsClientData clientData;
-    clientData.peerAddr_ = devAddr;
     uint8_t autoSwitch = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
     int switchValue = SleConfig::GetInstance().GetAutoConnectSwitch(devAddr.GetAddress());
     if (switchValue != 0) {
         autoSwitch = static_cast<uint8_t>(TwsAutoConnSwitch::ON);
     }
-    clientData.autoConnSwitch_ = autoSwitch;
-    UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUTO_CONN_SWITCH), clientData);
+    UpdateVirtualAutoSwitch(devAddr, autoSwitch);
 }
 
 /* 主动查询音频流状态 */
