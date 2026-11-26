@@ -126,6 +126,8 @@ void SleAdapterWrapper::SetVirtualAutoSwitch(const RawAddress &device, int switc
 {
     TwsService *twsService = TwsService::GetService();
     NL_CHECK_RETURN(twsService != nullptr, "twsService invalid.");
+    NL_CHECK_RETURN(switchValue != static_cast<uint8_t>(TwsAutoConnSwitch::OFF) ||
+                        switchValue != static_cast<uint8_t>(TwsAutoConnSwitch::ON), "invalid switchValue.");
 
     twsService->SetVirtualAutoSwitch(device, static_cast<uint8_t>(switchValue));
 }
