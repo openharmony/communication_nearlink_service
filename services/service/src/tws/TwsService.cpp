@@ -1906,7 +1906,7 @@ void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchV
         CdsmService *cdsmService = CdsmService::GetService();
         if (cdsmService == nullptr || !cdsmService -> CdsmCheckIsCooperationDevice(devAddr)) {
             HILOGW("not audio device");
-            return false;
+            return;
         }
         TwsClientData virtualData;
         virtualData.peerAddr_ = devAddr;
