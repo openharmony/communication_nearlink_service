@@ -36,6 +36,7 @@ protected:
     void TearDown()
     {
         TestApplyConfig(1, 0);
+        TestParamNotifyCoexist(QOSM_MAX_BITRATE, QOS_DUTY_CYCLE_100P);
         QOSM_AutorateSetDspOn(false);
         g_useDelayParamTimer = false;
         QOSM_ICGMgrDisable();
@@ -620,6 +621,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, AutoRateMsgDispatchGuards)
     msg.qosIndex = QOSM_QOSINDEX_AUDIO;
     msg.msgType = NTF_VOICE_CALL_AUTORATE_ABILITY;
     QOSM_RecvAutoRateMsg(&msg);
+    QOSM_ProcAutoRateMsg(&msg);
 
     QOSM_ICGMgrDisable();
     ConnectCallIcg(g_qosId);

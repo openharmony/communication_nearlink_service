@@ -301,10 +301,10 @@ int32_t PropertyGetInt32(const char *key, int32_t defaultValue)
     if (key == nullptr) {
         return defaultValue;
     }
-    if (strstr(key, "autorate") != nullptr) {
+    if (strcmp(key, "persist.config.nearlink.autorate") == 0) {
         return g_autorateProp;
     }
-    if (strstr(key, "dutycycle") != nullptr) {
+    if (strcmp(key, "persist.config.nearlink.dutycycle") == 0) {
         return g_dutyCycleProp;
     }
     return defaultValue;
@@ -794,6 +794,8 @@ void TestFireTimer(int timerId)
     }
 }
 
+/* 借用配置读取接口重载自动调参全局开关；该接口会顺带刷新音频起始档缓存，
+ * 本套件用例都显式传入起始档，不依赖该缓存 */
 void TestApplyConfig(int32_t autorateEnable, int32_t dutyCycleFixed)
 {
     g_autorateProp = autorateEnable;

@@ -36,6 +36,8 @@ protected:
         QOSM_AutorateSetDspOn(false);
         g_useDelayParamTimer = false;
         QOSM_ICGMgrDisable();
+        TestApplyConfig(1, 0);
+        TestParamNotifyCoexist(QOSM_MAX_BITRATE, QOS_DUTY_CYCLE_100P);
     }
 
     static void SetUpTestCase()
@@ -240,9 +242,9 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamWhileConnectingDelaysAndDisconnects)
 }
 
 /*
- * @tc.desc: 延时删参定时器在途时重复设置参数不会重置定时器
+ * @tc.desc: 延时删参在途时重复设置参数，以最后一次下发的参数为准完成换参
  */
-TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamRepeatedWhileDelayedIgnoresSecond)
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamRepeatedWhileDelayedUsesLatestParam)
 {
     ConnectToLabelStage(g_qosId);
     TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
@@ -250,12 +252,15 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamRepeatedWhileDelayedIgnoresSecond)
     g_useDelayParamTimer = true;
 
     TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_3);
-    SDF_TimerParam first = g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER];
-    ASSERT_NE(first.callback, nullptr);
+    ASSERT_NE(g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER].callback, nullptr);
 
-    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_3);
-    EXPECT_EQ(g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER].callback, first.callback);
-    EXPECT_EQ(g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER].args, first.args);
+    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_4);
+    TestFireTimer(QOSM_TEST_DELAY_PARAM_TIMER);
+    EXPECT_EQ(g_removedParam.id, g_qosId);
+    SendRemoveParamCbk(g_qosId, CM_ICB_SUCCESS);
+    QOSM_ICGInfo *icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
+    ASSERT_NE(icgInfo, nullptr);
+    EXPECT_EQ(icgInfo->qosParam->qosLevel, QOS_LEVEL_4);
 }
 
 /*
@@ -304,22 +309,25 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AddConnectionTimeoutFailsGroup)
 }
 
 /*
- * @tc.desc: 组建链期间一条链路被异步断开，另一条label成功后继续重试建链；
- *           重试仍失败则整组失败
+ * @tc.desc: 芯片建链命令下发失败：整组按失败回调并发起删参；
+ *           其后的链路断开按删除成功回调，迟到的label上报被忽略
  */
-TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AcbDisconnectThenLabelSuccessRetriesCreate)
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, ChipAddConnectionFailFailsWholeGroup)
 {
     g_addConnectionRet = CM_FAIL;
     ConnectToLabelStage(g_qosId);
 
     TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ACB, CM_ICB_SUCCESS);
-    EXPECT_NE(g_connCbk[0].result, 0);
-    EXPECT_EQ(g_connCbk[0].linkCnt, 1);
-
-    TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, true, false);
     EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
     EXPECT_NE(g_connCbk[0].result, 0);
     EXPECT_EQ(g_connCbk[0].linkCnt, 2);
+    EXPECT_EQ(g_connCbk[1].state, QOSM_CONNECTION_DELETED);
+    EXPECT_EQ(g_connCbk[1].result, 0);
+    EXPECT_EQ(g_removedParam.id, g_qosId);
+
+    TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, true, false);
+    EXPECT_EQ(g_connCbk[0].linkCnt, 2);
+    EXPECT_EQ(g_connCbk[1].result, 0);
 }
 
 /*
@@ -338,27 +346,30 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, LabelSettingRetryResendsLabel)
 }
 
 /*
- * @tc.desc: 重试建链定时器防御：未知QOS、越界链路序号、链路已断开时定时器不产生动作
+ * @tc.desc: 重试定时器携带过期参数时直接返回：未知QOS或链路序号越界不重下发；
+ *           同批链路超过重试上限后不再重新起定时器
  */
-TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, RetryGuardsIgnoreStaleTimers)
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, RetryTimerStaleArgsAndGiveUp)
 {
     ConnectToLabelStage(g_qosId);
+
     TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, false, false);
     ASSERT_NE(g_timerParam[QOSM_TEST_RETRY_CONN_TIMER].callback, nullptr);
-
     g_timerParam[QOSM_TEST_RETRY_CONN_TIMER].args = (void *)(uintptr_t)((9 << QOSM_QOSID_OFFSET) | 0);
     TestFireTimer(QOSM_TEST_RETRY_CONN_TIMER);
 
-    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, false, false);
+    TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ACB, CM_ICB_SUCCESS);
+    EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
+    EXPECT_NE(g_connCbk[0].result, 0);
+    EXPECT_EQ(g_connCbk[0].linkCnt, 1);
+
+    TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, false, false);
     ASSERT_NE(g_timerParam[QOSM_TEST_RETRY_CONN_TIMER].callback, nullptr);
     g_timerParam[QOSM_TEST_RETRY_CONN_TIMER].args = (void *)(uintptr_t)((g_qosId << QOSM_QOSID_OFFSET) | 7);
     TestFireTimer(QOSM_TEST_RETRY_CONN_TIMER);
 
-    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, false, false);
-    TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ACB, CM_ICB_SUCCESS);
-    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
-    TestFireTimer(QOSM_TEST_RETRY_CONN_TIMER);
-    EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
+    TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, false, false);
+    EXPECT_EQ(g_timerParam[QOSM_TEST_RETRY_CONN_TIMER].callback, nullptr);
 }
 
 /*
@@ -650,9 +661,10 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, DeletePendingConnectionClearsTask)
 }
 
 /*
- * @tc.desc: 频段切换按同步链路或异步链路标识匹配，并触发5G码率约束与进5G推荐
+ * @tc.desc: 频段切换事件按同步链路标识或异步链路标识匹配成员，
+ *           收紧5G码率上限后补发一次码率约束通知
  */
-TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, FreqBandMatchAnd5GRecommend)
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, FreqBandMatchByLcidAndConnHandle)
 {
     TestConnectIcg(g_qosId);
     CM_FreqBandSwitchParam bandParam = {};
