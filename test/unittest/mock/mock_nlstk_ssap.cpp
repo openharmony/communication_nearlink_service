@@ -14,18 +14,23 @@
  */
 
 // NLSTK ssap C-API 边界 mock：链接抢占——本文件定义优先于 libnearlink_stack.so；发号/清理语义对齐真栈
+
 #include <array>
 #include <cstdint>
+
 #include <map>
+#include <new>
+
 #include <set>
 #include <vector>
 
 #include "log.h"
 #include "nlstk_public_define_ext.h"
+
 #include "nlstk_ssap_app_client.h"
 #include "nlstk_ssap_app_server.h"
-#include "ssaps_server_app.h"
 
+#include "ssaps_server_app.h"
 #include "mock_nlstk_ssap.h"
 
 namespace {
@@ -37,6 +42,45 @@ bool g_serverUsed[SERVER_APP_MAX] = {false};
 using UuidKey = std::vector<uint8_t>;
 std::map<int32_t, std::set<UuidKey>> g_serverServices;
 std::map<int32_t, MockNlstkSsapAddedService> g_lastAddedService;
+bool g_clientServicesInjected = false;
+bool g_clientServicesSuccess = true;
+bool g_clientServicesWithFree = false;
+uint16_t g_clientServicesNum = 0;
+int g_clientServicesFreeCalls = 0;
+
+void ClearInjectedClientServices(NLSTK_SsapServ_S *service, uint16_t serviceNum)
+{
+    (void)serviceNum;
+    g_clientServicesFreeCalls++;
+    delete[] service;
+}
+
+NLSTK_Errcode_E BuildInjectedClientServices(NLSTK_SsapServ_S **service, uint16_t *serviceNum,
+    NLSTK_SsapClientFreeFunc *func)
+{
+    NLSTK_SsapServ_S *arr = new (std::nothrow) NLSTK_SsapServ_S[g_clientServicesNum]();
+    if (arr == nullptr) {
+        return NLSTK_ERRCODE_NOMEM;
+    }
+    for (uint16_t i = 0; i < g_clientServicesNum; i++) {
+        arr[i].handle = static_cast<uint16_t>(i + 1);
+        arr[i].endHandle = static_cast<uint16_t>(i + 1);
+        arr[i].serviceType = ITEM_TYPE_STD_PRIMARY_SERVICE;
+        arr[i].uuid.uuid[0] = static_cast<uint8_t>(i + 1);
+    }
+    if (service != nullptr) {
+        *service = arr;
+    } else {
+        delete[] arr;
+    }
+    if (serviceNum != nullptr) {
+        *serviceNum = g_clientServicesNum;
+    }
+    if (func != nullptr) {
+        *func = g_clientServicesWithFree ? ClearInjectedClientServices : nullptr;
+    }
+    return g_clientServicesSuccess ? NLSTK_ERRCODE_SUCCESS : NLSTK_ERRCODE_FAIL;
+}
 
 UuidKey ToKey(const NLSTK_SsapUuid_S *uuid)
 {
@@ -60,6 +104,28 @@ const MockNlstkSsapAddedService *MockNlstkSsapGetLastAddedService(int32_t appId)
 {
     auto it = g_lastAddedService.find(appId);
     return (it == g_lastAddedService.end()) ? nullptr : &it->second;
+}
+
+void MockNlstkSsapSetClientServicesResult(bool success, bool attachFreeFunc, uint16_t serviceNum)
+{
+    g_clientServicesInjected = true;
+    g_clientServicesSuccess = success;
+    g_clientServicesWithFree = attachFreeFunc;
+    g_clientServicesNum = serviceNum;
+}
+
+int MockNlstkSsapGetClientFreeCallCount()
+{
+    return g_clientServicesFreeCalls;
+}
+
+void MockNlstkSsapResetClientServicesResult()
+{
+    g_clientServicesInjected = false;
+    g_clientServicesSuccess = true;
+    g_clientServicesWithFree = false;
+    g_clientServicesNum = 0;
+    g_clientServicesFreeCalls = 0;
 }
 
 NLSTK_Errcode_E NLSTK_SsapClientRegApp(int32_t *appId, NLSTK_SsapAppClientCb_S *cb, SLE_Addr_S *addr)
@@ -117,6 +183,9 @@ NLSTK_Errcode_E NLSTK_SsapClientGetServices(int32_t appId, NLSTK_SsapServ_S **se
     NLSTK_SsapClientFreeFunc *func)
 {
     HILOGI("[Ssap Mocker] NLSTK_SsapClientGetServices appId=%{public}d", appId);
+    if (g_clientServicesInjected) {
+        return BuildInjectedClientServices(service, serviceNum, func);
+    }
     if (service != nullptr) {
         *service = nullptr;
     }
@@ -133,6 +202,9 @@ NLSTK_Errcode_E NLSTK_SsapClientGetServicesByUuid(int32_t appId, NLSTK_SsapUuid_
     NLSTK_SsapServ_S **service, uint16_t *serviceNum, NLSTK_SsapClientFreeFunc *func)
 {
     HILOGI("[Ssap Mocker] NLSTK_SsapClientGetServicesByUuid appId=%{public}d", appId);
+    if (g_clientServicesInjected) {
+        return BuildInjectedClientServices(service, serviceNum, func);
+    }
     if (service != nullptr) {
         *service = nullptr;
     }

@@ -28,11 +28,13 @@
 
 #include "DialogGenerate.h"
 #include "IcceClientStackAdapter.h"
+#include "IcceService.h"
 #include "LisServer.h"
 #include "LisService.h"
 #include "PortClientStackAdapter.h"
 #include "PortService.h"
 #include "SleDliCallbacks.h"
+#include "SleFeature.h"
 #include "SleDliLayerAdapter.h"
 #include "SleDliThreadUtil.h"
 #include "SleInterfaceManager.h"
@@ -41,6 +43,7 @@
 #include "nearlink_datashare_helper.h"
 #include "nearlink_def_types.h"
 #include "securec.h"
+#include "mock_nlstk_port.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -54,6 +57,21 @@ constexpr const char *SMALL_ADDR = "11:22:33:44:55:66";
 std::atomic<int> g_dliInitCalls(0);
 std::atomic<int> g_dliPacketCalls(0);
 std::atomic<int> g_dliTaskRan(0);
+
+/* 记录 ICCE 连接状态回调次数与最近一次状态组合 */
+class CountingIcceObserver : public IcceObserver {
+public:
+    void OnConnectionStateChanged(const RawAddress &device, int curState, int prevState) override
+    {
+        count_++;
+        lastCurState_ = curState;
+        lastPrevState_ = prevState;
+    }
+
+    std::atomic<int> count_{0};
+    int lastCurState_ = -1;
+    int lastPrevState_ = -1;
+};
 } // namespace
 
 class SmallDomainTailTest : public testing::Test {
@@ -263,4 +281,86 @@ HWTEST_F(SmallDomainTailTest, IcceAdapterStateChangeTest_001, TestSize.Level1)
     IcceClientStackAdapter::OnConnectionStateChange(&addr, ICCE_CONNECTED, ICCE_CONNECTING,
         NLSTK_ERRCODE_SUCCESS);
     SUCCEED();
+}
+/* ICCE 服务连接回调：连接完成组合走完成缓存分支，其它状态组合安全透传 */
+HWTEST_F(SmallDomainTailTest, IcceServiceCallbackBranchTest_001, TestSize.Level1)
+{
+    IcceService service;
+    CountingIcceObserver observer;
+    service.RegisterObserver(observer);
+    service.Enable();
+    std::this_thread::sleep_for(std::chrono::milliseconds(DELAY_300_MS));
+    SLE_Addr_S addr = {};
+    addr.type = 0;
+    (void)memset_s(addr.addr, SLE_ADDR_LEN, 0x33, 1);
+    // 连接完成组合：命中完成缓存分支并透传观察者
+    IcceClientStackAdapter::OnConnectionStateChange(&addr, ICCE_CONNECTED, ICCE_CONNECTING,
+        NLSTK_ERRCODE_SUCCESS);
+    for (int i = 0; i < 100 && observer.count_.load() < 1; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_EQ(observer.count_.load(), 1);
+    EXPECT_EQ(observer.lastCurState_, ICCE_CONNECTED);
+    EXPECT_EQ(observer.lastPrevState_, ICCE_CONNECTING);
+
+    // 其它状态组合：不命中完成缓存，仍逐观察者透传
+    IcceClientStackAdapter::OnConnectionStateChange(&addr, ICCE_CONNECTED, ICCE_DISCONNECTED,
+        NLSTK_ERRCODE_SUCCESS);
+    for (int i = 0; i < 100 && observer.count_.load() < 2; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_EQ(observer.count_.load(), 2);
+    EXPECT_EQ(observer.lastPrevState_, ICCE_DISCONNECTED);
+    service.DeregisterObserver(observer);
+}
+
+/* 测距服务端特性开启：注册门放行后，未注册应用去注册与已注册应用重复注册均按守卫早退 */
+HWTEST_F(SmallDomainTailTest, LisServerFeatureEnabledGatesTest_001, TestSize.Level1)
+{
+    bool rangSupportedBefore = SleFeature::GetInstance().IsRangSupported();
+    NLSTK_CfgdbLocalFeatures_S features = {};
+    features.feats[NEARLINK_FEATURE_INDEX_8] = NEARLINK_FEATURE_RANGE;
+    SleFeature::GetInstance().SetLocalFeature(&features);
+
+    LisServer server;
+    server.RegisterLisServerApplicationInterface();
+    server.appId_ = 0;
+    server.RegisterLisServerApplicationInterface();
+    EXPECT_EQ(server.appId_, 0);
+    server.DeregisterLisServerApplicationInterface();
+
+    // 按用例前的可观测状态还原测距特性位，避免影响后续套件
+    NLSTK_CfgdbLocalFeatures_S restore = {};
+    if (rangSupportedBefore) {
+        restore.feats[NEARLINK_FEATURE_INDEX_8] = NEARLINK_FEATURE_RANGE;
+    }
+    SleFeature::GetInstance().SetLocalFeature(&restore);
+}
+
+/* 数据共享设备名：账户可用性判定入口在无数据共享服务时安全返回 */
+HWTEST_F(SmallDomainTailTest, DataShareDeviceNameBranchTest_001, TestSize.Level1)
+{
+    auto &helper = NearlinkDataShareHelper::GetInstance();
+    std::string localName = "default.name";
+    bool ret = helper.GetSettingDeviceName(localName);
+    if (!ret) {
+        EXPECT_FALSE(localName.empty());
+    }
+    SUCCEED();
+}
+
+/* 端口服务连接：适配层报告已连接时直接通知观察者，不再下发连接 */
+HWTEST_F(SmallDomainTailTest, PortServiceConnectedArmsTest_001, TestSize.Level1)
+{
+    MockNlstkPortResetInjection();
+    MockNlstkPortSetConnectState(static_cast<int>(SleConnectState::CONNECTED));
+    PortService service;
+    RawAddress device(SMALL_ADDR);
+    service.Connect(device);
+    service.ConnectWithParam(device, PortServiceConnParam(0x01));
+    for (int i = 0; i < 100 && MockNlstkPortGetConnectStateCalls() < 2; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_EQ(MockNlstkPortGetConnectStateCalls(), 2);
+    MockNlstkPortResetInjection();
 }

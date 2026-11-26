@@ -33,6 +33,7 @@
 #include "nearlink_access_token_mock.h"
 #include "nearlink_def.h"
 #include "nearlink_sle_controller_def.h"
+#include "mock_nlstk_cm.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -257,4 +258,53 @@ HWTEST_F(SleControllerTailTest, ForEachTerminationAndGuardTest_001, TestSize.Lev
     // 非法状态入参：安全返回不改状态
     controller_->UpdateSleHidCoexIntervalForEach({}, 0, SleCoexModeStatus::STARTED);
     EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STOPPED);
+}
+
+/* 带连接信息停用：待定间隔与当前值不同时恢复待定值，保护定时器建立并在重入时重建，
+ *   到期后收敛为已停、清空设备表 */
+HWTEST_F(SleControllerTailTest, CoexDisableWithConnectionTest_001, TestSize.Level1)
+{
+    InjectCoexConnection(COEX_ADDR, 0x024, 0, 1000);
+    std::vector<std::string> devices = {COEX_ADDR};
+    ASSERT_TRUE(controller_->SetSleCoexMode(SLE_HID_COEX_MODE_ENABLE, devices, {LOW_SPEED_INTERVAL_500}));
+    EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STARTING);
+    // 保护时间到期后使能收敛
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STARTED);
+    ASSERT_EQ(controller_->sleHidCoexModeParam_.deviceList.size(), 1U);
+
+    // 记录与原值不同的待定间隔，停用时需要恢复
+    controller_->UpdateSleHidCoexModePendingInterval(COEX_ADDR, 0x190);
+    ASSERT_TRUE(controller_->SetSleCoexMode(SLE_HID_COEX_MODE_DISABLE, {}, {}));
+    EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STOPPING);
+    EXPECT_NE(controller_->sleHidCoexDisableDelayTimer_, nullptr);
+
+    // 定时器未到期时再排一次保护更新：旧定时器先停再重建
+    std::vector<SleHidCoexDevice> deviceList = controller_->sleHidCoexModeParam_.deviceList;
+    controller_->StartSleHidCoexUpdateTimer(deviceList, 1, SleCoexModeStatus::STOPPING, 50);
+    EXPECT_NE(controller_->sleHidCoexDisableDelayTimer_, nullptr);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(400));
+    EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STOPPED);
+    EXPECT_TRUE(controller_->sleHidCoexModeParam_.deviceList.empty());
+}
+
+/* 连接间隔更新：合法档位在栈请求成功时返回成功、失败时返回失败，非法档位提前拒绝 */
+HWTEST_F(SleControllerTailTest, UpdateConnectIntervalResultTest_001, TestSize.Level1)
+{
+    InjectCoexConnection(COEX_ADDR, 0x320, 0, 1000);
+    MockNlstkCmResetInjection();
+
+    MockNlstkCmSetUpdateParamResult(true);
+    EXPECT_TRUE(controller_->UpdateConnectInterval(COEX_ADDR, LOW_SPEED_INTERVAL_500));
+    EXPECT_EQ(MockNlstkCmGetUpdateParamCalls(), 1U);
+
+    MockNlstkCmSetUpdateParamResult(false);
+    EXPECT_FALSE(controller_->UpdateConnectInterval(COEX_ADDR, LOW_SPEED_INTERVAL_500));
+    EXPECT_EQ(MockNlstkCmGetUpdateParamCalls(), 2U);
+
+    // 非法档位不进入栈请求
+    EXPECT_FALSE(controller_->UpdateConnectInterval(COEX_ADDR, 0xFF));
+    EXPECT_EQ(MockNlstkCmGetUpdateParamCalls(), 2U);
+    MockNlstkCmResetInjection();
 }

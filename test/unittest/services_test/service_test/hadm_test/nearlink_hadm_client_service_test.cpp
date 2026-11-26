@@ -14,6 +14,8 @@
  */
 
 #include <gtest/gtest.h>
+#include <chrono>
+#include <thread>
 
 #include "interface_hadm_client_service.h"
 #include "nearlink_raw_address.h"
@@ -22,7 +24,9 @@
 #include "nearlink_hadm_stack_adapter.cpp"
 
 #include "SleInterfaceAdapter.h"
+#include "i_verification_strategy.h"
 #include "log.h"
+#include "mock_nlstk_hadm.h"
 
 #include "SleServiceManager.h"
 
@@ -41,15 +45,51 @@ class MockInterfaceHadmClientServiceCallback : public InterfaceHadmClientService
 public:
     MockInterfaceHadmClientServiceCallback() = default;
     virtual ~MockInterfaceHadmClientServiceCallback() = default;
-    
+
     void OnSoundingResult(const RawAddress &addr, const NearlinkHadmSoundingResult &result, uint32_t hadmId)
     {
         HILOGI("MockInterfaceHadmClientServiceCallback::OnSoundingResult");
+        resultReceived = true;
+        lastResultAddr = addr.GetAddress();
+        lastDutRssi = result.dutRssi_;
+        lastResultHadmId = hadmId;
     }
     void OnSoundingStateChange(const RawAddress &addr, int newState, int errorCode, uint32_t hadmId)
     {
         HILOGI("MockInterfaceHadmClientServiceCallback::OnSoundingStateChange");
+        stateChangeCount++;
+        lastStateAddr = addr.GetAddress();
+        lastState = newState;
+        lastErrorCode = errorCode;
+        lastHadmId = hadmId;
     }
+
+    int stateChangeCount = 0;
+    std::string lastStateAddr = "";
+    int lastState = -1;
+    int lastErrorCode = -1;
+    uint32_t lastHadmId = SLE_HADM_INVALID_ID;
+    bool resultReceived = false;
+    std::string lastResultAddr = "";
+    int lastDutRssi = 0;
+    uint32_t lastResultHadmId = SLE_HADM_INVALID_ID;
+};
+
+// 测距全场景校验放行策略桩：按剧本返回验证结论
+class HadmFullScenarioStubStrategy : public IVerificationStrategy {
+public:
+    explicit HadmFullScenarioStubStrategy(bool result) : result_(result) {}
+
+    bool Check(const VerificationContext &ctx) override
+    {
+        return result_;
+    }
+    VerificationType GetType() override
+    {
+        return VerificationType::HADM_FULL_SCENARIO_CHECK;
+    }
+
+    bool result_ = false;
 };
 
 class NearlinkHadmClientServeiceTest : public testing::Test {
@@ -68,6 +108,11 @@ void NearlinkHadmClientServeiceTest::SetUpTestCase()
     HILOGI("SetUpTestCase NearlinkHadmClientServeiceTest.");
     SleInterfaceManager::GetInstance()->Start();
     std::this_thread::sleep_for(std::chrono::milliseconds(OHOS::Nearlink::TEST::VCP_SERVICE_TDD_DELAY_1000_MS));
+    /* 裸进程启动可能停在栈初始化，按控制器套件先例补建适配器对象，
+     * 让异步回调里的适配器守卫放行，业务分支才真正执行 */
+    SleServiceManager::GetInstance()->CreateAdapters();
+    auto *adapter = SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE);
+    ASSERT_NE(nullptr, adapter);
 }
 
 void NearlinkHadmClientServeiceTest::TearDownTestCase()
@@ -283,6 +328,365 @@ HWTEST_F(NearlinkHadmClientServeiceTest, SaveDutDataAndSaveRtdData001, TestSize.
     HadmClientService::GetInstance().SaveRtdData(nearlinkHadmSoundingResult);
     sleep(2);
     HILOGI("NearlinkHadmClientServeiceTest:SaveDutDataAndSaveRtdData001 end");
+}
+
+/**
+ * @tc.number: AllocHadmIdAndRemoveHadmId001
+ * @tc.name: 测距号码池分配与回收
+ * @tc.desc: 校验号码池按序分配、耗尽后返回非法值、回收后可复用
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, AllocHadmIdAndRemoveHadmId001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:AllocHadmIdAndRemoveHadmId001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    service.hadmIds_.clear();
+    for (uint32_t expectId = 1; expectId <= SLE_HADM_REGISTER_MAX_NUM; expectId++) {
+        EXPECT_EQ(expectId, service.AllocHadmId());
+    }
+    EXPECT_EQ(SLE_HADM_INVALID_ID, service.AllocHadmId());
+    service.RemoveHadmId(SLE_HADM_REGISTER_MAX_NUM);
+    EXPECT_EQ(SLE_HADM_REGISTER_MAX_NUM, service.AllocHadmId());
+    service.hadmIds_.clear();
+    HILOGI("NearlinkHadmClientServeiceTest:AllocHadmIdAndRemoveHadmId001 end");
+}
+
+/**
+ * @tc.number: GetUserPriority001
+ * @tc.name: 测距调用方优先级白名单查询
+ * @tc.desc: 白名单内调用方获得高优先级，白名单外调用方无优先级
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, GetUserPriority001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:GetUserPriority001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    std::pair<bool, bool> priority = service.GetUserPriority(
+        std::make_pair(CALLER_NAME_FINDNETWORK, CALLER_UID_FINDNETWORK));
+    EXPECT_TRUE(priority.first);
+    EXPECT_TRUE(priority.second);
+    priority = service.GetUserPriority(std::make_pair("native_process", 0));
+    EXPECT_FALSE(priority.first);
+    EXPECT_FALSE(priority.second);
+    HILOGI("NearlinkHadmClientServeiceTest:GetUserPriority001 end");
+}
+
+/**
+ * @tc.number: CheckLowLatencyConnection001
+ * @tc.name: 低时延连接存在性判定
+ * @tc.desc: 连接间隔表为空时无低时延业务，写入后判定为存在
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, CheckLowLatencyConnection001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:CheckLowLatencyConnection001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    service.pimpl->connectionInterval_.Clear();
+    EXPECT_TRUE(service.CheckLowLatencyConnection());
+    service.pimpl->connectionInterval_.EnsureInsert("00:11:22:33:44:55", 0x0032);
+    EXPECT_FALSE(service.CheckLowLatencyConnection());
+    service.pimpl->connectionInterval_.Clear();
+    HILOGI("NearlinkHadmClientServeiceTest:CheckLowLatencyConnection001 end");
+}
+
+/**
+ * @tc.number: CheckCarkeyState001
+ * @tc.name: 车钥匙在连检查
+ * @tc.desc: 单测环境适配器未注册，守卫路径直接返回无车钥匙占用
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, CheckCarkeyState001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:CheckCarkeyState001 start");
+    EXPECT_TRUE(HadmClientService::GetInstance().CheckCarkeyState());
+    HILOGI("NearlinkHadmClientServeiceTest:CheckCarkeyState001 end");
+}
+
+/**
+ * @tc.number: StartSoundingVerificationRejected001
+ * @tc.name: 未注册校验策略时启动测距被拒
+ * @tc.desc: 全场景校验未配置时启动测距被拒绝，上层收到不支持全场景的原因码
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, StartSoundingVerificationRejected001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:StartSoundingVerificationRejected001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    auto callback = std::make_shared<MockInterfaceHadmClientServiceCallback>();
+    service.RegisterNearlinkHadmClientCallback(callback);
+    NearlinkVerificationManager::GetInstance().ClearStrategies();
+    service.pimpl->connectionInterval_.Clear();
+    NearlinkRawAddress addr;
+    addr.SetAddress("00:11:22:33:44:55");
+    service.StartSounding(1, addr, 0);
+    sleep(2);
+    EXPECT_EQ(1, callback->stateChangeCount);
+    EXPECT_EQ(static_cast<int>(HadmStateChangeReason::FULL_SCENARIO_UNSUPPORTED), callback->lastErrorCode);
+    EXPECT_EQ(1U, callback->lastHadmId);
+    EXPECT_STREQ("00:11:22:33:44:55", callback->lastStateAddr.c_str());
+    service.pimpl->connectionInterval_.Clear();
+    HILOGI("NearlinkHadmClientServeiceTest:StartSoundingVerificationRejected001 end");
+}
+
+/**
+ * @tc.number: StartSoundingLowLatencyRejected001
+ * @tc.name: 低时延业务存在时启动测距被拒
+ * @tc.desc: 校验放行且存在低时延连接、调用方无优先级时，启动测距被拒并上报高占空比原因码
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, StartSoundingLowLatencyRejected001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:StartSoundingLowLatencyRejected001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    auto callback = std::make_shared<MockInterfaceHadmClientServiceCallback>();
+    service.RegisterNearlinkHadmClientCallback(callback);
+    auto strategy = std::make_shared<HadmFullScenarioStubStrategy>(true);
+    NearlinkVerificationManager::GetInstance().RegisterStrategy(strategy);
+    service.pimpl->connectionInterval_.EnsureInsert("00:11:22:33:44:55", 0x0032);
+    NearlinkRawAddress addr;
+    addr.SetAddress("00:11:22:33:44:55");
+    service.StartSounding(2, addr, 0);
+    sleep(2);
+    EXPECT_EQ(1, callback->stateChangeCount);
+    EXPECT_EQ(static_cast<int>(HadmStateChangeReason::HIGH_DUTY_CYCLE), callback->lastErrorCode);
+    EXPECT_EQ(2U, callback->lastHadmId);
+    NearlinkVerificationManager::GetInstance().ClearStrategies();
+    service.pimpl->connectionInterval_.Clear();
+    HILOGI("NearlinkHadmClientServeiceTest:StartSoundingLowLatencyRejected001 end");
+}
+
+/**
+ * @tc.number: StopSoundingByIdMatchAndMismatch001
+ * @tc.name: 按号码停止测距的匹配分支
+ * @tc.desc: 号码与当前任务匹配时下发停止，不匹配时不动作（分支覆盖）
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, StopSoundingByIdMatchAndMismatch001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:StopSoundingByIdMatchAndMismatch001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    service.pimpl->currentTask_ = std::make_pair(7, RawAddress("00:11:22:33:44:55"));
+    service.StopSoundingById(7);
+    service.StopSoundingById(8);
+    sleep(2);
+    service.pimpl->currentTask_ =
+        std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+    HILOGI("NearlinkHadmClientServeiceTest:StopSoundingByIdMatchAndMismatch001 end");
+}
+
+/**
+ * @tc.number: ReportHadmSoundingState001
+ * @tc.name: 测距状态上报分发
+ * @tc.desc: 注册回调后状态逐字段送达上层；回调失效后上报安全空跑
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, ReportHadmSoundingState001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:ReportHadmSoundingState001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    {
+        auto callback = std::make_shared<MockInterfaceHadmClientServiceCallback>();
+        service.RegisterNearlinkHadmClientCallback(callback);
+        sleep(2);
+        RawAddress addr("00:11:22:33:44:55");
+        service.ReportHadmSoundingState(addr, 3, 42, 9);
+        EXPECT_EQ(1, callback->stateChangeCount);
+        EXPECT_EQ(3, callback->lastState);
+        EXPECT_EQ(42, callback->lastErrorCode);
+        EXPECT_EQ(9U, callback->lastHadmId);
+        EXPECT_STREQ("00:11:22:33:44:55", callback->lastStateAddr.c_str());
+    }
+    sleep(2);
+    RawAddress addr("00:11:22:33:44:55");
+    service.ReportHadmSoundingState(addr, 3, 42, 9);
+    HILOGI("NearlinkHadmClientServeiceTest:ReportHadmSoundingState001 end");
+}
+
+/**
+ * @tc.number: ReportSoundingIQResult001
+ * @tc.name: 测距结果上报分发
+ * @tc.desc: 注册回调后测量结果携带当前任务号码逐字段送达上层
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, ReportSoundingIQResult001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:ReportSoundingIQResult001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    auto callback = std::make_shared<MockInterfaceHadmClientServiceCallback>();
+    service.RegisterNearlinkHadmClientCallback(callback);
+    sleep(2);
+    service.pimpl->currentTask_ = std::make_pair(5, RawAddress("00:11:22:33:44:55"));
+    NearlinkHadmSoundingResult result;
+    result.addr_ = RawAddress("00:11:22:33:44:55");
+    result.dutRssi_ = 100;
+    result.rtdRssi_ = 90;
+    service.ReportSoundingIQResult(result.addr_, result);
+    EXPECT_TRUE(callback->resultReceived);
+    EXPECT_EQ(5U, callback->lastResultHadmId);
+    EXPECT_EQ(100, callback->lastDutRssi);
+    EXPECT_STREQ("00:11:22:33:44:55", callback->lastResultAddr.c_str());
+    service.pimpl->currentTask_ =
+        std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+    HILOGI("NearlinkHadmClientServeiceTest:ReportSoundingIQResult001 end");
+}
+
+/**
+ * @tc.number: GetHadmFeature001
+ * @tc.name: 测距能力上报与本端特性联动
+ * @tc.desc: 本端特性写入测距位后上报支持发起测距，特性清零后上报不支持
+ */
+HWTEST_F(NearlinkHadmClientServeiceTest, GetHadmFeature001, TestSize.Level1)
+{
+    HILOGI("NearlinkHadmClientServeiceTest:GetHadmFeature001 start");
+    HadmClientService &service = HadmClientService::GetInstance();
+    NLSTK_CfgdbLocalFeatures_S feature = { 0, { 0 } };
+    feature.feats[NEARLINK_FEATURE_INDEX_8] |= NEARLINK_FEATURE_RANGE;
+    SleFeature::GetInstance().SetLocalFeature(&feature);
+    EXPECT_EQ(static_cast<uint8_t>(HadmSupportCapability::SUPPORT_G_INITIATOR), service.GetHadmFeature());
+    NLSTK_CfgdbLocalFeatures_S reset = { 0, { 0 } };
+    SleFeature::GetInstance().SetLocalFeature(&reset);
+    EXPECT_EQ(static_cast<uint8_t>(HadmSupportCapability::NOT_SUPPORT), service.GetHadmFeature());
+    HILOGI("NearlinkHadmClientServeiceTest:GetHadmFeature001 end");
+}
+
+
+namespace {
+/* 轮询等待测距线程闭包落地，避免固定睡眠带来的慢与随机 */
+template <typename Pred>
+bool WaitForHadmBranch(Pred pred)
+{
+    for (int waited = 0; waited < 200; waited++) {
+        if (pred()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return pred();
+}
+
+/* 让当前测试调用方进入白名单，模拟可抢占的查找网络业务 */
+void GrantCurrentCallerPriority()
+{
+    HadmClientService::GetInstance().pimpl->allowList_.EnsureInsert(
+        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingUid()), {true, true});
+}
+
+void RevokeCurrentCallerPriority()
+{
+    HadmClientService::GetInstance().pimpl->allowList_.Erase(
+        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingUid()));
+}
+} // namespace
+
+HWTEST_F(NearlinkHadmClientServeiceTest, OnAcbStateChangedMutationTest_001, TestSize.Level1)
+{
+    HadmClientService &service = HadmClientService::GetInstance();
+    HadmClientService::impl::SleConnectionCallback callback(*service.pimpl);
+    RawAddress device("11:22:33:44:55:66");
+    service.pimpl->connectionInterval_.Clear();
+    service.pimpl->connectionInterval_.EnsureInsert(device.GetAddress(), 0x0032);
+    callback.OnAcbStateChanged(device, static_cast<int>(SleConnState::SLE_CONNECTION_STATE_DISCONNECTED), 0);
+    EXPECT_TRUE(WaitForHadmBranch([&service]() {
+        return service.pimpl->connectionInterval_.Size() == 0;
+    }));
+
+    /* 已连接且外观为车钥匙：走车钥匙打断上报；其它外观不进该分支 */
+    SleConfig::GetInstance().SetPeerAppearance(device.GetAddress(), DEVICE_CLASS_VEHICLE_LOCK);
+    callback.OnAcbStateChanged(device, static_cast<int>(SleConnState::SLE_CONNECTION_STATE_CONNECTED), 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    SleConfig::GetInstance().SetPeerAppearance(device.GetAddress(), 0);
+    callback.OnAcbStateChanged(device, static_cast<int>(SleConnState::SLE_CONNECTION_STATE_CONNECTED), 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    SUCCEED();
+}
+
+HWTEST_F(NearlinkHadmClientServeiceTest, OnConnectionUpdateMutationTest_001, TestSize.Level1)
+{
+    HadmClientService &service = HadmClientService::GetInstance();
+    HadmClientService::impl::SleConnectionUpdateCallback callback(*service.pimpl);
+    service.pimpl->connectionInterval_.Clear();
+
+    /* 低占空比：登记连接间隔 */
+    callback.OnConnectionUpdate(0x0102, 0x0010, 0x0020, 0);
+    EXPECT_TRUE(WaitForHadmBranch([&service]() {
+        return service.pimpl->connectionInterval_.Size() == 1;
+    }));
+
+    /* 高占空比且已登记：删除记录 */
+    callback.OnConnectionUpdate(0x0102, 0x0320, 0x0400, 0);
+    EXPECT_TRUE(WaitForHadmBranch([&service]() {
+        return service.pimpl->connectionInterval_.Size() == 0;
+    }));
+
+    /* 高占空比但未登记：删除分支的未命中臂 */
+    callback.OnConnectionUpdate(0x0103, 0x0500, 0x0600, 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    EXPECT_EQ(service.pimpl->connectionInterval_.Size(), 0);
+}
+
+HWTEST_F(NearlinkHadmClientServeiceTest, StartSoundingOccupancyMatrixTest_001, TestSize.Level1)
+{
+    HadmClientService &service = HadmClientService::GetInstance();
+    auto callback = std::make_shared<MockInterfaceHadmClientServiceCallback>();
+    service.callback_ = callback;
+    service.pimpl->currentTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+    service.pimpl->connectionInterval_.Clear();
+    MockNlstkHadmResetInjection();
+    auto strategy = std::make_shared<HadmFullScenarioStubStrategy>(true);
+    NearlinkVerificationManager::GetInstance().RegisterStrategy(strategy);
+    RawAddress device("11:22:33:44:55:66");
+
+    /* 低时延连接占用：拒绝并上报高占空比原因 */
+    service.pimpl->connectionInterval_.EnsureInsert(device.GetAddress(), 0x0010);
+    service.StartSounding(11, device, 0);
+    EXPECT_TRUE(WaitForHadmBranch([&callback]() {
+        return callback->stateChangeCount == 1;
+    }));
+    EXPECT_EQ(callback->lastErrorCode, static_cast<int>(HadmStateChangeReason::HIGH_DUTY_CYCLE));
+    service.pimpl->connectionInterval_.Clear();
+
+    /* 其它任务占用测距且无抢占优先级：任务忙 */
+    MockNlstkHadmSetSoundingAddrCount(1);
+    service.StartSounding(12, device, 0);
+    EXPECT_TRUE(WaitForHadmBranch([&callback]() {
+        return callback->stateChangeCount == 2;
+    }));
+    EXPECT_EQ(callback->lastErrorCode, static_cast<int>(HadmStateChangeReason::TASK_BUSY));
+
+    /* 有抢占优先级：停当前任务并登记重启任务 */
+    GrantCurrentCallerPriority();
+    service.StartSounding(13, device, 0);
+    EXPECT_TRUE(WaitForHadmBranch([&service]() {
+        return service.pimpl->restartFlag_ && service.pimpl->restartTask_.first == 13U;
+    }));
+    EXPECT_TRUE(service.pimpl->restartFlag_);
+    EXPECT_EQ(service.pimpl->restartTask_.first, 13U);
+    RevokeCurrentCallerPriority();
+    service.pimpl->restartFlag_ = false;
+    service.pimpl->restartTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+
+    /* 无占用：正常下发启动 */
+    MockNlstkHadmSetSoundingAddrCount(0);
+    uint32_t before = MockNlstkHadmGetStartCalls();
+    service.StartSounding(14, device, 0);
+    EXPECT_TRUE(WaitForHadmBranch([before]() {
+        return MockNlstkHadmGetStartCalls() == before + 1;
+    }));
+    EXPECT_EQ(service.pimpl->currentTask_.first, 14U);
+    NearlinkVerificationManager::GetInstance().ClearStrategies();
+    service.callback_.reset();
+    service.pimpl->currentTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+    MockNlstkHadmResetInjection();
+}
+
+HWTEST_F(NearlinkHadmClientServeiceTest, StackAdapterSoundingResultMatrixTest_001, TestSize.Level1)
+{
+    HadmClientService &service = HadmClientService::GetInstance();
+    NearlinkHadmStackAdapter &adapter = service.pimpl->stackAdapter_;
+    RawAddress device("11:22:33:44:55:66");
+    MockNlstkHadmResetInjection();
+
+    EXPECT_EQ(adapter.StartSounding(device, "test", 0), HADM_SUCCESS);
+    EXPECT_EQ(MockNlstkHadmGetStartCalls(), 1U);
+    MockNlstkHadmSetSoundingStartResult(false);
+    EXPECT_EQ(adapter.StartSounding(device, "test", 0), HADM_FAILURE);
+
+    EXPECT_EQ(adapter.StopSounding(device, "test"), HADM_SUCCESS);
+    EXPECT_EQ(MockNlstkHadmGetStopCalls(), 1U);
+    MockNlstkHadmSetSoundingStopResult(false);
+    EXPECT_EQ(adapter.StopSounding(device, "test"), HADM_FAILURE);
+    MockNlstkHadmResetInjection();
 }
 
 } // namespace TEST

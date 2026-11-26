@@ -1,4 +1,4 @@
-﻿# Copyright (C) 2026 Huawei Device Co., Ltd.
+# Copyright (C) 2026 Huawei Device Co., Ltd.
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 # You may obtain a copy of the License at
@@ -33,6 +33,7 @@ config("nl_hadm_service_unit_test_config") {
     "$NEARLINK_ROOT/services/service/src/hadm",
     "$NEARLINK_ROOT/services/service/src/ssap",
     "$NEARLINK_ROOT/services/server/src",
+    "$NEARLINK_ROOT/test/unittest/mock",
   ]
 
   defines =  [
@@ -96,6 +97,7 @@ ohos_unittest("nl_hadm_service_test") {
   ]
   sources += [
     "$MOCK_HOST_SERVER_FILE_TDD/mock_nearlink_host_server.cpp",
+    "$NEARLINK_ROOT/test/unittest/mock/mock_nlstk_hadm.cpp",
   ]
 
   configs = [ ":nl_hadm_service_unit_test_config" ]
