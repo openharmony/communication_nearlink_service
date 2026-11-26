@@ -572,6 +572,9 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, IsAutorateSupportedBranches)
 TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, CallDowngradeFailRollsBackToFrameType)
 {
     ConnectCallIcg(g_qosId);
+    TestQualityCbkEx(g_connHandle1, 90, -50, 0, 0, CM_IMB, 0);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
+
     TestQualityCbkEx(g_connHandle1, 90, -85, 0, 0, CM_IMB, 20);
     ASSERT_EQ(g_sendMsgCbkCnt, 1);
     EXPECT_EQ(g_sendMsgCbk[0].msgType, CHANGE_PEER_BITRATE_REQ);
