@@ -55,6 +55,7 @@ ohos_unittest("nl_observer_adapter_test") {
     "$NEARLINK_ROOT/test/unittest/frameworks_test/native_test/observer_adapter_test/nearlink_observer_adapter_test.cpp",
     "$NEARLINK_ROOT/test/unittest/frameworks_test/native_test/observer_adapter_test/nearlink_host_observer_register_test.cpp",
     "$NEARLINK_ROOT/test/unittest/frameworks_test/native_test/observer_adapter_test/nearlink_host_paired_devices_test.cpp",
+    "$NEARLINK_ROOT/frameworks/native/nearlink_observer_adapter.cpp",
   ]
 
   configs = [
