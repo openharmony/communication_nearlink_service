@@ -117,7 +117,7 @@ bool SleAdapterWrapper::IsProxyConnectExisted(std::string &devAddress)
 int SleAdapterWrapper::GetVirtualAutoSwitch(const RawAddress &device)
 {
     TwsService *twsService = TwsService::GetService();
-    NL_CHECK_RETURN_RET(twsService != nullptr, 0, "twsService invalid.");
+    NL_CHECK_RETURN_RET(twsService != nullptr, -1, "twsService invalid.");
 
     return static_cast<int>(twsService->GetVirtualAutoSwitch(device));
 }
