@@ -57,6 +57,9 @@ uint32_t g_removeParamRet = CM_SUCCESS;
 uint32_t g_deleteConnectionRet = CM_SUCCESS;
 uint32_t g_cpTimerRet = 0;
 bool g_useDelayParamTimer = false;
+bool g_supportAutorate = true;
+int32_t g_autorateProp = 1;
+int32_t g_dutyCycleProp = 0;
 
 SDF_TimerParam g_timerParam[QOSM_TEST_TIMER_NUM] = {};
 CM_ICGLabelParam g_labelParam = {};
@@ -235,7 +238,7 @@ uint32_t CM_ICGRemoveParam(CM_ICGRemovedParam *icgParam)
 
 bool CM_InnerGetRemotePrivateFeature(uint16_t lcid, uint16_t featureBit)
 {
-    return true;
+    return g_supportAutorate;
 }
 
 bool CM_InnerGetRemoteStandardFeature(uint16_t lcid, uint16_t featureBit)
@@ -295,6 +298,15 @@ NLSTK_Errcode_E NLSTK_CfgdbRegisterConfigListener(NLSTK_CfgdbConfigListenerFunc 
 
 int32_t PropertyGetInt32(const char *key, int32_t defaultValue)
 {
+    if (key == nullptr) {
+        return defaultValue;
+    }
+    if (strstr(key, "autorate") != nullptr) {
+        return g_autorateProp;
+    }
+    if (strstr(key, "dutycycle") != nullptr) {
+        return g_dutyCycleProp;
+    }
     return defaultValue;
 }
 
@@ -419,6 +431,9 @@ void TestResetMock(void)
     g_deleteConnectionRet = CM_SUCCESS;
     g_cpTimerRet = 0;
     g_useDelayParamTimer = false;
+    g_supportAutorate = true;
+    g_autorateProp = 1;
+    g_dutyCycleProp = 0;
     g_labelId = 0;
     g_levelCnt = 0;
     g_bitrateCbkCnt = 0;
@@ -777,6 +792,13 @@ void TestFireTimer(int timerId)
         (void)memset_s(&g_timerParam[timerId], sizeof(SDF_TimerParam), 0, sizeof(SDF_TimerParam));
         param.callback(param.args);
     }
+}
+
+void TestApplyConfig(int32_t autorateEnable, int32_t dutyCycleFixed)
+{
+    g_autorateProp = autorateEnable;
+    g_dutyCycleProp = dutyCycleFixed;
+    (void)QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, QOSM_MAX_BITRATE / 2, 2);
 }
 
 void TestRegisterCallback(void)
