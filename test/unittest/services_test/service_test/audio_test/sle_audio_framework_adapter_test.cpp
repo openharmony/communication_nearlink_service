@@ -1196,6 +1196,124 @@ HWTEST_F(SleAudioFrameworkAdapterTest, UnregisterRendererDataTransferListenerBra
     HILOGI("UnregisterRendererDataTransferListenerBranches001 end");
 }
 
+std::shared_ptr<AudioStandard::AudioRendererChangeInfo> CreateRendererChangeInfo(int32_t uid,
+    const std::string &macAddress, bool isSplitDevice,
+    AudioStandard::RendererState state = AudioStandard::RendererState::RENDERER_RUNNING,
+    AudioStandard::DeviceType deviceType = AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK)
+{
+    auto info = std::make_shared<AudioStandard::AudioRendererChangeInfo>();
+    info->clientUID = uid;
+    info->outputDeviceInfo.deviceType_ = deviceType;
+    info->outputDeviceInfo.macAddress_ = macAddress;
+    info->outputDeviceInfo.isSplitDevice_ = isSplitDevice;
+    info->rendererState = state;
+    return info;
+}
+
+/**
+ * @tc.number: CollectDevicePlaybackInfo001
+ * @tc.name:
+ * @tc.desc: 仅统计输出到目标星闪设备的活跃流，uid去重，地址忽略大小写与分隔符
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Level1)
+{
+    HILOGI("CollectDevicePlaybackInfo001 start");
+    const std::string targetDevAddr = "aabbccddeeff";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(1001, "AA:BB:CC:DD:EE:FF", true),
+        CreateRendererChangeInfo(1001, "aa-bb-cc-dd-ee-ff", true),
+        CreateRendererChangeInfo(1002, "AA:BB:CC:DD:EE:FF", false,
+            AudioStandard::RendererState::RENDERER_PAUSED),
+        CreateRendererChangeInfo(1003, "11:22:33:44:55:66", true),
+        CreateRendererChangeInfo(1004, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_RUNNING,
+            AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP),
+        CreateRendererChangeInfo(-1, "AA:BB:CC:DD:EE:FF", true),
+        nullptr,
+    };
+    SleDevicePlaybackInfo info;
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_TRUE(isSplitMarker);
+    EXPECT_TRUE(info.isSplitCastMode);
+    ASSERT_EQ(info.playingUids.size(), 1u);
+    EXPECT_EQ(info.playingUids[0], 1001);
+    ASSERT_EQ(info.activeUids.size(), 2u);
+    EXPECT_EQ(info.activeUids[0], 1001);
+    EXPECT_EQ(info.activeUids[1], 1002);
+    HILOGI("CollectDevicePlaybackInfo001 end");
+}
+
+/**
+ * @tc.number: CollectDevicePlaybackInfo002
+ * @tc.name:
+ * @tc.desc: STOPPED/RELEASED/PREPARED流不纳入统计，空快照返回空列表且非分流
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Level1)
+{
+    HILOGI("CollectDevicePlaybackInfo002 start");
+    const std::string targetDevAddr = "aabbccddeeff";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(2001, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_STOPPED),
+        CreateRendererChangeInfo(2002, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_RELEASED),
+        CreateRendererChangeInfo(2003, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_PREPARED),
+    };
+    SleDevicePlaybackInfo info;
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(isSplitMarker);
+    EXPECT_FALSE(info.isSplitCastMode);
+    EXPECT_TRUE(info.playingUids.empty());
+    EXPECT_TRUE(info.activeUids.empty());
+
+    rendererInfos.clear();
+    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(isSplitMarker);
+    EXPECT_FALSE(info.isSplitCastMode);
+    HILOGI("CollectDevicePlaybackInfo002 end");
+}
+
+/**
+ * @tc.number: CollectDevicePlaybackInfo003
+ * @tc.name:
+ * @tc.desc: 分流判定要求本设备活跃流带isSplitDevice_标记，其它设备/类型的标记不生效
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Level1)
+{
+    HILOGI("CollectDevicePlaybackInfo003 start");
+    const std::string targetDevAddr = "aabbccddeeff";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(3001, "AA:BB:CC:DD:EE:FF", false),
+        CreateRendererChangeInfo(3002, "AA:BB:CC:DD:EE:FF", false,
+            AudioStandard::RendererState::RENDERER_PAUSED),
+    };
+    SleDevicePlaybackInfo info;
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(isSplitMarker);
+    EXPECT_FALSE(info.isSplitCastMode);
+
+    // 其它设备、其它设备类型的流即使带标记也不影响本设备判定
+    rendererInfos.push_back(CreateRendererChangeInfo(3003, "11:22:33:44:55:66", true));
+    rendererInfos.push_back(CreateRendererChangeInfo(3004, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_RUNNING, AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER));
+    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(isSplitMarker);
+    EXPECT_FALSE(info.isSplitCastMode);
+
+    // 本设备任意一条活跃流带标记即判定分流（含暂停流）
+    rendererInfos.push_back(CreateRendererChangeInfo(3005, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_PAUSED));
+    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_TRUE(isSplitMarker);
+    EXPECT_TRUE(info.isSplitCastMode);
+    ASSERT_EQ(info.activeUids.size(), 3u);
+    EXPECT_EQ(info.activeUids[2], 3005);
+    ASSERT_EQ(info.playingUids.size(), 1u);
+    EXPECT_EQ(info.playingUids[0], 3001);
+    HILOGI("CollectDevicePlaybackInfo003 end");
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS
