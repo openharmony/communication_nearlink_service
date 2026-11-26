@@ -182,6 +182,9 @@ uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
 void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
 {}
 
+void TwsService::UpdateVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
+{}
+
 void TwsService::RecoverDataFromConf(const RawAddress &devAddr)
 {}
 
