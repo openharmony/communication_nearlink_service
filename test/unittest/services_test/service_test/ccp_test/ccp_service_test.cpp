@@ -20,6 +20,7 @@
 #include "ThreadUtil.h"
 #include "ProfileServiceManager.cpp"
 #include "CcpService.h"
+#include "CcpSystemInterface.h"
 #include "CcpDefines.h"
 #include "mock_ccs_record.h"
 #include "securec.h"
@@ -308,6 +309,62 @@ HWTEST_F(CcpServiceTest, HandlePhoneStateChange002, TestSize.Level1)
     /* 终止事件已上报且只上报一次（桩记录的是协议栈侧通话标识，不与蜂窝 callId 同值） */
     EXPECT_EQ(1, MockCcpGetCallTerminationReportCount());
     HILOGI("HandlePhoneStateChange002 end");
+}
+
+/**
+ * @tc.number: OnCallStateChangeDisconnectingIgnored001
+ * @tc.name:
+ * @tc.desc: 状态回调携带 DISCONNECTING：挂断中间态在入口拦截，不下发全量状态、不入表、不上报终止
+ */
+HWTEST_F(CcpServiceTest, OnCallStateChangeDisconnectingIgnored001, TestSize.Level1)
+{
+    HILOGI("OnCallStateChangeDisconnectingIgnored001 start");
+    CcpService* ccpService = CcpService::GetService();
+    ASSERT_NE(nullptr, ccpService);
+    ASSERT_FALSE(ccpService->HasPhoneCallId());
+    MockCcsResetRecord();
+
+    CcpSystemInterface::CallManagerCallbackImpl callback;
+    int32_t ret = callback.OnCallStateChange(1, 0, 0,
+        static_cast<int32_t>(Telephony::TelCallState::CALL_STATUS_DISCONNECTING), "10086");
+    EXPECT_EQ(static_cast<int32_t>(NL_NO_ERROR), ret);
+
+    /* 拦截生效：既不下发通话状态，也不产生终止事件，更不会把该路写入映射 */
+    EXPECT_EQ(static_cast<uint32_t>(0), MockCcsGetRecord().callStateUpdateCount);
+    EXPECT_EQ(static_cast<uint32_t>(0), MockCcsGetRecord().terminateUpdateCount);
+    EXPECT_FALSE(ccpService->HasPhoneCallId());
+    HILOGI("OnCallStateChangeDisconnectingIgnored001 end");
+}
+
+/**
+ * @tc.number: OnCallStateChangeDisconnectedProcessed001
+ * @tc.name:
+ * @tc.desc: 拦截 DISCONNECTING 不得误伤 DISCONNECTED：6 仍清空状态、上报终止并回收映射
+ */
+HWTEST_F(CcpServiceTest, OnCallStateChangeDisconnectedProcessed001, TestSize.Level1)
+{
+    HILOGI("OnCallStateChangeDisconnectedProcessed001 start");
+    CcpService* ccpService = CcpService::GetService();
+    ASSERT_NE(nullptr, ccpService);
+
+    constexpr int32_t callId = 7;
+    ClearPhoneCallMappings(ccpService);
+    ASSERT_FALSE(ccpService->HasPhoneCallId());
+    SetupPhoneCallMapping(ccpService, callId);
+    ASSERT_TRUE(ccpService->HasPhoneCallId());
+    MockCcsResetRecord();
+
+    CcpSystemInterface::CallManagerCallbackImpl callback;
+    int32_t ret = callback.OnCallStateChange(callId, 0, 0,
+        static_cast<int32_t>(Telephony::TelCallState::CALL_STATUS_DISCONNECTED), "10086");
+    EXPECT_EQ(static_cast<int32_t>(NL_NO_ERROR), ret);
+
+    /* 6 正常生效：全量状态下发 callCount=0，终止事件只上报一次，映射被回收 */
+    EXPECT_EQ(static_cast<uint32_t>(1), MockCcsGetRecord().callStateUpdateCount);
+    EXPECT_EQ(static_cast<uint32_t>(0), MockCcsGetRecord().lastCallCount);
+    EXPECT_EQ(static_cast<uint32_t>(1), MockCcsGetRecord().terminateUpdateCount);
+    EXPECT_FALSE(ccpService->HasPhoneCallId());
+    HILOGI("OnCallStateChangeDisconnectedProcessed001 end");
 }
 
 /**
