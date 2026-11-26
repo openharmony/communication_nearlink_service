@@ -309,10 +309,10 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AddConnectionTimeoutFailsGroup)
 }
 
 /*
- * @tc.desc: 芯片建链命令下发失败：整组按失败回调并发起删参；
- *           其后的链路断开按删除成功回调，迟到的label上报被忽略
+ * @tc.desc: 组建链期间一条链路被异步断开：先按单链路失败回调，不发起删参；
+ *           剩余链路label成功后下发芯片建链，命令失败则整组按失败回调并发起删参
  */
-TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, ChipAddConnectionFailFailsWholeGroup)
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AcbDisconnectThenChipAddFailFailsGroup)
 {
     g_addConnectionRet = CM_FAIL;
     ConnectToLabelStage(g_qosId);
@@ -320,14 +320,14 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, ChipAddConnectionFailFailsWholeGroup)
     TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ACB, CM_ICB_SUCCESS);
     EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
     EXPECT_NE(g_connCbk[0].result, 0);
-    EXPECT_EQ(g_connCbk[0].linkCnt, 2);
-    EXPECT_EQ(g_connCbk[1].state, QOSM_CONNECTION_DELETED);
-    EXPECT_EQ(g_connCbk[1].result, 0);
-    EXPECT_EQ(g_removedParam.id, g_qosId);
+    EXPECT_EQ(g_connCbk[0].linkCnt, 1);
+    EXPECT_EQ(g_removedParam.id, 0);
 
     TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, true, false);
+    EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
+    EXPECT_NE(g_connCbk[0].result, 0);
     EXPECT_EQ(g_connCbk[0].linkCnt, 2);
-    EXPECT_EQ(g_connCbk[1].result, 0);
+    EXPECT_EQ(g_removedParam.id, g_qosId);
 }
 
 /*

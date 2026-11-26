@@ -35,11 +35,11 @@ protected:
 
     void TearDown()
     {
-        TestApplyConfig(1, 0);
-        TestParamNotifyCoexist(QOSM_MAX_BITRATE, QOS_DUTY_CYCLE_100P);
         QOSM_AutorateSetDspOn(false);
         g_useDelayParamTimer = false;
         QOSM_ICGMgrDisable();
+        TestApplyConfig(1, 0);
+        TestParamNotifyCoexist(QOSM_MAX_BITRATE, QOS_DUTY_CYCLE_100P);
     }
 
     static void SetUpTestCase()
