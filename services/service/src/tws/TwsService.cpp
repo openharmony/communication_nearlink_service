@@ -1887,16 +1887,16 @@ void TwsService::ResetVirtualAutoSwitch(const RawAddress &devAddr)
 /* 获取虚拟开关状态 */
 uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
 {
-    DoInTwsThread([this, devAddr]() {
-        uint8_t switchValue = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
+    uint8_t switchValue = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
+    DoInTwsThread([this, devAddr, &switchValue]() {
         auto readSwitch = [&switchValue](std::string dev, std::shared_ptr<TwsClientData> clientData) -> void {
             switchValue = clientData->autoConnSwitch_;
         };
         this->twsClientDatas_.GetValueAndOpt(devAddr.GetAddress(), readSwitch);
 
         HILOGI("[tws service]:dev:%{public}s,get virtual switch:%{public}u.", GET_ENCRYPT_ADDR(devAddr), switchValue);
-        return switchValue;
     });
+    return switchValue;
 }
 
 /* 设置虚拟开关状态 */
