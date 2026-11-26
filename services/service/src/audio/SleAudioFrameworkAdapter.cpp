@@ -381,20 +381,13 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return NormalizeAddress(device.macAddress_) == normalizedDevAddr;
 }
 
-// 分流判定：查询指定星闪设备的播放快照。
-// 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 该流带音频框架下发的分流标记
-// outputDeviceInfo.isSplitDevice_，由音频框架在分流路由上打标
-// 返回false仅表示音频框架查询失败；"查询成功但无活跃流"返回true+空列表
-bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
+// 从音频框架快照中提取指定星闪设备的播放信息（纯逻辑，便于单测直调）。
+// 仅统计输出到该设备的活跃流(RUNNING/PAUSED)，排除STOPPED/RELEASED的陈旧renderer；
+// 返回值表示本设备是否存在带音频框架分流标记(outputDeviceInfo.isSplitDevice_)的活跃流
+static bool CollectDevicePlaybackInfo(
+    const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
+    const std::string &normalizedDevAddr, SleDevicePlaybackInfo &info)
 {
-    info = SleDevicePlaybackInfo{};
-    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
-    if (ret != SUCCESS) {
-        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
-        return false;
-    }
-    std::string devAddr = NormalizeAddress(device.GetAddress());
     std::set<int32_t> playingSet;
     std::set<int32_t> activeSet;
     bool isThisDeviceActive = false;
@@ -408,12 +401,11 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
             stream->rendererState != AudioStandard::RendererState::RENDERER_PAUSED) {
             continue;
         }
-        const AudioStandard::AudioDeviceDescriptor &outputDevice = stream->outputDeviceInfo;
-        if (!IsRendererOnDevice(*stream, devAddr)) {
+        if (!IsRendererOnDevice(*stream, normalizedDevAddr)) {
             continue;
         }
         isThisDeviceActive = true;
-        isThisDeviceSplit = isThisDeviceSplit || outputDevice.isSplitDevice_;
+        isThisDeviceSplit = isThisDeviceSplit || stream->outputDeviceInfo.isSplitDevice_;
         activeSet.insert(stream->clientUID);
         if (stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING) {
             playingSet.insert(stream->clientUID);
@@ -422,8 +414,25 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
     info.playingUids.assign(playingSet.begin(), playingSet.end());
     info.activeUids.assign(activeSet.begin(), activeSet.end());
     info.isSplitCastMode = isThisDeviceActive && isThisDeviceSplit;
+    return isThisDeviceSplit;
+}
+
+// 分流判定：查询指定星闪设备的播放快照。
+// 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 该流带音频框架下发的分流标记
+// outputDeviceInfo.isSplitDevice_，由音频框架在分流路由上打标
+// 返回false仅表示音频框架查询失败；"查询成功但无活跃流"返回true+空列表
+bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
+{
+    info = SleDevicePlaybackInfo{};
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
+    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
+    if (ret != SUCCESS) {
+        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
+        return false;
+    }
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, NormalizeAddress(device.GetAddress()), info);
     HILOGI("[SleAudioFrameworkAdapter] split=%{public}d splitMarker=%{public}d playing=%{public}zu active=%{public}zu",
-        info.isSplitCastMode ? 1 : 0, isThisDeviceSplit ? 1 : 0, info.playingUids.size(), info.activeUids.size());
+        info.isSplitCastMode ? 1 : 0, isSplitMarker ? 1 : 0, info.playingUids.size(), info.activeUids.size());
     return true;
 }
 
