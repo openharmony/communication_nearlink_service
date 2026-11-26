@@ -18,6 +18,7 @@
 #include <sys/time.h>
 #include <ctime>
 #include <chrono>
+#include <future>
 #include <openssl/sha.h>
 #include "ClassCreator.h"
 #include "sle_uuid.h"
@@ -1887,16 +1888,19 @@ void TwsService::ResetVirtualAutoSwitch(const RawAddress &devAddr)
 /* 获取虚拟开关状态 */
 uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
 {
-    uint8_t switchValue = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
-    DoInTwsThread([this, devAddr, &switchValue]() {
+    std::promise<uint8_t> promise;
+    std::future<uint8_t> future = promise.get_future();
+    DoInTwsThread([this, devAddr, &promise]() {
+        uint8_t switchValue = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
         auto readSwitch = [&switchValue](std::string dev, std::shared_ptr<TwsClientData> clientData) -> void {
             switchValue = clientData->autoConnSwitch_;
         };
         this->twsClientDatas_.GetValueAndOpt(devAddr.GetAddress(), readSwitch);
 
         HILOGI("[tws service]:dev:%{public}s,get virtual switch:%{public}u.", GET_ENCRYPT_ADDR(devAddr), switchValue);
+        promise.set_value(switchValue);
     });
-    return switchValue;
+    return future.get();
 }
 
 /* 设置虚拟开关状态 */
@@ -1908,13 +1912,27 @@ void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchV
             HILOGW("not audio device");
             return;
         }
-        TwsClientData virtualData;
-        virtualData.peerAddr_ = devAddr;
-        virtualData.autoConnSwitch_ = switchValue;
-        this->UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUTO_CONN_SWITCH), virtualData);
+        this->SetVirtualAutoSwitchInner(devAddr, switchValue);
 
         HILOGI("[tws service]:dev:%{public}s,set virtual switch %{public}u.", GET_ENCRYPT_ADDR(devAddr), switchValue);
     });
+}
+
+/* 投递TWS线程更新虚拟开关数据 */
+void TwsService::UpdateVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
+{
+    DoInTwsThread([this, devAddr, switchValue]() {
+        this->SetVirtualAutoSwitchInner(devAddr, switchValue);
+    });
+}
+
+/* TWS线程内写入虚拟开关数据 */
+void TwsService::SetVirtualAutoSwitchInner(const RawAddress &devAddr, uint8_t switchValue)
+{
+    TwsClientData virtualData;
+    virtualData.peerAddr_ = devAddr;
+    virtualData.autoConnSwitch_ = switchValue;
+    UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUTO_CONN_SWITCH), virtualData);
 }
 
 /* 从xml中恢复数据 */
