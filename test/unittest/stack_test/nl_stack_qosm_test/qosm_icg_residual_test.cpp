@@ -119,6 +119,7 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamWhileRemovingDefersNewParam)
 
     TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_4);
     EXPECT_EQ(g_paramCbk[1].state, 0);
+    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_4);
 
     SendRemoveParamCbk(g_qosId, CM_ICB_SUCCESS);
     EXPECT_EQ(g_paramCbk[1].state, QOSM_PARAM_REMOVED);
@@ -141,6 +142,20 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetParamWithoutCreatedLinkSwapsParam)
     EXPECT_EQ(g_removedParam.id, g_qosId);
     SendRemoveParamCbk(g_qosId, CM_ICB_SUCCESS);
     EXPECT_EQ(g_settedAutorateParam.id, g_qosId);
+    EXPECT_EQ(g_paramCbk[1].state, 0);
+    EXPECT_NE(QOSM_FindQosIcbInfoByQosId(g_qosId), nullptr);
+}
+
+/*
+ * @tc.desc: 媒体流换参数时芯片删参失败，直接销毁旧ICG并下发新参数
+ */
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetMediaParamRemoveFailSwapsImmediately)
+{
+    TestSetOtherParam(g_qosId, QOSM_QOSINDEX_OTHERS, 8, false);
+    TestAddParamCbk(g_qosId, CM_ICB_STATE_IOG_CREATED, CM_ICB_SUCCESS, 2);
+    g_removeParamRet = CM_FAIL;
+
+    TestSetOtherParam(g_qosId, QOSM_QOSINDEX_OTHERS, 8, false);
     EXPECT_EQ(g_paramCbk[1].state, 0);
     EXPECT_NE(QOSM_FindQosIcbInfoByQosId(g_qosId), nullptr);
 }
@@ -341,6 +356,7 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, RetryGuardsIgnoreStaleTimers)
 
     TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, false, false);
     TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ACB, CM_ICB_SUCCESS);
+    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
     TestFireTimer(QOSM_TEST_RETRY_CONN_TIMER);
     EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
 }
@@ -548,6 +564,47 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AddConnectionDuringGroupConnectIgnored)
     TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
     TestAddConnection(g_qosId);
     EXPECT_EQ(g_connCbk[0].state, 0);
+}
+
+/*
+ * @tc.desc: 删除一条链路后重新建链：新批次只包含待重连链路，
+ *           建链完成判定按批次序号隔离已成功链路
+ */
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, ReconnectDeletedLinkUsesNewConnectSeq)
+{
+    TestConnectIcg(g_qosId);
+    TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ICB, CM_ICB_SUCCESS);
+    EXPECT_EQ(g_connCbk[1].result, 0);
+
+    TestAddConnection(g_qosId);
+    EXPECT_EQ(g_labelParam.icbCnt, 1);
+    EXPECT_EQ(g_labelIcb[0].connHandle, g_connHandle1);
+    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
+    EXPECT_EQ(g_createParam.channelCnt, 1);
+    EXPECT_EQ(g_createChannel[0].connHandle, g_connHandle1);
+
+    TestEstablishedCbk(g_qosId, g_lcid1, g_connHandle1, true);
+    EXPECT_EQ(g_connCbk[0].state, QOSM_CONNECTION_ADDED);
+    EXPECT_EQ(g_connCbk[0].result, 0);
+    EXPECT_EQ(g_connCbk[0].linkCnt, 1);
+}
+
+/*
+ * @tc.desc: 延时删参超时后芯片删参失败：跳过等待事件，直接换参数重建ICG
+ */
+TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, DelayedParamTimeoutRemoveFailRebuilds)
+{
+    ConnectToLabelStage(g_qosId);
+    TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
+    TestLabelReportCbk(g_qosId, g_lcid2, g_connHandle2, true, false);
+    g_useDelayParamTimer = true;
+    g_removeParamRet = CM_FAIL;
+
+    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_3);
+    ASSERT_NE(g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER].callback, nullptr);
+    TestFireTimer(QOSM_TEST_DELAY_PARAM_TIMER);
+    EXPECT_EQ(g_paramCbk[1].state, 0);
+    EXPECT_NE(QOSM_FindQosIcbInfoByQosId(g_qosId), nullptr);
 }
 
 /*

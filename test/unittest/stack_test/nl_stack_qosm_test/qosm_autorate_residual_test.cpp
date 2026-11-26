@@ -131,6 +131,21 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, DspStatusSkipsRemoteWithoutAutorate)
 }
 
 /*
+ * @tc.desc: DSP重新上线时，组内还有链路在建链的ICG不做码率约束补发
+ */
+TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, DspStatusSkipsConnectingIcg)
+{
+    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_3);
+    TestAddParamCbk(g_qosId, CM_ICB_STATE_IOG_CREATED, CM_ICB_SUCCESS, 2);
+    TestAddConnection(g_qosId);
+    ASSERT_EQ(g_labelParam.icbCnt, 2);
+    g_bitrateCbkCnt = 0;
+
+    QOSM_DspStatusCbk(true);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
+}
+
+/*
  * @tc.desc: 质量上报入口防御：空参数、码率回调未注册、未知句柄、非法档位数均不产生决策
  */
 TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, QualityReportEntryGuards)
@@ -276,6 +291,14 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ExecuteDecisionRejectsUnknownLevel)
     EXPECT_FALSE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN,
         static_cast<uint16_t>(QOS_LEVEL_7 + 8)));
     EXPECT_EQ(g_updateParam.labelId, 0);
+
+    QOSM_AutorateSetDspOn(false);
+    EXPECT_FALSE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_UP, QOS_LEVEL_4));
+    QOSM_AutorateSetDspOn(true);
+
+    EXPECT_TRUE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN, QOS_LEVEL_3));
+    EXPECT_EQ(g_timerParam[QOSM_TEST_DOWNGRADE_LABEL_TIMER].callback, nullptr);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
 }
 
 /*
@@ -366,6 +389,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ParamNotifySkipsUnconnectedIcg)
     const uint16_t lowOnly[1] = { 96 };
     TestParamNotifyEarphone(lowOnly, 1);
     EXPECT_EQ(g_bitrateCbkCnt, 0);
+    EXPECT_FALSE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN, QOS_LEVEL_1));
 }
 
 /*
@@ -389,6 +413,14 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ParamNotifyIgnoredWhenAutorateDisabled)
     TestApplyConfig(0, 0);
 
     TestParamNotifyCoexist(200, QOS_DUTY_CYCLE_100P);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
+
+    CM_ICBQuality quality = {};
+    quality.icbType = CM_IOB;
+    quality.connHandle = g_connHandle1;
+    quality.ackRate = 10;
+    quality.rssi = -40;
+    QOSM_ICBQualityReport(&quality);
     EXPECT_EQ(g_bitrateCbkCnt, 0);
 }
 
