@@ -1887,7 +1887,7 @@ void TwsService::ResetVirtualAutoSwitch(const RawAddress &devAddr)
 /* 获取虚拟开关状态 */
 uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
 {
-    DoInTwsThread([this]() {
+    DoInTwsThread([this, devAddr]() {
         uint8_t switchValue = static_cast<uint8_t>(TwsAutoConnSwitch::OFF);
         auto readSwitch = [&switchValue](std::string dev, std::shared_ptr<TwsClientData> clientData) -> void {
             switchValue = clientData->autoConnSwitch_;
@@ -1902,7 +1902,7 @@ uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
 /* 设置虚拟开关状态 */
 void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
 {
-    DoInTwsThread([this]() {
+    DoInTwsThread([this, devAddr, switchValue]() {
         CdsmService *cdsmService = CdsmService::GetService();
         if (cdsmService == nullptr || !cdsmService -> CdsmCheckIsCooperationDevice(devAddr)) {
             HILOGW("not audio device");
@@ -1913,7 +1913,7 @@ void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchV
         virtualData.autoConnSwitch_ = switchValue;
         this->UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUTO_CONN_SWITCH), virtualData);
 
-        HILOGI("[tws service]:dev:%{public}s,virtual switch set to %{public}u.", GET_ENCRYPT_ADDR(devAddr), switchValue);
+        HILOGI("[tws service]:dev:%{public}s,set virtual switch %{public}u.", GET_ENCRYPT_ADDR(devAddr), switchValue);
     });
 }
 
