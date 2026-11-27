@@ -40,7 +40,6 @@
 #include "UnloadSa.h"
 #include "nearlink_common_event_helper.h"
 #include "nearlink_datashare_helper.h"
-#include "nearlink_system_config.h"
 #include "SleCollaborationManager.h"
 #include "SleServiceFfrtLog.h"
 #include "SleHiviewUe.h"
@@ -75,6 +74,7 @@ const std::string NEARLINK_SWITCH_STATE_ON = "1";
 const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
+const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
@@ -304,6 +304,13 @@ void SleServiceManager::RegisterDriverLoadCallback()
     }
 }
 
+static bool IsNearlinkDisallowedByEdm()
+{
+    bool isDisallowed = OHOS::system::GetBoolParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME, false);
+    HILOGI("get edm nearlink disallowed parameter: %{public}d", isDisallowed);
+    return isDisallowed;
+}
+
 void SleServiceManager::RegisterEdmSwitchCallback()
 {
     HILOGI("enter");
@@ -314,7 +321,7 @@ void SleServiceManager::RegisterEdmSwitchCallback()
         }
         SleServiceManager::GetInstance()->EdmSwitchDisallowedChange(key, value);
     };
-    int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_PARAM, edmSwitchChangeCallback, nullptr);
+    int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
     if (ret != 0) {
         HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
     }
@@ -324,7 +331,7 @@ void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *v
 {
     HILOGI("enter, key = %{public}s, value = %{public}s", key, value);
     // 参数变化后以参数当前值为准复核，避免依赖回调传入值的格式
-    if (!NearlinkSystemConfig::IsDisallowedByEdm()) {
+    if (!IsNearlinkDisallowedByEdm()) {
         HILOGI("nearlink is not disallowed by edm, keep current switch state");
         return;
     }
@@ -1393,8 +1400,7 @@ bool SleServiceManager::IsStateStable(SleStateID sleState)
 
 bool SleServiceManager::IsSleSwitchRestricted() const
 {
-    bool isRestricted = (IsSatelliteParameterOn() && IsSatelliteRestrictionValid()) ||
-        NearlinkSystemConfig::IsDisallowedByEdm();
+    bool isRestricted = (IsSatelliteParameterOn() && IsSatelliteRestrictionValid()) || IsNearlinkDisallowedByEdm();
     if (isRestricted) {
         HILOGW("nearlink switch is restricted");
     }

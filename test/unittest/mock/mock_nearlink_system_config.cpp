@@ -46,11 +46,5 @@ bool NearlinkSystemConfig::IsFrame4Supported()
     return false;
 }
 
-// 覆盖 IsDisallowedByEdm 方法(默认不受EDM禁止,保持存量用例的开关行为)
-bool NearlinkSystemConfig::IsDisallowedByEdm()
-{
-    return false;
-}
-
 } // namespace Nearlink
 } // namespace OHOS

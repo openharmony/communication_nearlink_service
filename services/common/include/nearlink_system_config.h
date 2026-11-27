@@ -19,9 +19,6 @@
 namespace OHOS {
 namespace Nearlink {
 
-// EDM 下发的星闪禁止开关参数，值为 true 表示 EDM 已禁止星闪
-constexpr char EDM_NEARLINK_DISALLOWED_PARAM[] = "persist.edm.near_link_disallowed";
-
 /**
  * @brief NearLink 系统配置检查器
  *
@@ -71,15 +68,6 @@ public:
      *       不依赖芯片上报的本地能力位
      */
     static bool IsFrame4Supported();
-
-    /**
-     * @brief 检查星闪是否被EDM策略禁止
-     *
-     * @return true EDM已禁止星闪
-     * @return false EDM未禁止星闪
-     * @note 判定源为EDM下发的系统参数（persist.edm.near_link_disallowed）
-     */
-    static bool IsDisallowedByEdm();
 };
 
 } // namespace Nearlink
