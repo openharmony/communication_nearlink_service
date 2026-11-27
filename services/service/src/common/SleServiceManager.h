@@ -343,6 +343,9 @@ private:
     void RegisterDliResetCallback();
     void RegisterDriverLoadCallback();
     void DriverLoadStatusChange(const char *key, const char *value);
+    void RegisterEdmSwitchCallback();
+    void EdmSwitchDisallowedChange(const char *key, const char *value);
+    void CloseSwitchByEdm() const;
     void WaitDriverLoadCompleted() const;
     void DeregisterDliResetCallback() const;
     void RemoveDeviceProfileConfig(const SleTransport transport, const std::vector<RawAddress> &devices) const;

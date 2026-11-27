@@ -900,9 +900,7 @@ NlErrCode NearlinkHostServer::GetLocalAddress(std::string &addr)
 
 inline bool IsNearlinkEdmDisallowed()
 {
-    const std::string nlEdmKey = "persist.edm.near_link_disallowed";
-    //  Returns the number of bytes of the system parameter if the operation is successful.
-    bool ret = OHOS::system::GetBoolParameter(nlEdmKey, false);
+    bool ret = NearlinkSystemConfig::IsDisallowedByEdm();
     if (ret) {
         HILOGW("nearlink is prohibited by EDM. You won't be able to turn on nearlink!");
     }

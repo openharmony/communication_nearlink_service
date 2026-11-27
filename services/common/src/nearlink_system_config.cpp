@@ -56,5 +56,12 @@ bool __attribute__((weak)) NearlinkSystemConfig::IsFrame4Supported()
     return isSupported;
 }
 
+bool __attribute__((weak)) NearlinkSystemConfig::IsDisallowedByEdm()
+{
+    bool isDisallowed = OHOS::system::GetBoolParameter(EDM_NEARLINK_DISALLOWED_PARAM, false);
+    HILOGI("[EDM_CONFIG] Check nearlink disallowed by edm: %{public}d", isDisallowed);
+    return isDisallowed;
+}
+
 } // namespace Nearlink
 } // namespace OHOS

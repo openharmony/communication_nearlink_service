@@ -40,6 +40,7 @@
 #include "UnloadSa.h"
 #include "nearlink_common_event_helper.h"
 #include "nearlink_datashare_helper.h"
+#include "nearlink_system_config.h"
 #include "SleCollaborationManager.h"
 #include "SleServiceFfrtLog.h"
 #include "SleHiviewUe.h"
@@ -301,6 +302,48 @@ void SleServiceManager::RegisterDriverLoadCallback()
     if (ret != 0) {
         HILOGE("WatchParameter failed, ret(%{public}d)", ret);
     }
+}
+
+void SleServiceManager::RegisterEdmSwitchCallback()
+{
+    HILOGI("enter");
+    auto edmSwitchChangeCallback = [](const char *key, const char *value, void *context) {
+        if (key == nullptr || value == nullptr) {
+            HILOGE("Invalid key or value");
+            return;
+        }
+        SleServiceManager::GetInstance()->EdmSwitchDisallowedChange(key, value);
+    };
+    int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_PARAM, edmSwitchChangeCallback, nullptr);
+    if (ret != 0) {
+        HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
+    }
+}
+
+void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
+{
+    HILOGI("enter, key = %{public}s, value = %{public}s", key, value);
+    // 参数变化后以参数当前值为准复核，避免依赖回调传入值的格式
+    if (!NearlinkSystemConfig::IsDisallowedByEdm()) {
+        HILOGI("nearlink is not disallowed by edm, keep current switch state");
+        return;
+    }
+    // 本函数运行在参数监听线程，DisableToOff 会投递到服务管理线程并等待结果，不可切线程后再调用
+    CloseSwitchByEdm();
+}
+
+void SleServiceManager::CloseSwitchByEdm() const
+{
+    SleStateID currentState = GetState(ADAPTER_SLE);
+    if (currentState == SleStateID::STATE_TURN_OFF) {
+        HILOGI("nearlink is already turned off, no need to close by edm");
+        return;
+    }
+    HILOG_COMM_INFO("[%{public}s:%{public}d]edm prohibits nearlink, close switch, state(%{public}s)",
+        __FUNCTION__, __LINE__, GetStateString(static_cast<int>(currentState)).c_str());
+    SwitchCallerInfo callerInfo = GetCallerInfo();
+    int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
+    HILOGI("close nearlink by edm finished, ret: %{public}d", ret);
 }
 
 bool SleServiceManager::StartTask()
@@ -1293,6 +1336,7 @@ void SleServiceManager::InitializeAfterAllDependencyOn()
         }
     }
 #endif
+    RegisterEdmSwitchCallback();
 #ifdef NEARLINK_EDM_ENABLE
     SleEdmManager::GetInstance()->Init();
     HILOGI("SleEdmManager init complete");
@@ -1349,7 +1393,8 @@ bool SleServiceManager::IsStateStable(SleStateID sleState)
 
 bool SleServiceManager::IsSleSwitchRestricted() const
 {
-    bool isRestricted = IsSatelliteParameterOn() && IsSatelliteRestrictionValid();
+    bool isRestricted = (IsSatelliteParameterOn() && IsSatelliteRestrictionValid()) ||
+        NearlinkSystemConfig::IsDisallowedByEdm();
     if (isRestricted) {
         HILOGW("nearlink switch is restricted");
     }
