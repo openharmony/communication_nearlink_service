@@ -1225,30 +1225,27 @@ void TwsService::TwsGetDeviceWearStatus(const RawAddress &devAddr, TwsDevWearSta
 bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
 {
     RawAddress reportAddr = GetReportAddr(devAddr);
-    SingleWearLearnInfo info {};
-    if (!singleWearLearnMap_.GetValue(reportAddr.GetAddress(), info)) {
-        HILOGI("[Tws Service]:single wear learn not found, addr:%{public}s",
-            GetEncryptAddr(reportAddr.GetAddress()).c_str());
-        return false;
-    }
-    if (info.learned) {
-        HILOGI("[Tws Service]:single wear learn found, addr:%{public}s",
-            GetEncryptAddr(reportAddr.GetAddress()).c_str());
-        return true;
-    }
-    int64_t now = GetTimeStamp();
-    if (info.singleWearStartTime <= 0 || now < info.singleWearStartTime ||
-        (now - info.singleWearStartTime < SINGLE_WEAR_CONFIRM_MS)) {
-        // 无学习时间或系统时间回滚或不满足10s要求，保守处理
-        HILOGI("[Tws Service]:single wear learn no time or less than 10s, addr:%{public}s, startTime:%{public}lld",
-            GetEncryptAddr(reportAddr.GetAddress()).c_str(), info.singleWearStartTime);
-        return false;
-    }
-    // 更新学习结果
-    info.learned = true;
-    singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
-    HILOGI("[Tws Service]:learned single ear mode, addr:%{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
-    return true;
+    bool isSingleEar = false;
+    int64_t startTime = 0;
+    /* 在 map 锁内完成“判定到期 + 置学成”的读改写，避免与 TWS 线程的清除动作相互覆盖 */
+    bool found = singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+        [this, &isSingleEar, &startTime](std::string, SingleWearLearnInfo &info) {
+            startTime = info.singleWearStartTime;
+            if (info.learned) {
+                isSingleEar = true;
+                return;
+            }
+            int64_t now = GetTimeStamp();
+            if (info.singleWearStartTime <= 0 || now < info.singleWearStartTime ||
+                (now - info.singleWearStartTime < SINGLE_WEAR_CONFIRM_MS)) {
+                return;
+            }
+            info.learned = true;
+            isSingleEar = true;
+        });
+    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s, found:%{public}d, startTime:%{public}lld, result:%{public}d",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str(), found, startTime, isSingleEar);
+    return isSingleEar;
 }
 
 void TwsService::UpdateDeviceWearState(const RawAddress &devAddr, const TwsWearStateData &wearData)
