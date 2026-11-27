@@ -121,6 +121,11 @@ bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
     return true;
 }
 
+bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
+{
+    return false;
+}
+
 int TwsService::TwsGetWearDetectionState(const RawAddress &devAddr)
 {
     return 0;

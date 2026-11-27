@@ -239,7 +239,7 @@ private:
     };
     bool IsDualWear(const TwsDevWearStatus &status);
     bool IsSingleWear(const TwsDevWearStatus &status);
-    void UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current);
+    void UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current, int supportStates);
     NearlinkSafeMap<std::string, SingleWearLearnInfo> singleWearLearnMap_ {};  /* key: reportAddr */
 };
 

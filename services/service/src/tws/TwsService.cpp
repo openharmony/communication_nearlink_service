@@ -1227,23 +1227,27 @@ bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
     RawAddress reportAddr = GetReportAddr(devAddr);
     SingleWearLearnInfo info {};
     if (!singleWearLearnMap_.GetValue(reportAddr.GetAddress(), info)) {
+        HILOGI("[Tws Service]:single wear learn not found, addr:%{public}s",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str());
         return false;
     }
     if (info.learned) {
+        HILOGI("[Tws Service]:single wear learn found, addr:%{public}s",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str());
         return true;
     }
     int64_t now = GetTimeStamp();
-    if (info.singleWearStartTime <= 0 || now < info.singleWearStartTime) {
-        return false; /* 无计时或系统时间回拨，保守处理 */
-    }
-    if (now - info.singleWearStartTime < SINGLE_WEAR_CONFIRM_MS) {
+    if (info.singleWearStartTime <= 0 || now < info.singleWearStartTime ||
+        (now - info.singleWearStartTime < SINGLE_WEAR_CONFIRM_MS)) {
+        // 无学习时间或系统时间回滚或不满足10s要求，保守处理
+        HILOGI("[Tws Service]:single wear learn no time or less than 10s, addr:%{public}s, startTime:%{public}lld",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str(), info.singleWearStartTime);
         return false;
     }
-    /* 确认单耳，写回；之后入盒/摘下都不清，明确双耳才清 */
+    // 更新学习结果
     info.learned = true;
     singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
-    HILOGI("[Tws Service]:learned single ear mode, addr:%{public}s",
-        GetEncryptAddr(reportAddr.GetAddress()).c_str());
+    HILOGI("[Tws Service]:learned single ear mode, addr:%{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
     return true;
 }
 
@@ -1261,10 +1265,10 @@ void TwsService::UpdateDeviceWearState(const RawAddress &devAddr, const TwsWearS
     wearStatus.leftStatus = wearData.leftWear;
     wearStatus.rightStatus = wearData.rightWear;
     twsDevWearStatus_.EnsureInsert(reportAddr.GetAddress(), wearStatus);
-    UpdateSingleWearLearnState(reportAddr, wearStatus);
 
     // Wear Detection States
     int supportStates = TwsGetWearDetectionState(reportAddr);
+    UpdateSingleWearLearnState(reportAddr, wearStatus, supportStates);
     bool isActiveDevWill = false;
     bool isActiveDevNow = false;
     switch (supportStates) {
@@ -1512,22 +1516,31 @@ bool TwsService::IsSingleWear(const TwsDevWearStatus &status)
         (status.rightStatus == static_cast<uint8_t>(TwsWearDetect::WORN));
 }
 
-void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current)
+void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current,
+    int supportStates)
 {
+    if (supportStates == static_cast<int>(TwsWearDetectSupport::SUPPORT_OFF)) {
+        // 佩戴检测已关闭：不学习，并清掉历史学习结果，重新打开后从零开始
+        HILOGD("[Tws Service]:wear detection off, clear single wear learn, addr:%{public}s",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str());
+        singleWearLearnMap_.Erase(reportAddr.GetAddress());
+        return;
+    }
+
     SingleWearLearnInfo info {};
     (void)singleWearLearnMap_.GetValue(reportAddr.GetAddress(), info);
     if (IsDualWear(current)) {
-        /* 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果 */
+        // 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果
         info.singleWearStartTime = 0;
         info.learned = false;
     } else if (IsSingleWear(current)) {
-        /* 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期 */
+        // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
         if (info.singleWearStartTime == 0) {
             info.singleWearStartTime = GetTimeStamp();
         }
     }
-    /* 两只都未佩戴：singleWearStartTime 和 learned 都不动 */
-    HILOGD("[Tws Service]:single wear learn, addr:%{public}s, startTime:%{public}lld, learned:%{public}d",
+    // 两只都未佩戴：singleWearStartTime 和 learned 都不动
+    HILOGI("[Tws Service]:single wear learn, addr:%{public}s, startTime:%{public}lld, learned:%{public}d",
         GetEncryptAddr(reportAddr.GetAddress()).c_str(), info.singleWearStartTime, info.learned);
     singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
 }
@@ -1704,6 +1717,8 @@ void TwsService::TwsEnableWearDetection(const RawAddress &devAddr)
 void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
 {
     HILOGI("[Tws Service]:TwsDisableWearDetection, addr:%{public}s", GetEncryptAddr(devAddr.GetAddress()).c_str());
+    // 关闭佩戴检测后清理单耳学习结果
+    singleWearLearnMap_.Erase(GetReportAddr(devAddr).GetAddress());
     if (TwsGetWearDetectionState(devAddr) == static_cast<int>(TwsWearDetectSupport::SUPPORT_OFF)) {
         HILOGI("[Tws Service]:TwsDisableWearDetection unsupported change");
         return;
