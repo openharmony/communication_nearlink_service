@@ -356,13 +356,16 @@ void SleServiceManager::DeregisterEdmSwitchCallback() const
 {
     ThreadUtil::GetInstance().RemoveTask(THREAD_ID_EDM, EDM_WATCH_RETRY_TASK_NAME);
     pimpl->isEdmWatchRetried_.store(false);
-    if (!pimpl->isEdmWatchRegistered_.exchange(false)) {
+    if (!pimpl->isEdmWatchRegistered_.load()) {
         return;
     }
     int ret = RemoveParameterWatcher(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), nullptr, nullptr);
     if (ret != 0) {
+        // 解绑失败保留状态位，避免下次启动再注册一份，一次参数变化触发两次关断
         HILOGE("RemoveParameterWatcher for edm failed, ret(%{public}d)", ret);
+        return;
     }
+    pimpl->isEdmWatchRegistered_.store(false);
 }
 
 void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
@@ -381,7 +384,14 @@ void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *v
 void SleServiceManager::CloseSwitchByEdm() const
 {
     HILOGI("enter");
+    // 零延迟投递的任务取消不到，执行前复核服务状态，避免停止后再发一次关断通知
+    NL_CHECK_RETURN(GetSysState() == SYS_STATE_STARTED, "service is not started, skip edm close");
     NL_CHECK_RETURN(pimpl->stateMachine_ != nullptr, "stateMachine_ is nullptr");
+    // 投递与执行之间禁止可能已解除，与半开路径一致按参数当前值实时拒绝
+    if (!IsNearlinkDisallowedByEdm()) {
+        HILOGI("nearlink is not disallowed by edm, skip close");
+        return;
+    }
     SleStateID currentState = GetState(ADAPTER_SLE);
     SleStateID targetState = pimpl->stateMachine_->GetNextTargetState();
     // EDM 禁止优先级最高：当前态与目标态都为 OFF 才跳过，避免已写下的 ON 目标把开关拉起
