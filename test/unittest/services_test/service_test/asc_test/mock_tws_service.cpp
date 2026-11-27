@@ -125,9 +125,19 @@ bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
     return true;
 }
 
+namespace {
+bool g_mockSingleEarMode = false;
+}
+
+void SetMockTwsSingleEarMode(bool enabled)
+{
+    HILOGI("[TwsService Mocker]:single ear mode = %{public}d", enabled);
+    g_mockSingleEarMode = enabled;
+}
+
 bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
 {
-    return false;
+    return g_mockSingleEarMode;
 }
 
 int TwsService::TwsGetWearDetectionState(const RawAddress &devAddr)

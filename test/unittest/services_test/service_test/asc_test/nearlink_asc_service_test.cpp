@@ -67,6 +67,7 @@ extern void SetMockBtOut(bool isBtOut);
 extern void ClearMockVendorAudioDevice();
 extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
+extern void SetMockTwsSingleEarMode(bool enabled);
 
 // 测试目的：跑完所有用例后干净退出。先 fflush stdout/stderr 保住管道缓冲里的汇总行，
 // 再按失败用例数 _exit（保留原退出码语义），跳过静态对象析构，避开 ffrt worker
@@ -1635,6 +1636,71 @@ HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_002, TestSize.Level1)
     asc->SetConnRptDelayingFlag(coDevice, false);
     asc->DeviceReprotDelayCheck(device);
     HILOGI("DeviceReprotDelayCheck_002 end");
+}
+
+/**
+ * @tc.name: DeviceReprotDelayCheck_003
+ * @tc.desc: 合作集对端未连接且已学为单耳佩戴，直接上报不启动延迟定时器
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_003, TestSize.Level1)
+{
+    HILOGI("DeviceReprotDelayCheck_003 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+    std::vector<AscProp> properties {};
+    AscProp prop {};
+    prop.ability.comm = 1;
+    prop.ability.codecNum = 1;
+    prop.ability.codec[0].codecId = ASC_L2HC_5_0_CODEC.codecId;
+    prop.ability.codec[0].companyId = 3;
+    prop.ability.codec[0].vendorId = 4;
+    prop.ability.codec[0].param.l2hcParam.version = 5;
+    properties.emplace_back(prop);
+    asc->SaveProperty(device, properties);
+    QosM::GetInstance().AddQos(device, NL_SLE_QOS_1);
+    std::list<AudioStreamType>& startedStreamList = asc->GetStartedStreamList(device);
+    startedStreamList.emplace_back(AUDIO_STREAM_VIDEO);
+
+    // 合作集双成员、对端未连接，单耳模式命中：直接上报，不进入 2s 延迟等待
+    SetMockCdsmCoMemberEnabled(true);
+    SetMockTwsSingleEarMode(true);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(false, asc->IsConnRptDelaying(device));
+    EXPECT_EQ(true, NL_SLE_ASC_CONNECTED == asc->GetASCStatus(device));
+
+    SetMockTwsSingleEarMode(false);
+    SetMockCdsmCoMemberEnabled(false);
+    HILOGI("DeviceReprotDelayCheck_003 end");
+}
+
+/**
+ * @tc.name: DeviceReprotDelayCheck_004
+ * @tc.desc: 合作集对端未连接且非单耳模式，启动 2s 延迟定时器等待对端
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_004, TestSize.Level1)
+{
+    HILOGI("DeviceReprotDelayCheck_004 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+
+    // 合作集双成员、对端未连接，非单耳模式：启动 2s 延迟等待，暂不上报
+    SetMockCdsmCoMemberEnabled(true);
+    SetMockTwsSingleEarMode(false);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(true, asc->IsConnRptDelaying(device));
+    EXPECT_EQ(false, NL_SLE_ASC_CONNECTED == asc->GetASCStatus(device));
+
+    // 停掉 2s 延迟定时器，避免超时回调影响后续用例
+    asc->StopConnRptDelayTimer(device);
+    asc->SetConnRptDelayingFlag(device, false);
+    SetMockCdsmCoMemberEnabled(false);
+    HILOGI("DeviceReprotDelayCheck_004 end");
 }
 
 /**
