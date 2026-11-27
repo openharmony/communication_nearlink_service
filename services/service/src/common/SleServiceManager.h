@@ -344,7 +344,6 @@ private:
     void RegisterDriverLoadCallback();
     void DriverLoadStatusChange(const char *key, const char *value);
     void RegisterEdmSwitchCallback();
-    void RetryRegisterEdmSwitchCallback();
     void DeregisterEdmSwitchCallback() const;
     void EdmSwitchDisallowedChange(const char *key, const char *value);
     void CloseSwitchByEdm() const;

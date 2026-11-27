@@ -75,8 +75,6 @@ const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
 const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
-constexpr int32_t EDM_WATCH_RETRY_DELAY_MS = 1000;
-const std::string EDM_WATCH_RETRY_TASK_NAME = "edm_watch_retry";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
@@ -149,8 +147,7 @@ struct SleServiceManager::impl {
     std::mutex initializedMutex_ {};
     bool isInitialized_ = false; // guarded by initializedMutex_
     std::condition_variable initializedConditionVariable_ {};
-    std::atomic<bool> isEdmWatchRegistered_ = false;
-    std::atomic<bool> isEdmWatchRetried_ = false;
+    std::atomic<bool> isEdmListenerRegistered_ = false;
     void WaitServiceManagerInitializeComplete(void);
     SLE_DISALLOW_COPY_AND_ASSIGN(impl);
 };
@@ -318,10 +315,8 @@ static bool IsNearlinkDisallowedByEdm()
 void SleServiceManager::RegisterEdmSwitchCallback()
 {
     HILOGI("enter");
-    // 服务已停止时不再注册，避免取消不掉的延迟重试在停止后把监听注册回去
-    NL_CHECK_RETURN(GetSysState() == SYS_STATE_STARTED, "service is not started, skip edm watch register");
-    if (pimpl->isEdmWatchRegistered_.load()) {
-        HILOGI("edm switch parameter watcher is already registered");
+    if (pimpl->isEdmListenerRegistered_.load()) {
+        HILOGI("edm switch parameter listener is already registered");
         return;
     }
     auto edmSwitchChangeCallback = [](const char *key, const char *value, void *context) {
@@ -334,29 +329,14 @@ void SleServiceManager::RegisterEdmSwitchCallback()
     int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
     if (ret != 0) {
         HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
-        RetryRegisterEdmSwitchCallback();
         return;
     }
-    pimpl->isEdmWatchRegistered_.store(true);
-}
-
-void SleServiceManager::RetryRegisterEdmSwitchCallback()
-{
-    if (pimpl->isEdmWatchRetried_.exchange(true)) {
-        HILOGW("edm switch parameter watcher has been retried, give up");
-        return;
-    }
-    // 参数服务尚未就绪属可恢复失败，延迟重试一次；任务具名以便服务停止时取消
-    ThreadUtil::GetInstance().PostTask(THREAD_ID_EDM,
-        []() { SleServiceManager::GetInstance()->RegisterEdmSwitchCallback(); },
-        EDM_WATCH_RETRY_DELAY_MS, EDM_WATCH_RETRY_TASK_NAME);
+    pimpl->isEdmListenerRegistered_.store(true);
 }
 
 void SleServiceManager::DeregisterEdmSwitchCallback() const
 {
-    ThreadUtil::GetInstance().RemoveTask(THREAD_ID_EDM, EDM_WATCH_RETRY_TASK_NAME);
-    pimpl->isEdmWatchRetried_.store(false);
-    if (!pimpl->isEdmWatchRegistered_.load()) {
+    if (!pimpl->isEdmListenerRegistered_.load()) {
         return;
     }
     int ret = RemoveParameterWatcher(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), nullptr, nullptr);
@@ -365,7 +345,7 @@ void SleServiceManager::DeregisterEdmSwitchCallback() const
         HILOGE("RemoveParameterWatcher for edm failed, ret(%{public}d)", ret);
         return;
     }
-    pimpl->isEdmWatchRegistered_.store(false);
+    pimpl->isEdmListenerRegistered_.store(false);
 }
 
 void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
