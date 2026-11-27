@@ -147,7 +147,6 @@ struct SleServiceManager::impl {
     std::mutex initializedMutex_ {};
     bool isInitialized_ = false; // guarded by initializedMutex_
     std::condition_variable initializedConditionVariable_ {};
-    std::atomic<bool> isEdmListenerRegistered_ = false;
     void WaitServiceManagerInitializeComplete(void);
     SLE_DISALLOW_COPY_AND_ASSIGN(impl);
 };
@@ -315,10 +314,6 @@ static bool IsNearlinkDisallowedByEdm()
 void SleServiceManager::RegisterEdmSwitchCallback()
 {
     HILOGI("enter");
-    if (pimpl->isEdmListenerRegistered_.load()) {
-        HILOGI("edm switch parameter listener is already registered");
-        return;
-    }
     auto edmSwitchChangeCallback = [](const char *key, const char *value, void *context) {
         if (key == nullptr || value == nullptr) {
             HILOGE("Invalid key or value");
@@ -329,56 +324,18 @@ void SleServiceManager::RegisterEdmSwitchCallback()
     int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
     if (ret != 0) {
         HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
-        return;
     }
-    pimpl->isEdmListenerRegistered_.store(true);
-}
-
-void SleServiceManager::DeregisterEdmSwitchCallback() const
-{
-    if (!pimpl->isEdmListenerRegistered_.load()) {
-        return;
-    }
-    int ret = RemoveParameterWatcher(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), nullptr, nullptr);
-    if (ret != 0) {
-        // 解绑失败保留状态位，避免下次启动再注册一份，一次参数变化触发两次关断
-        HILOGE("RemoveParameterWatcher for edm failed, ret(%{public}d)", ret);
-        return;
-    }
-    pimpl->isEdmListenerRegistered_.store(false);
 }
 
 void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
 {
     HILOGI("enter");
-    // 参数变化后以参数当前值为准复核，避免依赖回调传入值的格式
+    // 参数变化后以参数当前值为准，避免依赖回调传入值的格式
     if (!IsNearlinkDisallowedByEdm()) {
         HILOGI("nearlink is not disallowed by edm, keep current switch state");
         return;
     }
     HILOGI("edm prohibits nearlink, key = %{public}s, value = %{public}s", key, value);
-    // 参数回调线程不可阻塞等待关断结果，转投 EDM 专用串行队列执行
-    DoInEdmThread([this]() { CloseSwitchByEdm(); });
-}
-
-void SleServiceManager::CloseSwitchByEdm() const
-{
-    HILOGI("enter");
-    // 零延迟投递的任务取消不到，执行前复核服务状态，避免停止后再发一次关断通知
-    NL_CHECK_RETURN(GetSysState() == SYS_STATE_STARTED, "service is not started, skip edm close");
-    NL_CHECK_RETURN(pimpl->stateMachine_ != nullptr, "stateMachine_ is nullptr");
-    // 投递与执行之间禁止可能已解除，与半开路径一致按参数当前值实时拒绝
-    if (!IsNearlinkDisallowedByEdm()) {
-        HILOGI("nearlink is not disallowed by edm, skip close");
-        return;
-    }
-    SleStateID currentState = GetState(ADAPTER_SLE);
-    SleStateID targetState = pimpl->stateMachine_->GetNextTargetState();
-    // EDM 禁止优先级最高：当前态与目标态都为 OFF 才跳过，避免已写下的 ON 目标把开关拉起
-    if (currentState == SleStateID::STATE_TURN_OFF && targetState == SleStateID::STATE_TURN_OFF) {
-        HILOGI("nearlink is already turned off, no need to close by edm");
-        return;
-    }
     SwitchCallerInfo callerInfo = GetCallerInfo();
     int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
     // 当前已是 OFF 时本次关断只压制目标态，SwitchToOffTask 按无需动作返回 INVALID_SWITCH_OPERATION
@@ -453,7 +410,6 @@ bool SleServiceManager::AdapterStop() const
     HILOGI("AdapterStop start");
     ProfileServiceManager::Uninitialize();
     DeregisterDliResetCallback();
-    DeregisterEdmSwitchCallback();
     ServiceManagerPluginLoader::GetInstance()->CollaborationProc(CollaborationProcType::COLLABORATION_PROC_DEINIT);
     slem_close();
     HILOGI("slem closed");
@@ -864,11 +820,6 @@ int32_t SleServiceManager::SwitchToHalfTask(
         "reason(%{public}s), transport(%{public}s)", __FUNCTION__, __LINE__, callingName.c_str(),
         GetStateString(state).c_str(), reasonString.c_str(), GetTransportString(transport).c_str());
     if (state == SleStateID::STATE_TURN_OFF && IsSleSwitchRestricted()) {
-        return NL_ERR_INVALID_SWITCH_OPERATION;
-    }
-    // EDM 禁止优先级最高，中间态也不受理半开请求，避免目标态与开关参数被改写为半开
-    if (IsNearlinkDisallowedByEdm()) {
-        HILOGW("nearlink is disallowed by edm, switch to half is not allowed");
         return NL_ERR_INVALID_SWITCH_OPERATION;
     }
     pimpl->SetTargetState(SleStateID::STATE_TURN_HALF);
@@ -1440,7 +1391,7 @@ bool SleServiceManager::IsStateStable(SleStateID sleState)
 
 bool SleServiceManager::IsSleSwitchRestricted() const
 {
-    bool isRestricted = (IsSatelliteParameterOn() && IsSatelliteRestrictionValid()) || IsNearlinkDisallowedByEdm();
+    bool isRestricted = IsSatelliteParameterOn() && IsSatelliteRestrictionValid();
     if (isRestricted) {
         HILOGW("nearlink switch is restricted");
     }

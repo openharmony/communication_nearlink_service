@@ -80,7 +80,6 @@
     _ZN4OHOS8Nearlink13DoInBasThreadERKNSt3__h8functionIFvvEEEm;
     _ZN4OHOS8Nearlink13DoInCcpThreadERKNSt3__h8functionIFvvEEEm;
     _ZN4OHOS8Nearlink13DoInDisThreadERKNSt3__h8functionIFvvEEEm;
-    _ZN4OHOS8Nearlink13DoInEdmThreadERKNSt3__h8functionIFvvEEEm;
     _ZN4OHOS8Nearlink13DoInHidThreadERKNSt3__h8functionIFvvEEEm;
     _ZN4OHOS8Nearlink13DoInLisThreadERKNSt3__h8functionIFvvEEEm;
     _ZN4OHOS8Nearlink13DoInMcpThreadERKNSt3__h8functionIFvvEEEm;
