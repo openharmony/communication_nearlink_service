@@ -1226,11 +1226,9 @@ bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
 {
     RawAddress reportAddr = GetReportAddr(devAddr);
     bool isSingleEar = false;
-    int64_t startTime = 0;
-    /* 在 map 锁内完成“判定到期 + 置学成”的读改写，避免与 TWS 线程的清除动作相互覆盖 */
-    bool found = singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
-        [this, &isSingleEar, &startTime](std::string, SingleWearLearnInfo &info) {
-            startTime = info.singleWearStartTime;
+    // 在 map 锁内完成“判定到期 + 置学成”的读改写，避免与 TWS 线程的清除动作相互覆盖
+    singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+        [this, &isSingleEar](std::string, SingleWearLearnInfo &info) {
             if (info.learned) {
                 isSingleEar = true;
                 return;
@@ -1243,8 +1241,7 @@ bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
             info.learned = true;
             isSingleEar = true;
         });
-    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s, found:%{public}d, startTime:%{public}lld, result:%{public}d",
-        GetEncryptAddr(reportAddr.GetAddress()).c_str(), found, startTime, isSingleEar);
+    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
     return isSingleEar;
 }
 
