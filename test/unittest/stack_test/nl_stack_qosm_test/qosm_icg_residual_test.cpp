@@ -401,7 +401,7 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, IcbdDisconnectEventReportedAfterGroupSuccess)
 {
     ConnectToLabelStage(g_qosId);
     TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ICB, CM_ICB_SUCCESS);
-    EXPECT_EQ(g_connCbk[0].state, 0);
+    EXPECT_EQ(g_connCbk[0].qosId, 0);
 
     TestEstablishedCbk(g_qosId, g_lcid1, g_connHandle1, true);
     TestEstablishedCbk(g_qosId, g_lcid2, g_connHandle2, true);
@@ -440,7 +440,7 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, ConfigCallbackAccumulatesFailure)
     for (uint8_t i = 0; i < 6; i++) {
         SendConfigCbk(g_qosId, CM_ICB_SUCCESS, 2);
     }
-    EXPECT_EQ(g_paramCbk[0].state, 0);
+    EXPECT_EQ(g_paramCbk[0].qosId, 0);
 
     SendConfigCbk(g_qosId, CM_ICB_FAILED, 2);
     EXPECT_EQ(g_paramCbk[0].state, QOSM_PARAM_SETTED);
@@ -479,10 +479,10 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, SetupIcbPaths)
 {
     ConfigureIcg(g_qosId);
     SendLinkStateCbk(g_qosId, CM_ICB_STATE_IOB_CREATED, CM_ICB_SUCCESS, 0);
-    EXPECT_EQ(g_connCbk[0].state, 0);
+    EXPECT_EQ(g_connCbk[0].qosId, 0);
 
     SendLinkStateCbk(g_qosId, CM_ICB_STATE_IOB_CREATED, CM_ICB_SUCCESS, 1);
-    EXPECT_EQ(g_connCbk[0].state, 0);
+    EXPECT_EQ(g_connCbk[0].qosId, 0);
 
     SendLinkStateCbk(9, CM_ICB_STATE_IOB_CREATED, CM_ICB_SUCCESS, 1);
     EXPECT_EQ(g_connCbk[0].qosId, 9);
@@ -574,7 +574,7 @@ TEST_F(UT_QOSM_ICG_RESIDUAL_TEST, AddConnectionDuringGroupConnectIgnored)
     ConnectToLabelStage(g_qosId);
     TestLabelReportCbk(g_qosId, g_lcid1, g_connHandle1, true, false);
     TestAddConnection(g_qosId);
-    EXPECT_EQ(g_connCbk[0].state, 0);
+    EXPECT_EQ(g_connCbk[0].qosId, 0);
 }
 
 /*

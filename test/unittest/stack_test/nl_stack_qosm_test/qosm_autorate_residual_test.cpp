@@ -107,7 +107,7 @@ static void ConnectCallIcg(uint8_t qosId)
 }
 
 /*
- * @tc.desc: DSP重新上线时，处于参数更新中或建链中的ICG不做码率约束补发
+ * @tc.desc: DSP重新上线时，参数更新在途的ICG不做码率约束补发
  */
 TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, DspStatusSkipsBusyIcg)
 {
@@ -245,6 +245,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, UpgradeSkippedWhenNoHigherLevelAvailable)
 
     RequestUpgrade(g_qosId);
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
     EXPECT_EQ(g_timerParam[QOSM_TEST_UPGRADE_LABEL_TIMER].callback, nullptr);
 }
 
@@ -284,7 +285,8 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ExecuteDecisionTerminatesUpLevelWindow)
 }
 
 /*
- * @tc.desc: 外部码率变更请求携带未知目标档位时拒绝执行
+ * @tc.desc: 外部码率变更请求防御：未知目标档位或DSP关闭时拒绝执行；
+ *           同档位请求受理但不切档
  */
 TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ExecuteDecisionRejectsUnknownLevel)
 {
@@ -292,6 +294,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ExecuteDecisionRejectsUnknownLevel)
     EXPECT_FALSE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN,
         static_cast<uint16_t>(QOS_LEVEL_7 + 8)));
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
 
     QOSM_AutorateSetDspOn(false);
     EXPECT_FALSE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_UP, QOS_LEVEL_4));
@@ -300,6 +303,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, ExecuteDecisionRejectsUnknownLevel)
     EXPECT_TRUE(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN, QOS_LEVEL_3));
     EXPECT_EQ(g_timerParam[QOSM_TEST_DOWNGRADE_LABEL_TIMER].callback, nullptr);
     EXPECT_EQ(g_bitrateCbkCnt, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
 }
 
 /*
@@ -310,9 +314,11 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, UpdateEventCorrectsUnexpectedLabel)
     TestConnectIcg(g_qosId);
     TestUpdateParamCbk(g_qosId, g_lcid1, g_connHandle1, 4, CM_ICB_SUCCESS);
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
 
     TestUpdateParamCbk(g_qosId, g_lcid1, g_connHandle1, 2, CM_ICB_SUCCESS);
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
 
     TestUpdateParamCbk(g_qosId, g_lcid1, g_connHandle1, 6, CM_ICB_SUCCESS);
     EXPECT_EQ(g_updateParam.labelId, 4);
@@ -375,6 +381,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, UpdateEventGuards)
     SendUpdateStateCbk(g_qosId, CM_ICB_SUCCESS, 0);
     SendUpdateStateCbk(g_qosId, CM_ICB_FAILED, 1);
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
     EXPECT_EQ(g_bitrateCbkCnt, 0);
 }
 
@@ -637,6 +644,7 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, AutoRateMsgDispatchGuards)
     msg.msgType = 0x7F;
     QOSM_RecvAutoRateMsg(&msg);
     EXPECT_EQ(g_updateParam.labelId, 0);
+    EXPECT_EQ(g_updateParam.icbCnt, 0);
 }
 
 /*
