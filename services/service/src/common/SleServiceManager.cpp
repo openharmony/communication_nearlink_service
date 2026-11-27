@@ -75,6 +75,7 @@ const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
 const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
+const std::string EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE = "true";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
@@ -304,13 +305,6 @@ void SleServiceManager::RegisterDriverLoadCallback()
     }
 }
 
-static bool IsNearlinkDisallowedByEdm()
-{
-    bool isDisallowed = OHOS::system::GetBoolParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME, false);
-    HILOGI("get edm nearlink disallowed parameter: %{public}d", isDisallowed);
-    return isDisallowed;
-}
-
 void SleServiceManager::RegisterEdmSwitchCallback()
 {
     HILOGI("enter");
@@ -330,12 +324,10 @@ void SleServiceManager::RegisterEdmSwitchCallback()
 void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
 {
     HILOGI("enter");
-    // 参数变化后以参数当前值为准，避免依赖回调传入值的格式
-    if (!IsNearlinkDisallowedByEdm()) {
-        HILOGI("nearlink is not disallowed by edm, keep current switch state");
+    HILOGI("edm switch parameter changed, key = %{public}s, value = %{public}s", key, value);
+    if (strcmp(value, EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE.c_str()) != 0) {
         return;
     }
-    HILOGI("edm prohibits nearlink, key = %{public}s, value = %{public}s", key, value);
     SwitchCallerInfo callerInfo = GetCallerInfo();
     int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
     // 当前已是 OFF 时本次关断只压制目标态，SwitchToOffTask 按无需动作返回 INVALID_SWITCH_OPERATION
