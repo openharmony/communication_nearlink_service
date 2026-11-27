@@ -3176,6 +3176,102 @@ HWTEST_F(NearlinkTwsDeepTest, CodecDeInitRestore001, TestSize.Level1)
     EXPECT_TRUE(TwsSharedLibApi::GetInstance().Init());
 }
 
+/**
+ * @tc.name: SingleWearLearn001
+ * @tc.desc: 校验单耳佩戴学习：首次单耳上报开始计时，确认窗口内不判定，到期学成且重复上报不刷新计时
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn001, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    TwsWearStateData singleWear {};
+    singleWear.leftWear = static_cast<uint8_t>(TwsWearDetect::WORN);
+    singleWear.rightWear = static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+
+    // 首次单耳上报：记录起始时间，确认窗口内不判定单耳
+    service_->UpdateDeviceWearState(dev, singleWear);
+    TwsService::SingleWearLearnInfo info;
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_GT(info.singleWearStartTime, 0);
+    EXPECT_FALSE(info.learned);
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+
+    // 单耳重复上报：不刷新起始时间，保证确认窗口能到期
+    int64_t startTime = info.singleWearStartTime;
+    service_->UpdateDeviceWearState(dev, singleWear);
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_EQ(info.singleWearStartTime, startTime);
+
+    // 模拟单耳持续超过确认窗口：查询时学成并写回
+    info.singleWearStartTime = startTime - SINGLE_WEAR_CONFIRM_MS - 1;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), info);
+    EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_TRUE(info.learned);
+}
+
+/**
+ * @tc.name: SingleWearLearn002
+ * @tc.desc: 校验学习结果生命周期：入盒不清、明确双耳立即清除、双耳后摘下一只重新计时
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn002, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    // 预置已学成单耳
+    TwsService::SingleWearLearnInfo learned;
+    learned.singleWearStartTime = service_->GetTimeStamp() - SINGLE_WEAR_CONFIRM_MS - 1;
+    learned.learned = true;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), learned);
+    EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
+
+    // 两只都未佩戴（入盒/摘下）：学习结果保留
+    TwsWearStateData noneWear {};
+    noneWear.leftWear = static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+    noneWear.rightWear = static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+    service_->UpdateDeviceWearState(dev, noneWear);
+    EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
+
+    // 明确双耳：立即清除计时与学习结果
+    TwsWearStateData dualWear {};
+    dualWear.leftWear = static_cast<uint8_t>(TwsWearDetect::WORN);
+    dualWear.rightWear = static_cast<uint8_t>(TwsWearDetect::WORN);
+    service_->UpdateDeviceWearState(dev, dualWear);
+    TwsService::SingleWearLearnInfo info;
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_EQ(info.singleWearStartTime, 0);
+    EXPECT_FALSE(info.learned);
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+
+    // 双耳后摘下一只：重新计时，窗口内不判定单耳
+    TwsWearStateData singleWear {};
+    singleWear.leftWear = static_cast<uint8_t>(TwsWearDetect::WORN);
+    singleWear.rightWear = static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+    service_->UpdateDeviceWearState(dev, singleWear);
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_GT(info.singleWearStartTime, 0);
+    EXPECT_FALSE(info.learned);
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+}
+
+/**
+ * @tc.name: SingleWearLearn003
+ * @tc.desc: 校验系统时间回拨保护：起始时间在未来时保守返回 false 且不置学成
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn003, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    TwsService::SingleWearLearnInfo info;
+    info.singleWearStartTime = service_->GetTimeStamp() + 60000;
+    info.learned = false;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), info);
+
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_FALSE(info.learned);
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

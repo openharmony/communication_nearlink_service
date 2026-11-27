@@ -124,6 +124,9 @@ public:
 
     virtual bool TwsIsDeviceWearing(const RawAddress &devAddr) = 0;
 
+    /* 查询是否已学为单耳佩戴模式（单耳状态持续足够久） */
+    virtual bool TwsIsSingleEarMode(const RawAddress &devAddr) = 0;
+
     virtual int TwsGetWearDetectionState(const RawAddress &devAddr) = 0;
 
     virtual void GetTwsAudioDelay(const RawAddress &devAddr, uint32_t &delayValue) = 0;

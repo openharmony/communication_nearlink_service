@@ -3183,6 +3183,15 @@ void ASCService::DeviceReprotDelayCheck(const RawAddress& device)
 
     if (cdsmList.size() > 1) {
         if (!IsConnected(coSetDevice)) {
+            ProfileTws *twsService = static_cast<ProfileTws *>(
+                SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_TWS));
+            if (twsService != nullptr && twsService->TwsIsSingleEarMode(device)) {
+                /* 已学为单耳佩戴：对端不会连接，不再等待，直接上报 */
+                HILOGI("[ASCService]DeviceReprotDelayCheck %{public}s single ear mode, report now",
+                    GetEncryptAddr(device.GetAddress()).c_str());
+                DoDeviceConnectedReprot(device);
+                return;
+            }
             StartConnRptDelayTimer(device);
             SetConnRptDelayingFlag(device, true);
             return;
