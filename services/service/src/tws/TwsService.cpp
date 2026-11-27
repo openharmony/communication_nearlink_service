@@ -1523,7 +1523,7 @@ void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const 
 
     bool learned = false;
     bool found = singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
-        [this, &current, &learned](std::string addr, SingleWearLearnInfo &info) {
+        [this, &current, &learned](std::string, SingleWearLearnInfo &info) {
             if (IsDualWear(current)) {
                 // 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果
                 info.singleWearStartTime = 0;
@@ -1531,10 +1531,6 @@ void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const 
             } else if (IsSingleWear(current) && info.singleWearStartTime == 0) {
                 // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
                 info.singleWearStartTime = GetTimeStamp();
-            } else {
-                // 两只都未佩戴：singleWearStartTime 和 learned 都不动
-                HILOGD("[Tws Service]:single wear learn no change, addr:%{public}s",
-                    GetEncryptAddr(addr).c_str());
             }
             learned = info.learned;
         });
