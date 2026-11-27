@@ -75,6 +75,8 @@ const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
 const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
+constexpr int32_t EDM_WATCH_RETRY_DELAY_MS = 1000;
+const std::string EDM_WATCH_RETRY_TASK_NAME = "edm_watch_retry";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
@@ -147,6 +149,8 @@ struct SleServiceManager::impl {
     std::mutex initializedMutex_ {};
     bool isInitialized_ = false; // guarded by initializedMutex_
     std::condition_variable initializedConditionVariable_ {};
+    std::atomic<bool> isEdmWatchRegistered_ = false;
+    std::atomic<bool> isEdmWatchRetried_ = false;
     void WaitServiceManagerInitializeComplete(void);
     SLE_DISALLOW_COPY_AND_ASSIGN(impl);
 };
@@ -314,6 +318,12 @@ static bool IsNearlinkDisallowedByEdm()
 void SleServiceManager::RegisterEdmSwitchCallback()
 {
     HILOGI("enter");
+    // 服务已停止时不再注册，避免取消不掉的延迟重试在停止后把监听注册回去
+    NL_CHECK_RETURN(GetSysState() == SYS_STATE_STARTED, "service is not started, skip edm watch register");
+    if (pimpl->isEdmWatchRegistered_.load()) {
+        HILOGI("edm switch parameter watcher is already registered");
+        return;
+    }
     auto edmSwitchChangeCallback = [](const char *key, const char *value, void *context) {
         if (key == nullptr || value == nullptr) {
             HILOGE("Invalid key or value");
@@ -324,6 +334,34 @@ void SleServiceManager::RegisterEdmSwitchCallback()
     int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
     if (ret != 0) {
         HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
+        RetryRegisterEdmSwitchCallback();
+        return;
+    }
+    pimpl->isEdmWatchRegistered_.store(true);
+}
+
+void SleServiceManager::RetryRegisterEdmSwitchCallback()
+{
+    if (pimpl->isEdmWatchRetried_.exchange(true)) {
+        HILOGW("edm switch parameter watcher has been retried, give up");
+        return;
+    }
+    // 参数服务尚未就绪属可恢复失败，延迟重试一次；任务具名以便服务停止时取消
+    ThreadUtil::GetInstance().PostTask(THREAD_ID_EDM,
+        []() { SleServiceManager::GetInstance()->RegisterEdmSwitchCallback(); },
+        EDM_WATCH_RETRY_DELAY_MS, EDM_WATCH_RETRY_TASK_NAME);
+}
+
+void SleServiceManager::DeregisterEdmSwitchCallback() const
+{
+    ThreadUtil::GetInstance().RemoveTask(THREAD_ID_EDM, EDM_WATCH_RETRY_TASK_NAME);
+    pimpl->isEdmWatchRetried_.store(false);
+    if (!pimpl->isEdmWatchRegistered_.exchange(false)) {
+        return;
+    }
+    int ret = RemoveParameterWatcher(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), nullptr, nullptr);
+    if (ret != 0) {
+        HILOGE("RemoveParameterWatcher for edm failed, ret(%{public}d)", ret);
     }
 }
 
@@ -336,21 +374,26 @@ void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *v
         return;
     }
     HILOGI("edm prohibits nearlink, key = %{public}s, value = %{public}s", key, value);
-    // 本函数运行在参数监听线程，DisableToOff 会投递到服务管理线程并等待结果，不可切线程后再调用
-    CloseSwitchByEdm();
+    // 参数回调线程不可阻塞等待关断结果，转投 EDM 专用串行队列执行
+    DoInEdmThread([this]() { CloseSwitchByEdm(); });
 }
 
 void SleServiceManager::CloseSwitchByEdm() const
 {
     HILOGI("enter");
+    NL_CHECK_RETURN(pimpl->stateMachine_ != nullptr, "stateMachine_ is nullptr");
     SleStateID currentState = GetState(ADAPTER_SLE);
-    if (currentState == SleStateID::STATE_TURN_OFF) {
+    SleStateID targetState = pimpl->stateMachine_->GetNextTargetState();
+    // EDM 禁止优先级最高：当前态与目标态都为 OFF 才跳过，避免已写下的 ON 目标把开关拉起
+    if (currentState == SleStateID::STATE_TURN_OFF && targetState == SleStateID::STATE_TURN_OFF) {
         HILOGI("nearlink is already turned off, no need to close by edm");
         return;
     }
     SwitchCallerInfo callerInfo = GetCallerInfo();
-    if (DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo) != NL_NO_ERROR) {
-        HILOGE("close nearlink by edm failed");
+    int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
+    // 当前已是 OFF 时本次关断只压制目标态，SwitchToOffTask 按无需动作返回 INVALID_SWITCH_OPERATION
+    if (ret != NL_NO_ERROR && ret != NL_ERR_INVALID_SWITCH_OPERATION) {
+        HILOGE("close nearlink by edm failed, ret(%{public}d)", ret);
     }
 }
 
@@ -420,6 +463,7 @@ bool SleServiceManager::AdapterStop() const
     HILOGI("AdapterStop start");
     ProfileServiceManager::Uninitialize();
     DeregisterDliResetCallback();
+    DeregisterEdmSwitchCallback();
     ServiceManagerPluginLoader::GetInstance()->CollaborationProc(CollaborationProcType::COLLABORATION_PROC_DEINIT);
     slem_close();
     HILOGI("slem closed");
@@ -830,6 +874,11 @@ int32_t SleServiceManager::SwitchToHalfTask(
         "reason(%{public}s), transport(%{public}s)", __FUNCTION__, __LINE__, callingName.c_str(),
         GetStateString(state).c_str(), reasonString.c_str(), GetTransportString(transport).c_str());
     if (state == SleStateID::STATE_TURN_OFF && IsSleSwitchRestricted()) {
+        return NL_ERR_INVALID_SWITCH_OPERATION;
+    }
+    // EDM 禁止优先级最高，中间态也不受理半开请求，避免目标态与开关参数被改写为半开
+    if (IsNearlinkDisallowedByEdm()) {
+        HILOGW("nearlink is disallowed by edm, switch to half is not allowed");
         return NL_ERR_INVALID_SWITCH_OPERATION;
     }
     pimpl->SetTargetState(SleStateID::STATE_TURN_HALF);
