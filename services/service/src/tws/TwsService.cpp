@@ -1521,22 +1521,28 @@ void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const 
         return;
     }
 
-    SingleWearLearnInfo info {};
-    (void)singleWearLearnMap_.GetValue(reportAddr.GetAddress(), info);
-    if (IsDualWear(current)) {
-        // 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果
-        info.singleWearStartTime = 0;
-        info.learned = false;
-    } else if (IsSingleWear(current)) {
-        // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
-        if (info.singleWearStartTime == 0) {
+    bool found = singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+        [this, &current](std::string, SingleWearLearnInfo &info) {
+            if (IsDualWear(current)) {
+                // 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果
+                info.singleWearStartTime = 0;
+                info.learned = false;
+            } else if (IsSingleWear(current) && info.singleWearStartTime == 0) {
+                // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
+                info.singleWearStartTime = GetTimeStamp();
+            }
+            // 两只都未佩戴：singleWearStartTime 和 learned 都不动
+        });
+    if (!found) {
+        // 首次上报也要建立条目，保持原有行为
+        SingleWearLearnInfo info {};
+        if (IsSingleWear(current)) {
             info.singleWearStartTime = GetTimeStamp();
         }
+        singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
     }
-    // 两只都未佩戴：singleWearStartTime 和 learned 都不动
-    HILOGI("[Tws Service]:single wear learn, addr:%{public}s, startTime:%{public}lld, learned:%{public}d",
-        GetEncryptAddr(reportAddr.GetAddress()).c_str(), info.singleWearStartTime, info.learned);
-    singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
+    HILOGD("[Tws Service]:single wear learn updated, addr:%{public}s",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str());
 }
 
 bool TwsService::IsActiveDeviceNow(const RawAddress &devAddr)
