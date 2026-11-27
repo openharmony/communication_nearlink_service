@@ -329,28 +329,29 @@ void SleServiceManager::RegisterEdmSwitchCallback()
 
 void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
 {
-    HILOGI("enter, key = %{public}s, value = %{public}s", key, value);
+    HILOGI("enter");
     // 参数变化后以参数当前值为准复核，避免依赖回调传入值的格式
     if (!IsNearlinkDisallowedByEdm()) {
         HILOGI("nearlink is not disallowed by edm, keep current switch state");
         return;
     }
+    HILOGI("edm prohibits nearlink, key = %{public}s, value = %{public}s", key, value);
     // 本函数运行在参数监听线程，DisableToOff 会投递到服务管理线程并等待结果，不可切线程后再调用
     CloseSwitchByEdm();
 }
 
 void SleServiceManager::CloseSwitchByEdm() const
 {
+    HILOGI("enter");
     SleStateID currentState = GetState(ADAPTER_SLE);
     if (currentState == SleStateID::STATE_TURN_OFF) {
         HILOGI("nearlink is already turned off, no need to close by edm");
         return;
     }
-    HILOG_COMM_INFO("[%{public}s:%{public}d]edm prohibits nearlink, close switch, state(%{public}s)",
-        __FUNCTION__, __LINE__, GetStateString(static_cast<int>(currentState)).c_str());
     SwitchCallerInfo callerInfo = GetCallerInfo();
-    int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
-    HILOGI("close nearlink by edm finished, ret: %{public}d", ret);
+    if (DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo) != NL_NO_ERROR) {
+        HILOGE("close nearlink by edm failed");
+    }
 }
 
 bool SleServiceManager::StartTask()
