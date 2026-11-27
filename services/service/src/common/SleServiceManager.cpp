@@ -313,7 +313,7 @@ void SleServiceManager::RegisterEdmSwitchCallback()
             HILOGE("Invalid key or value");
             return;
         }
-        SleServiceManager::GetInstance()->EdmSwitchDisallowedChange(key, value);
+        SleServiceManager::GetInstance()->EdmDisallowedStatusChange(key, value);
     };
     int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
     if (ret != 0) {
@@ -321,7 +321,7 @@ void SleServiceManager::RegisterEdmSwitchCallback()
     }
 }
 
-void SleServiceManager::EdmSwitchDisallowedChange(const char *key, const char *value)
+void SleServiceManager::EdmDisallowedStatusChange(const char *key, const char *value)
 {
     HILOGI("enter");
     HILOGI("edm switch parameter changed, key = %{public}s, value = %{public}s", key, value);
