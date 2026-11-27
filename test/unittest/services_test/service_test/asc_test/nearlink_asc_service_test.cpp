@@ -1669,10 +1669,19 @@ HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_003, TestSize.Level1)
     SetMockTwsSingleEarMode(true);
     asc->DeviceReprotDelayCheck(device);
     EXPECT_EQ(false, asc->IsConnRptDelaying(device));
-    EXPECT_EQ(true, NL_SLE_ASC_CONNECTED == asc->GetASCStatus(device));
+    // 直接上报后发起建流，状态推进到流创建中
+    EXPECT_EQ(NL_SLE_ASC_CREATING, asc->GetASCStatus(device));
 
+    // 负向对照：关掉单耳标志应进入延迟，证明上面的直接上报确实来自单耳分支
     SetMockTwsSingleEarMode(false);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(true, asc->IsConnRptDelaying(device));
+
+    // 停掉 2s 延迟定时器并清理标志，避免超时回调影响后续用例
+    asc->StopConnRptDelayTimer(device);
+    asc->SetConnRptDelayingFlag(device, false);
     SetMockCdsmCoMemberEnabled(false);
+    delete asc;
     HILOGI("DeviceReprotDelayCheck_003 end");
 }
 
@@ -1694,12 +1703,14 @@ HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_004, TestSize.Level1)
     SetMockTwsSingleEarMode(false);
     asc->DeviceReprotDelayCheck(device);
     EXPECT_EQ(true, asc->IsConnRptDelaying(device));
-    EXPECT_EQ(false, NL_SLE_ASC_CONNECTED == asc->GetASCStatus(device));
+    // 未上报，状态停留在 STARTED
+    EXPECT_EQ(NL_SLE_ASC_STARTED, asc->GetASCStatus(device));
 
     // 停掉 2s 延迟定时器，避免超时回调影响后续用例
     asc->StopConnRptDelayTimer(device);
     asc->SetConnRptDelayingFlag(device, false);
     SetMockCdsmCoMemberEnabled(false);
+    delete asc;
     HILOGI("DeviceReprotDelayCheck_004 end");
 }
 

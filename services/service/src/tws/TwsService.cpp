@@ -1241,7 +1241,8 @@ bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
             info.learned = true;
             isSingleEar = true;
         });
-    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
+    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s, isSingleEar:%{public}d",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str(), isSingleEar);
     return isSingleEar;
 }
 

@@ -116,7 +116,7 @@ constexpr int TWS_SERVICE_SSAP_STATE_CONNECTED = 71;
 constexpr int DOUBLE_REMOVE_CHECK_TIME = 2000; // 2s
 constexpr int MAX_RESUME_PLAY_TIME_SIMPLE = 180000L; // 180s
 
-/* 单耳佩戴学习：单耳状态持续该时长后确认为单耳佩戴 */
+/* 单耳佩戴学习：自首次检测到单耳起累计该时长即确认为单耳佩戴；中途入盒不重置计时，仅明确双耳才清零 */
 constexpr int64_t SINGLE_WEAR_CONFIRM_MS = 10000; // 10s
 
 constexpr int NL_SLE_ASC_STATE_STARTED = 1; // 1 is started, 0 is not started
