@@ -144,7 +144,6 @@ public:
     uint8_t GetVirtualAutoSwitch(const RawAddress &devAddr);
     void SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue);
     void UpdateVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue);
-    void SetVirtualAutoSwitchInner(const RawAddress &devAddr, uint8_t switchValue);
     void RecoverDataFromConf(const RawAddress &devAddr);
     RawAddress GetPrimaryAddr(const RawAddress &device);
     void TwsServiceSendReqInner(const TwsMessage &event);
@@ -214,6 +213,7 @@ private:
     uint8_t GetScenesFromQoS(uint8_t qosId);
     void SetVirtualAutoConnectTypeInner(const RawAddress &devAddr, int32_t connType, int32_t businessType);
     void SendVirtualAutoConnectType(const RawAddress &devAddr);
+    void SetVirtualAutoSwitchInner(const RawAddress &devAddr, uint8_t switchValue);
 
     void UpdateClientState(const RawAddress &device, int newState);
     void AddToCacheMessage(const RawAddress &devAddr, TwsHiBoxMsgType msgType);
