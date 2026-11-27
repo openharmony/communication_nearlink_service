@@ -48,6 +48,9 @@ public:
      */
     void ResetMediaStateOnAllDevicesDisconnected();
 
+    /**
+     * @brief 佩戴检测触发播放/暂停，只控制top应用的AVSessionController，其他session不感知
+     */
     void SendKeyEventByWearDetection(const RawAddress &device, uint8_t key);
     void PostMediaEvent(const McpMessage &event);
     void LoadMediaSo() const;

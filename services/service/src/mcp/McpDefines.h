@@ -20,6 +20,7 @@
 constexpr uint8_t MCP_INSTANCE_ID = 0xFF;   // 此为媒体播放控制服务中的媒体实例标识必选字段，当前协议并未明确规定使用，值为模块内开发自定义
 
 /* MCP event */
+constexpr int MCP_EVT_INVALID = -1;
 constexpr int MCP_EVT_STARTUP = 1;
 constexpr int MCP_EVT_SHUTDOWN = 2;
 constexpr int MCP_EVT_PLAY = 3;
