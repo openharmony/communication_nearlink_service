@@ -1295,6 +1295,14 @@ void SleServiceManager::WaitForAllSwitchDependency()
 
 void SleServiceManager::InitializeAfterAllDependencyOn()
 {
+    std::string edmParamStr = OHOS::system::GetParameter(
+        EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME, "false");
+    if (edmParamStr == EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE) {
+        HILOGW("EDM disallowed nearlink");
+        UnloadSa::GetInstance().UnloadNearlinkSa();
+        return;
+    }
+
     HILOG_COMM_INFO("[%{public}s:%{public}d] enter", __FUNCTION__, __LINE__);
     // Sle all dependency is ready, clear it.
     switchDependency_ = nullptr;
