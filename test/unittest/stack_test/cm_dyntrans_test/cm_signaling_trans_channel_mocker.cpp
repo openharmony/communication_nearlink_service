@@ -54,7 +54,10 @@ uint32_t CM_SignalingTransChanReleaseReqSend(uint16_t lcid, CM_SignalingTransCha
         return CM_FAIL;
     }
     EXPECT_EQ(CM_TRANS_CHANNEL_IS_DYNAMIC(req->srcTcid), true);
-    EXPECT_EQ(CM_TRANS_CHANNEL_IS_DYNAMIC(req->dstTcid), true);
+    // 对端标识在未完成建立即释放的场景下未回填(0)，仅校验已回填值须在动态范围
+    if (req->dstTcid != 0) {
+        EXPECT_EQ(CM_TRANS_CHANNEL_IS_DYNAMIC(req->dstTcid), true);
+    }
     return CM_SUCCESS;
 }
 

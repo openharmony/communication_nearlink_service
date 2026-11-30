@@ -23,10 +23,13 @@ extern "C" {
 #endif
 
 void DLI_SetDisconnectIsNoNeedAtOnce(bool atOnce);
+void DLI_SetIcbStubRet(uint32_t ret);
 const DLI_CbkLineStru *DLI_GetCbk(void);
 uint8_t DLI_GetCbkSize(void);
 const DLI_CbkLineStru *DLI_GetDisconectCbk(void);
 uint8_t DLI_GetDisconnectCbkSize(void);
+const DLI_CbkLineStru *DLI_GetIcbCbk(void);
+uint8_t DLI_GetIcbCbkSize(void);
 
 #ifdef __cplusplus
 }
