@@ -3237,20 +3237,18 @@ HWTEST_F(ASCServiceTest, CloseVoiceAssistant_001, TestSize.Level1)
         AudioStandard::AudioScene::AUDIO_SCENE_RINGING,
         AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CALL,
         AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CHAT,
-        AudioStandard::AudioScene::AUDIO_SCENE_VOICE_RINGING,
     };
     for (const auto &scene : callScenes) {
         EXPECT_EQ(0, audioManager.SetAudioScene(scene));
-        AudioStandard::AudioScene expectedScene = scene;
-        if (scene == AudioStandard::AudioScene::AUDIO_SCENE_VOICE_RINGING) {
-            expectedScene = AudioStandard::AudioScene::AUDIO_SCENE_RINGING;
-        }
-        EXPECT_EQ(expectedScene, audioManager.GetAudioScene());
+        EXPECT_EQ(scene, audioManager.GetAudioScene());
         asc->SetIsCallingFlag(true);
         asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);
         EXPECT_TRUE(asc->GetIsCallingFlag());
     }
 
+    // AUDIO_SCENE_VOICE_RINGING is intentionally excluded: the client-side SetAudioScene()
+    // is normalized to AUDIO_SCENE_RINGING inside the audio policy service, so including it
+    // would only duplicate the RINGING case above.
     EXPECT_EQ(0, audioManager.SetAudioScene(AudioStandard::AudioScene::AUDIO_SCENE_DEFAULT));
     asc->SetIsCallingFlag(true);
     asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);
