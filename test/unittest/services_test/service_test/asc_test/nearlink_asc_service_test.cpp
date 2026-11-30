@@ -660,6 +660,42 @@ HWTEST_F(ASCServiceTest, GenerateChannelInfo_002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: GenerateChannelInfo_003
+ * @tc.desc: 合作集尚未起播时单链路清除当前标记，后续双链路仍可正常生成并清除双方标记
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, GenerateChannelInfo_003, TestSize.Level1)
+{
+    HILOGI("GenerateChannelInfo_003 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    RawAddress coDevice = RawAddress(coDeviceStr);
+    asc->AddConnectDevices(device);
+    asc->AddConnectDevices(coDevice);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+    asc->SetASCStatus(coDevice, NL_SLE_ASC_ADD_DATA_PATH);
+    AscQosmInfo info {};
+    asc->SaveStreamQosmInfo(device, info);
+    asc->SaveStreamQosmInfo(coDevice, info);
+
+    std::string singleChannelInfo = asc->GenerateChannelInfo(device, NL_SLE_ASC_CONTROL_CMD_START);
+    EXPECT_EQ(false, singleChannelInfo.empty());
+    EXPECT_NE(std::string::npos, singleChannelInfo.find(",1,"));
+    EXPECT_EQ(false, asc->IsQosmInfoUpdated(device));
+    EXPECT_EQ(true, asc->IsQosmInfoUpdated(coDevice));
+
+    asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
+    std::string dualChannelInfo = asc->GenerateChannelInfo(coDevice, NL_SLE_ASC_CONTROL_CMD_START);
+    EXPECT_EQ(false, dualChannelInfo.empty());
+    EXPECT_NE(std::string::npos, dualChannelInfo.find(",2,"));
+    EXPECT_EQ(false, asc->IsQosmInfoUpdated(device));
+    EXPECT_EQ(false, asc->IsQosmInfoUpdated(coDevice));
+
+    delete asc;
+    HILOGI("GenerateChannelInfo_003 end");
+}
+
+/**
  * @tc.name: SetAudioDisconnInfo_001
  * @tc.desc: SetAudioDisconnInfo
  * @tc.type: FUNC

@@ -985,10 +985,8 @@ std::string ASCService::GenerateChannelInfo(const RawAddress& device, int cmd)
                 SetQosmInfoUpdateFlag(coSetDevice, false);
             }
         } else {
-            // 没有合作集，单耳上报完链路信息后就清除标记位
-            RawAddress coSetDevice {};
-            bool isCoSetDeviceExist = IsCoSetDeviceExist(device, coSetDevice);
-            if (!isCoSetDeviceExist && IsQosmInfoUpdated(device)) {
+            // 没有合作集或单耳连接场景，单链路信息已生成，清除当前设备的参数更新标记
+            if (IsQosmInfoUpdated(device)) {
                 SetQosmInfoUpdateFlag(device, false);
             }
         }
