@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -811,10 +811,7 @@ void SleCloudPairService::EnableVirtualAutoSwitch(const RawAddress &reportAddr)
         NL_CHECK_RETURN(twsService, "twsService is null");
         std::vector<std::string> membersAddr = value->GetMembersAddr();
         for (auto member : membersAddr) {
-            TwsClientData virtualData;
-            virtualData.peerAddr_ = RawAddress(member);
-            virtualData.autoConnSwitch_ = static_cast<uint8_t>(TwsAutoConnSwitch::ON);
-            twsService->UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUTO_CONN_SWITCH), virtualData);
+            twsService->UpdateVirtualAutoSwitch(RawAddress(member), static_cast<uint8_t>(TwsAutoConnSwitch::ON));
             HILOGI("[CLOUD PAIR] device : %{public}s enable auto switch", GetEncryptAddr(member).c_str());
         }
     });

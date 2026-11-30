@@ -178,6 +178,17 @@ void TwsService::PostEvent(const TwsMessage &event)
 void TwsService::ResetVirtualAutoSwitch(const RawAddress &devAddr)
 {}
 
+uint8_t TwsService::GetVirtualAutoSwitch(const RawAddress &devAddr)
+{
+    return 0;
+}
+
+void TwsService::SetVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
+{}
+
+void TwsService::UpdateVirtualAutoSwitch(const RawAddress &devAddr, uint8_t switchValue)
+{}
+
 void TwsService::RecoverDataFromConf(const RawAddress &devAddr)
 {}
 
