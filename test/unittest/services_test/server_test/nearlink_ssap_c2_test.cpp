@@ -260,17 +260,19 @@ void *CreateC2SsapServerProfile()
     return g_serverLatest;
 }
 
-// 服务实例进程内常驻: 构造会向管理器登记系统状态观察者, 按既有惯例不随用例析构
+// 服务实例由夹具显式创建与释放: 不放函数内静态对象, 避免进程退出阶段
+// 静态析构调用已析构的管理器单例
+NearlinkSsapClientServer *g_ssapClientServer = nullptr;
+NearlinkSsapServerServer *g_ssapServerServer = nullptr;
+
 NearlinkSsapClientServer &ClientServer()
 {
-    static NearlinkSsapClientServer instance;
-    return instance;
+    return *g_ssapClientServer;
 }
 
 NearlinkSsapServerServer &ServerServer()
 {
-    static NearlinkSsapServerServer instance;
-    return instance;
+    return *g_ssapServerServer;
 }
 } // namespace
 
@@ -287,15 +289,24 @@ void NearlinkSsapC2Test::SetUpTestCase()
     NearlinkAccessTokenMock::SetNativeTokenInfo();
     SetTestProfileCreator(PROFILE_NAME_SSAP_CLIENT, CreateC2SsapClientProfile);
     SetTestProfileCreator(PROFILE_NAME_SSAP_SERVER, CreateC2SsapServerProfile);
+    RecreateTestProfileServices();
+    g_clientProfile = g_clientLatest;
+    g_serverProfile = g_serverLatest;
+    g_ssapClientServer = new NearlinkSsapClientServer();
+    g_ssapServerServer = new NearlinkSsapServerServer();
 }
 
 void NearlinkSsapC2Test::TearDownTestCase()
 {
+    delete g_ssapClientServer;
+    g_ssapClientServer = nullptr;
+    delete g_ssapServerServer;
+    g_ssapServerServer = nullptr;
+    ClearTestProfileServices();
 }
 
 void NearlinkSsapC2Test::SetUp()
 {
-    RecreateTestProfileServices();
     g_clientProfile = g_clientLatest;
     g_serverProfile = g_serverLatest;
     g_clientProfile->registerAppIdRet = C2_APP_ID;

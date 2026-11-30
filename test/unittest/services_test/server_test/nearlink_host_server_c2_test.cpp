@@ -369,6 +369,7 @@ void ResetStateReport()
 class NearlinkHostServerC2Test : public testing::Test {
 public:
     static void SetUpTestCase();
+    static void TearDownTestCase();
     void SetUp();
     void TearDown();
 
@@ -384,6 +385,8 @@ void NearlinkHostServerC2Test::SetUpTestCase()
     NearlinkAccessTokenMock::SetNativeTokenInfo();
     g_adapter = std::make_shared<TestSleAdapter>();
     SetTestProfileCreator(PROFILE_NAME_BAS, CreateC2BasProfile);
+    RecreateTestProfileServices();
+    g_basProfile = g_basLatest;
     g_hostObserver = new FakeHostObserver();
     g_batteryObserver = new FakeBatteryObserver();
     g_peripheralObserver = new FakePeripheralObserver();
@@ -392,10 +395,16 @@ void NearlinkHostServerC2Test::SetUpTestCase()
     NearlinkHostServer::GetInstance()->RegisterSlePeripheralCallback(g_peripheralObserver);
 }
 
+void NearlinkHostServerC2Test::TearDownTestCase()
+{
+    ClearTestProfileServices();
+}
+
 void NearlinkHostServerC2Test::SetUp()
 {
-    RecreateTestProfileServices();
     g_basProfile = g_basLatest;
+    g_basProfile->getBatteryCount = 0;
+    g_basProfile->registerDeviceObserverCount = 0;
     g_adapter->ResetCounters();
     g_adapter->boolRet = true;
     g_adapter->profileConnState = static_cast<int>(SleConnectState::CONNECTED);

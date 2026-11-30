@@ -271,28 +271,31 @@ void *CreateC2TwsProfile()
     return g_twsLatest;
 }
 
+// 服务实例由夹具显式创建与释放: 不放函数内静态对象, 避免进程退出阶段
+// 静态析构调用已析构的管理器单例
+NearlinkCdsmClientServer *g_cdsmServer = nullptr;
+NearlinkASCServer *g_ascServer = nullptr;
+NearlinkTwsClientServer *g_twsServer = nullptr;
+NearlinkCloudPairServer *g_cloudServer = nullptr;
+
 NearlinkCdsmClientServer &CdsmServer()
 {
-    static NearlinkCdsmClientServer instance;
-    return instance;
+    return *g_cdsmServer;
 }
 
 NearlinkASCServer &AscServer()
 {
-    static NearlinkASCServer instance;
-    return instance;
+    return *g_ascServer;
 }
 
 NearlinkTwsClientServer &TwsServer()
 {
-    static NearlinkTwsClientServer instance;
-    return instance;
+    return *g_twsServer;
 }
 
 NearlinkCloudPairServer &CloudServer()
 {
-    static NearlinkCloudPairServer instance;
-    return instance;
+    return *g_cloudServer;
 }
 
 NearlinkCloudPairDevice MakeCloudDevice()
@@ -306,10 +309,11 @@ NearlinkCloudPairDevice MakeCloudDevice()
     return device;
 }
 
+NearlinkSleDataTransferServer *g_dtServer = nullptr;
+
 NearlinkSleDataTransferServer &DtServer()
 {
-    static NearlinkSleDataTransferServer instance;
-    return instance;
+    return *g_dtServer;
 }
 
 } // namespace
@@ -328,18 +332,43 @@ void NearlinkProfileServersC2Test::SetUpTestCase()
     SetTestProfileCreator(PROFILE_NAME_CDSM, CreateC2CdsmProfile);
     SetTestProfileCreator(PROFILE_NAME_ASC, CreateC2AscProfile);
     SetTestProfileCreator(PROFILE_NAME_TWS, CreateC2TwsProfile);
-}
-
-void NearlinkProfileServersC2Test::TearDownTestCase()
-{
-}
-
-void NearlinkProfileServersC2Test::SetUp()
-{
     RecreateTestProfileServices();
     g_cdsmProfile = g_cdsmLatest;
     g_ascProfile = g_ascLatest;
     g_twsProfile = g_twsLatest;
+    g_cdsmServer = new NearlinkCdsmClientServer();
+    g_ascServer = new NearlinkASCServer();
+    g_twsServer = new NearlinkTwsClientServer();
+    g_cloudServer = new NearlinkCloudPairServer();
+    g_dtServer = new NearlinkSleDataTransferServer();
+}
+
+void NearlinkProfileServersC2Test::TearDownTestCase()
+{
+    delete g_cdsmServer;
+    g_cdsmServer = nullptr;
+    delete g_ascServer;
+    g_ascServer = nullptr;
+    delete g_twsServer;
+    g_twsServer = nullptr;
+    delete g_cloudServer;
+    g_cloudServer = nullptr;
+    delete g_dtServer;
+    g_dtServer = nullptr;
+    ClearTestProfileServices();
+}
+
+void NearlinkProfileServersC2Test::SetUp()
+{
+    g_cdsmProfile = g_cdsmLatest;
+    g_ascProfile = g_ascLatest;
+    g_twsProfile = g_twsLatest;
+    g_cdsmProfile->registerCount = 0;
+    g_cdsmProfile->deregisterCount = 0;
+    g_cdsmProfile->handleCount = 0;
+    g_ascProfile->registerCount = 0;
+    g_ascProfile->stopSinkCount = 0;
+    g_twsProfile->fillStreamData = true;
 }
 
 void NearlinkProfileServersC2Test::TearDown()
