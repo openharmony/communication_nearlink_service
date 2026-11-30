@@ -128,8 +128,6 @@ HWTEST_F(NearlinkUtilsTest, TestGetReasonString001, TestSize.Level1)
     EXPECT_EQ(ReasonString, "SYS_RESET_TRIGGERED(8)");
     ReasonString = GetReasonString(static_cast<int>(SleEventType::SYS_FACTORY_RESET_TRIGGERED));
     EXPECT_EQ(ReasonString, "SYS_FACTORY_RESET_TRIGGERED(9)");
-    ReasonString = GetReasonString(static_cast<int>(SleEventType::EDM_TRIGGERED));
-    EXPECT_EQ(ReasonString, "EDM_TRIGGERED(10)");
     ReasonString = GetReasonString(static_cast<int>(100));
     EXPECT_EQ(ReasonString, "Unknown");
     HILOGI("TestGetReasonString001 end.");

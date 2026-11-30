@@ -136,7 +136,6 @@ enum class SleEventType : int {
     SYS_STOP_TRIGGERED,
     SYS_RESET_TRIGGERED,
     SYS_FACTORY_RESET_TRIGGERED,
-    EDM_TRIGGERED,
 };
 
 enum class SleConnectState : int {

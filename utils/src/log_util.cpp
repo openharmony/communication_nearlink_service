@@ -100,8 +100,6 @@ std::string GetReasonString(int stateChangeReason)
             return "SYS_RESET_TRIGGERED(8)";
         case static_cast<int>(SleEventType::SYS_FACTORY_RESET_TRIGGERED):
             return "SYS_FACTORY_RESET_TRIGGERED(9)";
-        case static_cast<int>(SleEventType::EDM_TRIGGERED):
-            return "EDM_TRIGGERED(10)";
         default:
             return "Unknown";
     }

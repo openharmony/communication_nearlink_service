@@ -75,7 +75,6 @@ const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
 const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
-const std::string EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE = "true";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
@@ -302,36 +301,6 @@ void SleServiceManager::RegisterDriverLoadCallback()
     int ret = WatchParameter(PARAM_NAME_FOR_STEP_MPXX_DIR_MODE, driverLoadStatsChangeCallback, nullptr);
     if (ret != 0) {
         HILOGE("WatchParameter failed, ret(%{public}d)", ret);
-    }
-}
-
-void SleServiceManager::RegisterEdmSwitchCallback()
-{
-    HILOGI("enter");
-    auto edmSwitchChangeCallback = [](const char *key, const char *value, void *context) {
-        if (key == nullptr || value == nullptr) {
-            HILOGE("Invalid key or value");
-            return;
-        }
-        SleServiceManager::GetInstance()->EdmDisallowedStatusChange(value);
-    };
-    int ret = WatchParameter(EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME.c_str(), edmSwitchChangeCallback, nullptr);
-    if (ret != 0) {
-        HILOGE("WatchParameter for edm failed, ret(%{public}d)", ret);
-    }
-}
-
-void SleServiceManager::EdmDisallowedStatusChange(const std::string &value)
-{
-    HILOGI("enter");
-    if (value != EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE) {
-        return;
-    }
-    SwitchCallerInfo callerInfo = GetCallerInfo();
-    int32_t ret = DisableToOff(ADAPTER_SLE, SleEventType::EDM_TRIGGERED, callerInfo);
-    // 当前已是 OFF 时本次关断只压制目标态，SwitchToOffTask 按无需动作返回 INVALID_SWITCH_OPERATION
-    if (ret != NL_NO_ERROR && ret != NL_ERR_INVALID_SWITCH_OPERATION) {
-        HILOGE("close nearlink by edm failed, ret(%{public}d)", ret);
     }
 }
 
@@ -1333,7 +1302,6 @@ void SleServiceManager::InitializeAfterAllDependencyOn()
         }
     }
 #endif
-    RegisterEdmSwitchCallback();
 #ifdef NEARLINK_EDM_ENABLE
     SleEdmManager::GetInstance()->Init();
     HILOGI("SleEdmManager init complete");
