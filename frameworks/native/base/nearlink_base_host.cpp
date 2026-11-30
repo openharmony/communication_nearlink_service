@@ -399,10 +399,7 @@ public:
     NlErrCode DisableNearlinkToOff() override
     {
         sptr<INearlinkHost> proxy = GetProxy<INearlinkHost>(NEARLINK_HOST);
-        if (proxy == nullptr) {
-            HILOGI("proxy is nullptr, nearlink is already off");
-            return NL_NO_ERROR;
-        }
+        NL_CHECK_RETURN_RET(proxy, NL_ERR_UNAVAILABLE_PROXY, "proxy is nullptr");
         return proxy->DisableSleToOff();
     }
 
