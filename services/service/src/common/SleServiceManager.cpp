@@ -75,6 +75,7 @@ const std::string NEARLINK_SWITCH_STATE_HALF = "2";
 const std::string RESET_SERVICE_SYSTEM_PARAMETER_NAME = "persist.nearlink.reset_service";
 const std::string RESET_SERVICE_PARAMETER_VALUE = "0";
 const std::string EDM_NEARLINK_DISALLOWED_SYSTEM_PARAMETER_NAME = "persist.edm.near_link_disallowed";
+const std::string EDM_NEARLINK_DISALLOWED_PARAMETER_VALUE = "true";
 const std::string SATELLITE_SWITCH_SYSTEM_PARAMETER_NAME = "persist.telephony.satellite.sate_switch";
 const std::string SATELLITE_SWITCH_STATE_ON = "true";
 const std::string SATELLITE_START_SYSTEM_TIME_NAME = "persist.telephony.satellite.sys_time";
