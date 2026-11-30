@@ -14,6 +14,10 @@
  */
 
 // NLSTK hid C-API 边界 mock：链接抢占——本文件定义优先于 libnearlink_stack.so
+
+// ponytail: 失败/成功且未挂 freeFunc 的组合会泄漏本 mock 的分配——产品契约是“内存由栈持有、
+// 仅经 freeFunc 释放”，无回调组合属合成场景；每用例有界几笔，repeat 不累积
+
 #include <new>
 
 #include "hid_client_api.h"
@@ -113,7 +117,7 @@ NLSTK_Errcode_E HidGetInformation(SLE_Addr_S *addr, HidInformation_S **info, Hid
     }
     value->desc.type = g_infoDescType;
     value->desc.descLen = g_infoDescLen;
-    value->desc.desc = new (std::nothrow) uint8_t[g_infoDescLen]();
+    value->desc.desc = g_infoDescLen > 0 ? new (std::nothrow) uint8_t[g_infoDescLen]() : nullptr;
     *info = value;
     if (freeFunc != nullptr) {
         *freeFunc = g_infoWithFree ? FreeHidInformation : nullptr;

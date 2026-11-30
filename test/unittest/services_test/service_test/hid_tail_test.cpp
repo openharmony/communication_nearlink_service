@@ -339,11 +339,12 @@ HWTEST_F(HidTailTest, HidStackAdapterFreeFuncTest_001, TestSize.Level1)
     MockNlstkHidResetInjection();
     RawAddress device(HID_ADDR);
 
-    // 非报告类型：属性类型转换走默认臂
-    SLE_Addr_S stackAddr = {};
-    stackAddr.type = 0;
-    HidHostStackAdapter::HidWritePropertyCbk(&stackAddr,
-        static_cast<HidPropertyType_E>(0xFF), NLSTK_ERRCODE_SUCCESS);
+    // 非法报告类型经取报告入口触发属性类型转换的默认臂
+    HidReportInfo badReport;
+    badReport.dev_ = device;
+    badReport.reportType_ = 0xFF;
+    badReport.reportId_ = 1;
+    EXPECT_EQ(adapter.SendGetReport(badReport), HID_HOST_FAILURE);
 
     // 成功且带描述符与释放回调：拷贝长度并释放一次
     MockNlstkHidSetInformationResult(true, 0, 4, true);
@@ -358,17 +359,29 @@ HWTEST_F(HidTailTest, HidStackAdapterFreeFuncTest_001, TestSize.Level1)
     EXPECT_EQ(info.descLength, 0);
     EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 2);
 
+    // 失败且未挂释放回调：不触发释放
+    MockNlstkHidSetInformationResult(false, 0, 4, false);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 2);
+
+    // 描述符数据为空：拷贝守卫跳过拷贝，仍释放
+    MockNlstkHidSetInformationResult(true, 0, 0, true);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 3);
+
     // 描述符类型非零：跳过描述符拷贝，仍释放
     MockNlstkHidSetInformationResult(true, 1, 4, true);
     info = adapter.GetRemoteHidInfo(device);
     EXPECT_EQ(info.descLength, 0);
-    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 3);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 4);
 
     // 未挂释放回调：正常返回不触发释放
     MockNlstkHidSetInformationResult(true, 0, 2, false);
     info = adapter.GetRemoteHidInfo(device);
     EXPECT_EQ(info.descLength, 2);
-    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 3);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 4);
 
     // 设备表：成功两台并释放一次
     MockNlstkHidSetConnectedDevicesResult(true, 2, true);
@@ -376,8 +389,18 @@ HWTEST_F(HidTailTest, HidStackAdapterFreeFuncTest_001, TestSize.Level1)
     EXPECT_EQ(devices.size(), 2U);
     EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 1);
 
+    // 设备表：成功但未挂释放回调，不触发释放
+    MockNlstkHidSetConnectedDevicesResult(true, 1, false);
+    EXPECT_EQ(adapter.GetConnectDevices().size(), 1U);
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 1);
+
     // 设备表：失败但带数组与释放回调，走错误清理
     MockNlstkHidSetConnectedDevicesResult(false, 2, true);
+    EXPECT_TRUE(adapter.GetConnectDevices().empty());
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 2);
+
+    // 设备表：失败且未挂释放回调，不触发释放
+    MockNlstkHidSetConnectedDevicesResult(false, 1, false);
     EXPECT_TRUE(adapter.GetConnectDevices().empty());
     EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 2);
     MockNlstkHidResetInjection();

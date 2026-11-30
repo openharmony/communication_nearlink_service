@@ -265,6 +265,8 @@ HWTEST_F(SleControllerTailTest, ForEachTerminationAndGuardTest_001, TestSize.Lev
 HWTEST_F(SleControllerTailTest, CoexDisableWithConnectionTest_001, TestSize.Level1)
 {
     InjectCoexConnection(COEX_ADDR, 0x024, 0, 1000);
+    /* 注入栈参数更新成功：使能与停用两路的连接参数下发都走成功臂 */
+    MockNlstkCmSetUpdateParamResult(true);
     std::vector<std::string> devices = {COEX_ADDR};
     ASSERT_TRUE(controller_->SetSleCoexMode(SLE_HID_COEX_MODE_ENABLE, devices, {LOW_SPEED_INTERVAL_500}));
     EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STARTING);
@@ -287,6 +289,7 @@ HWTEST_F(SleControllerTailTest, CoexDisableWithConnectionTest_001, TestSize.Leve
     std::this_thread::sleep_for(std::chrono::milliseconds(400));
     EXPECT_EQ(controller_->sleHidCoexModeParam_.state, SleCoexModeStatus::STOPPED);
     EXPECT_TRUE(controller_->sleHidCoexModeParam_.deviceList.empty());
+    MockNlstkCmResetInjection();
 }
 
 /* 连接间隔更新：合法档位在栈请求成功时返回成功、失败时返回失败，非法档位提前拒绝 */

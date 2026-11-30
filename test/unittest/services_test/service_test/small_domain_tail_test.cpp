@@ -311,6 +311,16 @@ HWTEST_F(SmallDomainTailTest, IcceServiceCallbackBranchTest_001, TestSize.Level1
     }
     EXPECT_EQ(observer.count_.load(), 2);
     EXPECT_EQ(observer.lastPrevState_, ICCE_DISCONNECTED);
+
+    // 断开自连接中：同样不命中完成缓存
+    IcceClientStackAdapter::OnConnectionStateChange(&addr, ICCE_DISCONNECTED, ICCE_CONNECTING,
+        NLSTK_ERRCODE_SUCCESS);
+    for (int i = 0; i < 100 && observer.count_.load() < 3; i++) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_EQ(observer.count_.load(), 3);
+    EXPECT_EQ(observer.lastCurState_, ICCE_DISCONNECTED);
+    EXPECT_EQ(observer.lastPrevState_, ICCE_CONNECTING);
     service.DeregisterObserver(observer);
 }
 
@@ -330,6 +340,8 @@ HWTEST_F(SmallDomainTailTest, LisServerFeatureEnabledGatesTest_001, TestSize.Lev
     server.DeregisterLisServerApplicationInterface();
 
     // 按用例前的可观测状态还原测距特性位，避免影响后续套件
+    // ponytail: 只还原 RANG 位、其余字节归零依赖当前进程特性表基线为全零；
+    // 若后续套件会写入其它特性位，这里需换成全量快照还原
     NLSTK_CfgdbLocalFeatures_S restore = {};
     if (rangSupportedBefore) {
         restore.feats[NEARLINK_FEATURE_INDEX_8] = NEARLINK_FEATURE_RANGE;

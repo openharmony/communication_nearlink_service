@@ -15,6 +15,8 @@
 
 // NLSTK port C-API 边界 mock：链接抢占——本文件定义优先于 libnearlink_stack.so
 
+#include <atomic>
+
 #include "nlstk_port_client.h"
 #include "nlstk_public_define_ext.h"
 
@@ -22,7 +24,8 @@
 
 namespace {
 int g_connectState = 0;
-int g_connectStateCalls = 0;
+/* 计数器由 port ffrt 线程递增、用例线程轮询，atomic 消除数据竞争 */
+std::atomic<int> g_connectStateCalls{0};
 } // namespace
 
 void MockNlstkPortSetConnectState(int state)

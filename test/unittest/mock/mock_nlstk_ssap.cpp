@@ -68,18 +68,25 @@ NLSTK_Errcode_E BuildInjectedClientServices(NLSTK_SsapServ_S **service, uint16_t
         arr[i].serviceType = ITEM_TYPE_STD_PRIMARY_SERVICE;
         arr[i].uuid.uuid[0] = static_cast<uint8_t>(i + 1);
     }
-    if (service != nullptr) {
-        *service = arr;
-    } else {
-        delete[] arr;
-    }
     if (serviceNum != nullptr) {
         *serviceNum = g_clientServicesNum;
     }
     if (func != nullptr) {
         *func = g_clientServicesWithFree ? ClearInjectedClientServices : nullptr;
     }
-    return g_clientServicesSuccess ? NLSTK_ERRCODE_SUCCESS : NLSTK_ERRCODE_FAIL;
+    if (!g_clientServicesSuccess) {
+        delete[] arr;
+        if (service != nullptr) {
+            *service = nullptr;
+        }
+        return NLSTK_ERRCODE_FAIL;
+    }
+    if (service != nullptr) {
+        *service = arr;
+    } else {
+        delete[] arr;
+    }
+    return NLSTK_ERRCODE_SUCCESS;
 }
 
 UuidKey ToKey(const NLSTK_SsapUuid_S *uuid)

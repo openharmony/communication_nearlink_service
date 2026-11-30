@@ -14,6 +14,8 @@
  */
 
 // NLSTK hadm C-API 边界 mock：链接抢占——本文件定义优先于 libnearlink_stack.so
+
+#include <atomic>
 #include <cstring>
 
 #include "hadm_api.h"
@@ -27,8 +29,9 @@ bool g_stopSuccess = true;
 bool g_stateSuccess = true;
 uint8_t g_state = 0;
 uint32_t g_addrCount = 0;
-uint32_t g_startCalls = 0;
-uint32_t g_stopCalls = 0;
+/* 计数器由 hadm ffrt 线程递增、用例线程轮询，atomic 消除数据竞争 */
+std::atomic<uint32_t> g_startCalls{0};
+std::atomic<uint32_t> g_stopCalls{0};
 constexpr uint8_t MOCK_ADDR_LAST_BYTE = 0x66;
 } // namespace
 

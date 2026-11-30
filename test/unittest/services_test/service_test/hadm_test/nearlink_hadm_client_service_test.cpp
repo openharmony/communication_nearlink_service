@@ -14,6 +14,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <atomic>
 #include <chrono>
 #include <thread>
 
@@ -64,15 +65,16 @@ public:
         lastHadmId = hadmId;
     }
 
-    int stateChangeCount = 0;
+    /* 标量字段跨线程读写（hadm ffrt 线程写、用例线程读），用 atomic 消除数据竞争 */
+    std::atomic<int> stateChangeCount{0};
     std::string lastStateAddr = "";
-    int lastState = -1;
-    int lastErrorCode = -1;
-    uint32_t lastHadmId = SLE_HADM_INVALID_ID;
-    bool resultReceived = false;
+    std::atomic<int> lastState{-1};
+    std::atomic<int> lastErrorCode{-1};
+    std::atomic<uint32_t> lastHadmId{SLE_HADM_INVALID_ID};
+    std::atomic<bool> resultReceived{false};
     std::string lastResultAddr = "";
-    int lastDutRssi = 0;
-    uint32_t lastResultHadmId = SLE_HADM_INVALID_ID;
+    std::atomic<int> lastDutRssi{0};
+    std::atomic<uint32_t> lastResultHadmId{SLE_HADM_INVALID_ID};
 };
 
 // 测距全场景校验放行策略桩：按剧本返回验证结论
@@ -636,22 +638,37 @@ HWTEST_F(NearlinkHadmClientServeiceTest, StartSoundingOccupancyMatrixTest_001, T
     EXPECT_EQ(callback->lastErrorCode, static_cast<int>(HadmStateChangeReason::HIGH_DUTY_CYCLE));
     service.pimpl->connectionInterval_.Clear();
 
+    /* 低时延连接占用但调用方有抢占优先级：不拒高占空比，直接下发启动 */
+    service.pimpl->connectionInterval_.EnsureInsert(device.GetAddress(), 0x0010);
+    GrantCurrentCallerPriority();
+    MockNlstkHadmSetSoundingAddrCount(0);
+    uint32_t granted = MockNlstkHadmGetStartCalls();
+    service.StartSounding(12, device, 0);
+    EXPECT_TRUE(WaitForHadmBranch([granted]() {
+        return MockNlstkHadmGetStartCalls() == granted + 1;
+    }));
+    EXPECT_EQ(callback->stateChangeCount.load(), 1);
+    EXPECT_EQ(service.pimpl->currentTask_.first, 12U);
+    service.pimpl->currentTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
+    RevokeCurrentCallerPriority();
+    service.pimpl->connectionInterval_.Clear();
+
     /* 其它任务占用测距且无抢占优先级：任务忙 */
     MockNlstkHadmSetSoundingAddrCount(1);
-    service.StartSounding(12, device, 0);
+    service.StartSounding(13, device, 0);
     EXPECT_TRUE(WaitForHadmBranch([&callback]() {
-        return callback->stateChangeCount == 2;
+        return callback->stateChangeCount.load() == 2;
     }));
     EXPECT_EQ(callback->lastErrorCode, static_cast<int>(HadmStateChangeReason::TASK_BUSY));
 
     /* 有抢占优先级：停当前任务并登记重启任务 */
     GrantCurrentCallerPriority();
-    service.StartSounding(13, device, 0);
+    service.StartSounding(14, device, 0);
     EXPECT_TRUE(WaitForHadmBranch([&service]() {
-        return service.pimpl->restartFlag_ && service.pimpl->restartTask_.first == 13U;
+        return service.pimpl->restartFlag_ && service.pimpl->restartTask_.first == 14U;
     }));
     EXPECT_TRUE(service.pimpl->restartFlag_);
-    EXPECT_EQ(service.pimpl->restartTask_.first, 13U);
+    EXPECT_EQ(service.pimpl->restartTask_.first, 14U);
     RevokeCurrentCallerPriority();
     service.pimpl->restartFlag_ = false;
     service.pimpl->restartTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
@@ -659,11 +676,11 @@ HWTEST_F(NearlinkHadmClientServeiceTest, StartSoundingOccupancyMatrixTest_001, T
     /* 无占用：正常下发启动 */
     MockNlstkHadmSetSoundingAddrCount(0);
     uint32_t before = MockNlstkHadmGetStartCalls();
-    service.StartSounding(14, device, 0);
+    service.StartSounding(15, device, 0);
     EXPECT_TRUE(WaitForHadmBranch([before]() {
         return MockNlstkHadmGetStartCalls() == before + 1;
     }));
-    EXPECT_EQ(service.pimpl->currentTask_.first, 14U);
+    EXPECT_EQ(service.pimpl->currentTask_.first, 15U);
     NearlinkVerificationManager::GetInstance().ClearStrategies();
     service.callback_.reset();
     service.pimpl->currentTask_ = std::make_pair(SLE_HADM_INVALID_ID, RawAddress(INVALID_MAC_ADDRESS));
