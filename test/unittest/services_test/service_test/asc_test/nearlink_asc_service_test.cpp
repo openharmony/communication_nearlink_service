@@ -142,6 +142,9 @@ void ASCServiceTest::TearDown()
     QosM::GetInstance().deviceQosmMap_.clear();
     // 排空用例触发的异步回调（50ms），错开 ffrt worker 退出窗口，缓解收尾竞态
     usleep(50000);
+    // 兜住排空窗口内晚到任务对共享单例的回填
+    CdsmService::GetService()->cdsmList_.Clear();
+    QosM::GetInstance().deviceQosmMap_.clear();
 }
 
 /**
@@ -9496,7 +9499,8 @@ HWTEST_F(ASCServiceTest, ProcessEventDispatch_002, TestSize.Level1)
     dispatch.whatM = 0xFFFF;
     asc->ProcessEvent(dispatch);
 
-    // 栈回调分发：逐事件类型走守卫腿（实例状态未播种，各回调按状态检查早退）
+    // 栈回调分发：0-4/7-9 走状态守卫腿，5/6（释放流/断连）为真清理腿
+    //（有存量用例先例，此处实例不再销毁，后续腿跑在清理后的状态上）
     for (uint8_t stackType = 0; stackType <= 9; stackType++) {
         ASCMessage stackEvent {};
         stackEvent.dev_ = device.GetAddress();
@@ -9693,11 +9697,16 @@ HWTEST_F(ASCServiceTest, LongRangeVoiceCall_Matrix_002, TestSize.Level1)
     paramIn.pointType = NLSTK_ACTM_SINK_POINT;
     EXPECT_EQ(BPS_QOS3_AUTORATE_DOWN, asc->GetDefineBps(device, paramIn));
 
-    // 通话采样率：对端含 16k 时帧4通话优先 16k
+    // 通话采样率：对端含 {16k,32k} 交集时帧4通话优先 16k，长距门关闭则回退 32k
     std::vector<AscProp> properties {};
     properties.emplace_back(BuildL2hcCodecProp(ASC_CODEC_ID_L2HC_VOICE, ASC_COMPANY_ID_STANDARD,
-        ASC_VENDOR_ID_STANDARD, static_cast<uint16_t>(1 << ASC_SAMPLE_RATE_16KHZ), 0, 0, 0));
+        ASC_VENDOR_ID_STANDARD,
+        static_cast<uint16_t>((1 << ASC_SAMPLE_RATE_16KHZ) | (1 << ASC_SAMPLE_RATE_32KHZ)), 0, 0, 0));
     asc->SaveProperty(device, properties);
+    SetMockManuAbility(deviceStr, 4, false);
+    EXPECT_EQ(ASC_SAMPLE_RATE_32KHZ, asc->SelectCodecSampleRatePolicy(device,
+        BuildCodecKey(ASC_CODEC_ID_L2HC_VOICE, ASC_COMPANY_ID_STANDARD, ASC_VENDOR_ID_STANDARD), paramIn));
+    SetMockManuAbility(deviceStr, 4, true);
     EXPECT_EQ(ASC_SAMPLE_RATE_16KHZ, asc->SelectCodecSampleRatePolicy(device,
         BuildCodecKey(ASC_CODEC_ID_L2HC_VOICE, ASC_COMPANY_ID_STANDARD, ASC_VENDOR_ID_STANDARD), paramIn));
 
