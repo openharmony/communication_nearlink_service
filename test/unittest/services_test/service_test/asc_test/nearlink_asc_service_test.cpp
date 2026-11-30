@@ -67,6 +67,12 @@ extern void SetMockBtOut(bool isBtOut);
 extern void ClearMockVendorAudioDevice();
 extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
+extern void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled);
+extern void ClearMockManuAbility();
+extern void SetMockManuAbilityIndexEnabled(bool enabled);
+extern void SetMockLocalFrameFourAbility(bool isSupport);
+extern void SetMockVoiceCallAutorateSupported(bool supported);
+extern void SetMockDualRecordSupported(bool supported);
 
 // 测试目的：跑完所有用例后干净退出。先 fflush stdout/stderr 保住管道缓冲里的汇总行，
 // 再按失败用例数 _exit（保留原退出码语义），跳过静态对象析构，避开 ffrt worker
@@ -125,9 +131,15 @@ void ASCServiceTest::TearDown()
     ClearMockAudioFwkState();
     // 全局语义开关与单例状态不跨用例泄漏（--gtest_repeat 语义）
     SetMockCdsmCoMemberEnabled(false);
+    ClearMockManuAbility();
+    SetMockManuAbilityIndexEnabled(false);
+    SetMockLocalFrameFourAbility(false);
+    SetMockVoiceCallAutorateSupported(false);
+    SetMockDualRecordSupported(false);
+    // 先排空在飞异步任务（50ms），再清共享单例，避免清理与回调并发
+    usleep(50000);
     CdsmService::GetService()->cdsmList_.Clear();
-    QosM::GetInstance().ClearQosM(RawAddress(deviceStr));
-    QosM::GetInstance().ClearQosM(RawAddress(coDeviceStr));
+    QosM::GetInstance().deviceQosmMap_.clear();
     // 排空用例触发的异步回调（50ms），错开 ffrt worker 退出窗口，缓解收尾竞态
     usleep(50000);
 }
@@ -8822,6 +8834,23 @@ HWTEST_F(ASCServiceTest, AudioSceneSwitch_002, TestSize.Level1)
         asc->GetDftUpdateVoiceStackReason(static_cast<int>(UpdateOutputStackAction::ACTION_WEAR)));
     EXPECT_EQ(UPDATE_VOICE_STACK_REASON_INVALID, asc->GetDftUpdateVoiceStackReason(99));
 
+    // 输出栈动作两个重载：已知动作映射维测原因后上报，未知动作直接上报
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device),
+        static_cast<int>(UpdateOutputStackAction::ACTION_WEAR));
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device), 99);
+    std::vector<struct AudioStreamInfo> streamData;
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device), streamData,
+        static_cast<int>(UpdateOutputStackAction::ACTION_ENABLE_FROM_REMOTE));
+
+    // 音频场景监听回调：通话类场景置通话标记，其余场景不置（映射在回调内同步完成，
+    // 事件经异步处理器落到服务单例，映射腿在此已全部执行）
+    auto sceneListener = std::make_shared<AudioSceneChangedListener>();
+    sceneListener->OnAudioSceneChange(AudioStandard::AudioScene::AUDIO_SCENE_RINGING);
+    sceneListener->OnAudioSceneChange(AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CALL);
+    sceneListener->OnAudioSceneChange(AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CHAT);
+    sceneListener->OnAudioSceneChange(AudioStandard::AudioScene::AUDIO_SCENE_VOICE_RINGING);
+    sceneListener->OnAudioSceneChange(AudioStandard::AudioScene::AUDIO_SCENE_DEFAULT);
+
     delete asc;
     HILOGI("AudioSceneSwitch_002 end");
 }
@@ -8975,6 +9004,12 @@ HWTEST_F(ASCServiceTest, SubrateStatus_Matrix_002, TestSize.Level1)
     ascReq->activeSinkDevice_ = coDevice;
     param.subrate = NLSTK_SUBRATE_1;
     EXPECT_EQ(false, ascReq->IsAllowSubrateChangeReq(device, param));
+    // 被拒请求经事件入口直接终止，不进入周期设置
+    ASCMessage rejectEvent {};
+    rejectEvent.dev_ = device.GetAddress();
+    rejectEvent.subratePara_.subrate = NLSTK_SUBRATE_1;
+    ascReq->ProcessSubrateChangeReq(rejectEvent);
+    EXPECT_EQ(NL_SLE_ASC_SETTED, ascReq->GetASCSubRateStatus(device));
     SetMockAudioServiceActivate(false);
 
     // 链路周期回调：配置中推进到"已切换周期"并继续配置音频流；非配置中只记录状态
@@ -9177,7 +9212,9 @@ HWTEST_F(ASCServiceTest, PhyChange_Frame_002, TestSize.Level1)
     ascFail->AddConnectDevices(device);
     ascFail->SetASCStatus(device, NL_SLE_ASC_STARTED);
     ascFail->ascAutorateMap_[groupId] = BuildAscAutorateInfo(NL_SLE_ASC_VOICE_CALL_BITRATE_UP,
-        {deviceStr}, NL_SLE_ASC_SETTED);
+        {deviceStr, coDeviceStr}, NL_SLE_ASC_SETTED);
+    // 第二台尚未进入设置中：回滚时跳过，仅还原已切换成员
+    ascFail->ascAutorateMap_[groupId].phyStatusList[1].frameChangeState = NL_SLE_ASC_INIT;
     ASCMessage failEvent {};
     failEvent.dev_ = device.GetAddress();
     failEvent.result_ = NL_SLE_ASC_RESULT_FAIL;
@@ -9308,6 +9345,19 @@ HWTEST_F(ASCServiceTest, BitrateCallback_Chain_002, TestSize.Level1)
         {deviceStr}, NL_SLE_ASC_SETTED);
     ascPeer->CbkBitrateChanged(device, NL_SLE_ASC_RESULT_FAIL);
     EXPECT_EQ(0U, ascPeer->ascAutorateMap_.count(groupId));
+
+    // 对端切换成功且全组尚未完成：继续推进本端切帧
+    EnsureSleAdapterForAscTest();
+    ASSERT_NE(nullptr, GetAscTestSleAdapter());
+    ASCService *ascSucc = new ASCService();
+    ascSucc->AddConnectDevices(device);
+    ascSucc->activeSinkDevice_ = device;
+    ascSucc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+    ascSucc->ascAutorateMap_[groupId] = BuildAscAutorateInfo(NL_SLE_ASC_VOICE_CALL_BITRATE_UP,
+        {deviceStr}, NL_SLE_ASC_INIT);
+    ascSucc->CbkBitrateChanged(device, NL_SLE_ASC_RESULT_SUCC);
+    EXPECT_EQ(NL_SLE_ASC_SETTING, ascSucc->ascAutorateMap_[groupId].phyStatusList[0].frameChangeState);
+    delete ascSucc;
 
     // 本地码率下发：在播成员写入自动码率，通话升档完成后清组
     ASCService *ascLocal = new ASCService();
@@ -9446,6 +9496,29 @@ HWTEST_F(ASCServiceTest, ProcessEventDispatch_002, TestSize.Level1)
     dispatch.whatM = 0xFFFF;
     asc->ProcessEvent(dispatch);
 
+    // 栈回调分发：逐事件类型走守卫腿（实例状态未播种，各回调按状态检查早退）
+    for (uint8_t stackType = 0; stackType <= 9; stackType++) {
+        ASCMessage stackEvent {};
+        stackEvent.dev_ = device.GetAddress();
+        stackEvent.whatM = ASC_STACK_EVENT_CBK_EVT;
+        stackEvent.eventType_ = stackType;
+        stackEvent.result_ = NL_NO_ERROR;
+        asc->ProcessStackCbkEvent(stackEvent);
+    }
+    ASCMessage unknownStackEvent {};
+    unknownStackEvent.dev_ = device.GetAddress();
+    unknownStackEvent.whatM = ASC_STACK_EVENT_CBK_EVT;
+    unknownStackEvent.eventType_ = 0xFF;
+    asc->ProcessStackCbkEvent(unknownStackEvent);
+
+    // 音频流控制入口：非法流类型同步报错，合法命令转事件异步处理
+    EXPECT_EQ(NL_SLE_ASC_ERROR_STREAMTYPE_ERROR,
+        asc->AudioControl(device, static_cast<AudioStreamType>(AUDIO_STREAM_SING + 1),
+            NL_SLE_ASC_CONTROL_CMD_START));
+    EXPECT_EQ(NL_NO_ERROR, asc->AudioControl(device, AUDIO_STREAM_MUSIC, NL_SLE_ASC_CONTROL_CMD_START));
+    EXPECT_EQ(NL_NO_ERROR, asc->AudioControl(device, AUDIO_STREAM_MUSIC, NL_SLE_ASC_CONTROL_CMD_STOP));
+    EXPECT_EQ(NL_NO_ERROR, asc->AudioControl(device, AUDIO_STREAM_MUSIC, 0xFF));
+
     // 启停与位置回调会上抛异步任务并持有 this：等 50ms 收尾后按既有用例约定不销毁实例
     usleep(50000);
     CdsmService::GetService()->cdsmList_.Clear();
@@ -9569,6 +9642,210 @@ HWTEST_F(ASCServiceTest, SpatialAdaptiveListener_Gate_002, TestSize.Level1)
     ascService->spatialAudioStateMask = 0;
     ascService->activeSinkDevice_.SetAddress("");
     HILOGI("SpatialAdaptiveListener_Gate_002 end");
+}
+
+/**
+ * @tc.name: LongRangeVoiceCall_Matrix_002
+ * @tc.desc: 长距通话四道能力门全开后的完整链路：能力判定、自适应码率、16k采样率、自动变帧登记与推进、
+ *           切同步链路失败回滚、释放流还原帧格式、合作集帧格式同步
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, LongRangeVoiceCall_Matrix_002, TestSize.Level1)
+{
+    HILOGI("LongRangeVoiceCall_Matrix_002 start");
+    EnsureSleAdapterForAscTest();
+    ASSERT_NE(nullptr, GetAscTestSleAdapter());
+    // 打开长距通话四与门的全部注入开关（默认关，TearDown 统一复位）：
+    // 本端自适应码率 + 本端帧4 + 对端自适应码率 + 对端帧4（能力索引经 mock 加载器提供）
+    SetMockVoiceCallAutorateSupported(true);
+    SetMockLocalFrameFourAbility(true);
+    SetMockManuAbilityIndexEnabled(true);
+    SetMockManuAbility(deviceStr, 4, true);
+    SetMockManuAbility(deviceStr, 5, true);
+    SetMockManuAbility(coDeviceStr, 4, true);
+    SetMockManuAbility(coDeviceStr, 5, true);
+    // 组内两台成员可见且均在播
+    SetMockCdsmCoMemberEnabled(true);
+
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    RawAddress coDevice = RawAddress(coDeviceStr);
+    CdsmService::GetService()->cdsmList_.Clear();
+    uint32_t groupId = CdsmService::GetService()->CdsmCreateGroup(device, {device, coDevice});
+    ASSERT_EQ(1U, groupId);
+    asc->activeSinkDevice_ = device;
+    asc->AddConnectDevices(device);
+    asc->AddConnectDevices(coDevice);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+    asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
+    QosM::GetInstance().AddQos(device, NL_SLE_QOS_3);
+
+    // 四道门全开：长距通话能力成立
+    EXPECT_EQ(true, asc->GetLongRangeVoiceCallAbility(device));
+
+    // 通话定义码率切换到自适应位图（上行与下行访问点各自取值）
+    ASCService::JudgeL2HCParamStru paramIn {};
+    paramIn.qos = NL_SLE_QOS_3;
+    paramIn.codecId = ASC_CODEC_ID_L2HC_VOICE;
+    paramIn.streamType = AUDIO_STREAM_VOICE_CALL;
+    paramIn.pointType = NLSTK_ACTM_SOURCE_POINT;
+    EXPECT_EQ(BPS_QOS3_AUTORATE_UP, asc->GetDefineBps(device, paramIn));
+    paramIn.pointType = NLSTK_ACTM_SINK_POINT;
+    EXPECT_EQ(BPS_QOS3_AUTORATE_DOWN, asc->GetDefineBps(device, paramIn));
+
+    // 通话采样率：对端含 16k 时帧4通话优先 16k
+    std::vector<AscProp> properties {};
+    properties.emplace_back(BuildL2hcCodecProp(ASC_CODEC_ID_L2HC_VOICE, ASC_COMPANY_ID_STANDARD,
+        ASC_VENDOR_ID_STANDARD, static_cast<uint16_t>(1 << ASC_SAMPLE_RATE_16KHZ), 0, 0, 0));
+    asc->SaveProperty(device, properties);
+    EXPECT_EQ(ASC_SAMPLE_RATE_16KHZ, asc->SelectCodecSampleRatePolicy(device,
+        BuildCodecKey(ASC_CODEC_ID_L2HC_VOICE, ASC_COMPANY_ID_STANDARD, ASC_VENDOR_ID_STANDARD), paramIn));
+
+    // 长距链自动码率事件真正登记并推进切帧：首台进入设置中，帧格式切到帧1/1M
+    ASCMessage event {};
+    event.whatM = ASC_STACK_AUTORATE_MSG_CBK;
+    event.eventType_ = ASC_CHANGE_FRAME_TYPE_REQ;
+    event.result_ = NL_NO_ERROR;
+    event.ascBitrate_.groupId = static_cast<uint16_t>(groupId);
+    event.ascBitrate_.direction = NL_SLE_ASC_VOICE_CALL_BITRATE_UP;
+    event.ascBitrate_.qosIndex = static_cast<uint8_t>(NL_SLE_QOS_3);
+    event.ascBitrate_.labelId = 5;
+    event.ascBitrate_.downBitrate = static_cast<uint16_t>(BPS_64);
+    asc->ProcessVoiceCallAutoRateEvent(event);
+    EXPECT_EQ(1U, asc->ascAutorateMap_.count(groupId));
+    EXPECT_EQ(NL_SLE_ASC_SETTING, asc->ascAutorateMap_[groupId].phyStatusList[0].frameChangeState);
+    uint8_t frameType = 0;
+    uint8_t phyType = 0;
+    EXPECT_EQ(true, asc->GetVoiceCallAcbStatus(device, frameType, phyType));
+    EXPECT_EQ(CM_RADIO_FRAME_TYPE_1, frameType);
+    EXPECT_EQ(CM_PHY_TYPE_1M, phyType);
+
+    // 升档切同步链路失败：已切换成功的成员回滚到帧4/2M，未切换成员跳过
+    asc->ascAutorateMap_[groupId].phyStatusList[1].frameChangeState = NL_SLE_ASC_SETTED;
+    event.eventType_ = ASC_CHANGE_LABEL_ID_RSP;
+    event.result_ = NL_SLE_ASC_RESULT_FAIL;
+    asc->ProcessVoiceCallAutoRateEvent(event);
+    EXPECT_EQ(true, asc->GetVoiceCallAcbStatus(coDevice, frameType, phyType));
+    EXPECT_EQ(CM_RADIO_FRAME_TYPE_4_M0, frameType);
+    EXPECT_EQ(CM_PHY_TYPE_2M, phyType);
+
+    // 降档切同步链路：无论成败流程结束并清组
+    event.ascBitrate_.direction = NL_SLE_ASC_VOICE_CALL_BITRATE_DOWN;
+    event.ascBitrate_.downBitrate = static_cast<uint16_t>(BPS_32);
+    event.result_ = NL_NO_ERROR;
+    asc->ProcessVoiceCallAutoRateEvent(event);
+    EXPECT_EQ(0U, asc->ascAutorateMap_.count(groupId));
+
+    // 释放流还原帧格式真腿：帧4/2M 回到帧1/1M
+    asc->SetVoiceCallAcbStatus(device, CM_RADIO_FRAME_TYPE_4_M0, CM_PHY_TYPE_2M);
+    asc->RecoverFrameTypeWhenReleaseStream(device);
+    EXPECT_EQ(true, asc->GetVoiceCallAcbStatus(device, frameType, phyType));
+    EXPECT_EQ(CM_RADIO_FRAME_TYPE_1, frameType);
+    EXPECT_EQ(CM_PHY_TYPE_1M, phyType);
+
+    // 合作集帧格式同步真腿：对端帧格式同步到本机并下发
+    asc->SetVoiceCallAcbStatus(coDevice, CM_RADIO_FRAME_TYPE_4_M0, CM_PHY_TYPE_2M);
+    asc->SyncAcbPhyStatusWithCoSetDevice(device, coDevice);
+    EXPECT_EQ(true, asc->GetVoiceCallAcbStatus(device, frameType, phyType));
+    EXPECT_EQ(CM_RADIO_FRAME_TYPE_4_M0, frameType);
+    EXPECT_EQ(CM_PHY_TYPE_2M, phyType);
+
+    // 帧4通话与自适应能力通知（栈边界由 mock 承接，冒烟）
+    AscQosmInfo qosmInfo {};
+    qosmInfo.qosIndex = static_cast<uint8_t>(NL_SLE_QOS_3);
+    asc->NotifyVoiceCallAutorateAblityToActm(device, qosmInfo);
+
+    delete asc;
+    HILOGI("LongRangeVoiceCall_Matrix_002 end");
+}
+
+/**
+ * @tc.name: DualRecAbility_StreamQos_002
+ * @tc.desc: 双耳录音能力按本端配置与对端能力位与门判定，能力成立时录音流档位锁定 QOS5
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, DualRecAbility_StreamQos_002, TestSize.Level1)
+{
+    HILOGI("DualRecAbility_StreamQos_002 start");
+    // 本端能力状态在实例内首次判定后缓存，三腿各用独立实例
+    SetMockManuAbilityIndexEnabled(true);
+    RawAddress device = RawAddress(deviceStr);
+
+    // 本端支持且对端具备能力位：能力成立，录音流锁定 QOS5
+    SetMockDualRecordSupported(true);
+    SetMockManuAbility(deviceStr, 2, true);
+    ASCService *ascBoth = new ASCService();
+    ascBoth->AddConnectDevices(device);
+    EXPECT_EQ(true, ascBoth->GetDualRecordAbility(device));
+    EXPECT_EQ(NL_SLE_QOS_5, ascBoth->GetStreamQos(device, AUDIO_STREAM_RECORD));
+    delete ascBoth;
+
+    // 对端能力位撤下：能力不成立，录音流回退默认档
+    SetMockManuAbility(deviceStr, 2, false);
+    ASCService *ascPeerOff = new ASCService();
+    ascPeerOff->AddConnectDevices(device);
+    EXPECT_EQ(false, ascPeerOff->GetDualRecordAbility(device));
+    EXPECT_EQ(NL_SLE_QOS_3, ascPeerOff->GetStreamQos(device, AUDIO_STREAM_RECORD));
+    delete ascPeerOff;
+
+    // 本端不支持：对端具备也不成立
+    SetMockManuAbility(deviceStr, 2, true);
+    SetMockDualRecordSupported(false);
+    ASCService *ascLocalOff = new ASCService();
+    ascLocalOff->AddConnectDevices(device);
+    EXPECT_EQ(false, ascLocalOff->GetDualRecordAbility(device));
+    EXPECT_EQ(NL_SLE_QOS_3, ascLocalOff->GetStreamQos(device, AUDIO_STREAM_RECORD));
+    delete ascLocalOff;
+
+    HILOGI("DualRecAbility_StreamQos_002 end");
+}
+
+/**
+ * @tc.name: AscTimerMapReuse_002
+ * @tc.desc: 四类定时器重复启动复用同一表项不重复创建，停止时按表项操作，延迟上报停止受标记门控
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, AscTimerMapReuse_002, TestSize.Level1)
+{
+    HILOGI("AscTimerMapReuse_002 start");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+
+    // 起播定时器：重复启动复用同一表项，可停止（Start 返回值依赖定时器注册，
+    // 裸进程下不确定，不断言；Stop 无论是否注册过都返回成功）
+    asc->EnableStartPlayingTimer(device);
+    asc->EnableStartPlayingTimer(device);
+    EXPECT_EQ(1U, asc->startPlayingTimer_.size());
+    EXPECT_NE(nullptr, asc->startPlayingTimer_[device.GetAddress()]);
+    EXPECT_EQ(true, asc->DisableStartPlayingTimer(device));
+
+    // 停播定时器
+    asc->EnableStopPlayingTimer(device);
+    asc->EnableStopPlayingTimer(device);
+    EXPECT_EQ(1U, asc->stopPlayingTimer_.size());
+    EXPECT_NE(nullptr, asc->stopPlayingTimer_[device.GetAddress()]);
+    EXPECT_EQ(true, asc->DisableStopPlayingTimer(device));
+
+    // 延迟停流定时器
+    asc->EnableStopDelayTimer(device);
+    asc->EnableStopDelayTimer(device);
+    EXPECT_EQ(1U, asc->stopDelayTimer_.size());
+    EXPECT_NE(nullptr, asc->stopDelayTimer_[device.GetAddress()]);
+    EXPECT_EQ(true, asc->DisableStopDelayTimer(device));
+
+    // 延迟上报定时器：未处于延迟中时停止被拒绝，置位后可停
+    asc->SetASCStatus(device, NL_SLE_ASC_CONNECTED);
+    EXPECT_EQ(false, asc->StopConnRptDelayTimer(device));
+    asc->SetConnRptDelayingFlag(device, true);
+    asc->StartConnRptDelayTimer(device);
+    asc->StartConnRptDelayTimer(device);
+    EXPECT_EQ(1U, asc->connRptDelayTimer_.size());
+    EXPECT_NE(nullptr, asc->connRptDelayTimer_[device.GetAddress()]);
+    EXPECT_EQ(true, asc->StopConnRptDelayTimer(device));
+    asc->SetConnRptDelayingFlag(device, false);
+
+    delete asc;
+    HILOGI("AscTimerMapReuse_002 end");
 }
 
 }  // namespace Nearlink
