@@ -2144,8 +2144,9 @@ int ASCService::GetCdsmActmImgEncpParam(const RawAddress &device, std::string &e
         ret = ret && SleRemoteDeviceAdapter::GetInstance()->GetPairAlgoInfo(otherAddr, cryptoAlgo,
             keyDerivAlgo, integrChkInd);
     }
-    NL_CHECK_RETURN_RET(ret && !encryptGroupKeyStr.empty() && giv != 0,
-        NL_SLE_ASC_ERROR_CFG_QOS_ERROR, "encryptGroupKeyStr is empty or giv=0");
+    NL_CHECK_RETURN_RET(ret && !encryptGroupKeyStr.empty() && giv != 0, NL_SLE_ASC_ERROR_CFG_QOS_ERROR,
+        "get encp param failed, ret:%{public}d, encryptGroupKeyStr empty:%{public}d, givZero:%{public}d",
+        ret, encryptGroupKeyStr.empty(), giv == 0);
     return NL_NO_ERROR;
 }
 
