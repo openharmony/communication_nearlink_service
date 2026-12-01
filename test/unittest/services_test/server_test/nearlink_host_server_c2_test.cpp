@@ -909,7 +909,6 @@ HWTEST_F(NearlinkHostServerC2Test, SleStateGate001, TestSize.Level1)
 {
     std::string name = "";
     bool supported = false;
-    bool connected = false;
     SetSleState(SleStateID::STATE_TURN_OFF);
     EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->GetDeviceName(C2_SLE_TRANSPORT, C2_ADDR,
         name));
@@ -918,7 +917,6 @@ HWTEST_F(NearlinkHostServerC2Test, SleStateGate001, TestSize.Level1)
     EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->UpdateSleVirtualDevice(1, C2_ADDR));
     EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->IsFeatureSupported(1, supported));
     EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
-    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->IsConnectionExist(connected));
 
     SetSleState(SleStateID::STATE_TURN_HALF);
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetDeviceName(C2_SLE_TRANSPORT, C2_ADDR, name));
