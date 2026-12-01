@@ -189,9 +189,15 @@ void TimerManager::OnTimer(std::promise<int> startPromise)
             std::shared_ptr<NearlinkTimer::TimerInfo> smartPtr = iter->second;
             lock.unlock();
 
+            std::unique_lock<std::mutex> itemLock(smartPtr->mutex_);
+            if (!smartPtr->isPeriodic_) {
+                smartPtr->isStarted_ = false;
+            }
+            itemLock.unlock();
+
             OnCallback(smartPtr);
 
-            std::lock_guard<std::mutex> itemLock(smartPtr->mutex_);
+            itemLock.lock();
             if (smartPtr->isPeriodic_) {
                 StartTimer(smartPtr);
             } else {
