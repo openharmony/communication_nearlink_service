@@ -50,6 +50,7 @@ config("nl_audio_service_unit_test_config") {
     "$NEARLINK_ROOT/services/stack/src/dli/interface",
     "$NEARLINK_ROOT/services/stack/include/ext",
     "$NL_UNIT_TEST_DIR/service_test/mcp_test/stub.h",
+    "$NL_UNIT_TEST_DIR/service_test/mcp_test",
   ]
 
   defines =  [

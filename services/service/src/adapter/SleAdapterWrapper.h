@@ -45,6 +45,8 @@ public:
     int GetDeviceAppearance(const RawAddress &device) const override;
     bool DisconnectAllProfile(const RawAddress &device) override;
     bool IsProxyConnectExisted(std::string &devAddress) override;
+    int GetVirtualAutoSwitch(const RawAddress &device) override;
+    void SetVirtualAutoSwitch(const RawAddress &device, int switchValue) override;
 };
 } // namespace Nearlink
 } // namespace OHOS

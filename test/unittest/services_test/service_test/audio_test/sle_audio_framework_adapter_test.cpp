@@ -24,6 +24,7 @@
 #include "SleAudioFrameworkAdapter.h"
 #include "McpServerService.h"
 #include "log.h"
+#include "stub.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -53,6 +54,7 @@ constexpr uint32_t TIMER_STREAM_ID = 100;
 constexpr uint32_t MAX_ROUTE_FLAG_LIST_SIZE_TEST = 256;
 constexpr int TWO = 2;
 constexpr int THREE = 3;
+constexpr int INVALID_MUTE_CONTROL_TYPE = 99;
 }
 
 class SleAudioFrameworkAdapterTest : public testing::Test {
@@ -838,6 +840,360 @@ HWTEST_F(SleAudioFrameworkAdapterTest, StartEmptyMuteScMcpPauseTimer002, TestSiz
     SleAudioFrameworkAdapter::GetInstance().StartEmptyMuteScMcpPauseTimer(
         device, false, TIMER_STREAM_ID, MCP_MUTE_CONTROL::NL_SLE_MCP_EMPTY_STREAM);
     HILOGI("StartEmptyMuteScMcpPauseTimer002 end");
+}
+
+/**
+ * @tc.number: DftEmptyMuteCheckAllTypes001
+ * @tc.name: 静音流维测场景码分发
+ * @tc.desc: 三类静音控制类型与未知类型直调分发不越界，单测环境维测上报链路为空转（分支覆盖）
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, DftEmptyMuteCheckAllTypes001, TestSize.Level1)
+{
+    HILOGI("DftEmptyMuteCheckAllTypes001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    RawAddress device = CreateTestDevice();
+    adapter.DftEmptyMuteCheck(device, MCP_MUTE_CONTROL::NL_SLE_MCP_EMPTY_STREAM, DEFAULT_STREAM_ID);
+    adapter.DftEmptyMuteCheck(device, MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_DATA_ZERO, DEFAULT_STREAM_ID);
+    adapter.DftEmptyMuteCheck(device, MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_VOL_ZERO, DEFAULT_STREAM_ID);
+    adapter.DftEmptyMuteCheck(device, static_cast<MCP_MUTE_CONTROL>(INVALID_MUTE_CONTROL_TYPE), DEFAULT_STREAM_ID);
+    HILOGI("DftEmptyMuteCheckAllTypes001 end");
+}
+
+/**
+ * @tc.number: EmptyMuteCheckTimerMatrix001
+ * @tc.name: 静音检查定时器槽位读写
+ * @tc.desc: 三类定时器槽位各自独立存取，未知类型不落槽位
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, EmptyMuteCheckTimerMatrix001, TestSize.Level1)
+{
+    HILOGI("EmptyMuteCheckTimerMatrix001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    MCP_MUTE_CONTROL types[] = {
+        MCP_MUTE_CONTROL::NL_SLE_MCP_EMPTY_STREAM,
+        MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_DATA_ZERO,
+        MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_VOL_ZERO,
+    };
+    for (MCP_MUTE_CONTROL type : types) {
+        auto timer = std::make_shared<NearlinkTimer>([]() {});
+        adapter.SetEmptyMuteCheckTimer(type, timer);
+        EXPECT_EQ(timer, adapter.GetEmptyMuteCheckTimer(type));
+        adapter.SetEmptyMuteCheckTimer(type, nullptr);
+        EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    }
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(static_cast<MCP_MUTE_CONTROL>(INVALID_MUTE_CONTROL_TYPE)));
+    auto stranger = std::make_shared<NearlinkTimer>([]() {});
+    adapter.SetEmptyMuteCheckTimer(static_cast<MCP_MUTE_CONTROL>(INVALID_MUTE_CONTROL_TYPE), stranger);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(static_cast<MCP_MUTE_CONTROL>(INVALID_MUTE_CONTROL_TYPE)));
+    HILOGI("EmptyMuteCheckTimerMatrix001 end");
+}
+
+/**
+ * @tc.number: JudgeEmptyStreamTimerDecisions001
+ * @tc.name: 空静音流判定对定时器的启停决策
+ * @tc.desc: 存在通话流或运行中流时停止既有防抖定时器，仅停播流时不误停
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, JudgeEmptyStreamTimerDecisions001, TestSize.Level1)
+{
+    HILOGI("JudgeEmptyStreamTimerDecisions001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    RawAddress device = CreateTestDevice();
+    auto type = MCP_MUTE_CONTROL::NL_SLE_MCP_EMPTY_STREAM;
+    auto presetTimer = [&adapter, type]() {
+        adapter.SetEmptyMuteCheckTimer(type, std::make_shared<NearlinkTimer>([]() {}));
+    };
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        AudioStandard::STREAM_USAGE_VOICE_RINGTONE, AudioStandard::RendererState::RENDERER_STOPPED, "app1"));
+    presetTimer();
+    adapter.JudgeEmptyStreamByRendererState(device);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_RUNNING, "app1"));
+    presetTimer();
+    adapter.JudgeEmptyStreamByRendererState(device);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_STOPPED, "app1"));
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG + 1, DEFAULT_STREAM_ID + 1,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_PAUSED, "app2"));
+    presetTimer();
+    adapter.JudgeEmptyStreamByRendererState(device);
+    EXPECT_NE(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.StopEmptyMuteScMcpPauseTimer(type);
+
+    adapter.ClearRouteFlagList();
+    presetTimer();
+    adapter.JudgeEmptyStreamByRendererState(device);
+    EXPECT_NE(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.StopEmptyMuteScMcpPauseTimer(type);
+    adapter.ClearRouteFlagList();
+    HILOGI("JudgeEmptyStreamTimerDecisions001 end");
+}
+
+/**
+ * @tc.number: JudgeDataMuteStreamTimerDecisions001
+ * @tc.name: 数据静音流判定对定时器的启停决策
+ * @tc.desc: 静音恢复立即停表，通话流停表，他流运行中不动作，匹配流忽略自身状态
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, JudgeDataMuteStreamTimerDecisions001, TestSize.Level1)
+{
+    HILOGI("JudgeDataMuteStreamTimerDecisions001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    RawAddress device = CreateTestDevice();
+    auto type = MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_DATA_ZERO;
+    auto presetTimer = [&adapter, type]() {
+        adapter.SetEmptyMuteCheckTimer(type, std::make_shared<NearlinkTimer>([]() {}));
+    };
+
+    presetTimer();
+    adapter.JudgeDataMuteStreamByRendererState(device, DEFAULT_STREAM_ID, false);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        AudioStandard::STREAM_USAGE_VOICE_RINGTONE, AudioStandard::RendererState::RENDERER_STOPPED, "app1"));
+    presetTimer();
+    adapter.JudgeDataMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID + 1,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_RUNNING, "app2"));
+    presetTimer();
+    adapter.JudgeDataMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_NE(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.StopEmptyMuteScMcpPauseTimer(type);
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_RUNNING, "app1"));
+    adapter.JudgeDataMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.ClearRouteFlagList();
+    HILOGI("JudgeDataMuteStreamTimerDecisions001 end");
+}
+
+/**
+ * @tc.number: JudgeVolumeMuteStreamTimerDecisions001
+ * @tc.name: 音量静音流判定对定时器的启停决策
+ * @tc.desc: 静音恢复立即停表，通话流停表，他流运行中不动作，匹配流忽略自身状态
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, JudgeVolumeMuteStreamTimerDecisions001, TestSize.Level1)
+{
+    HILOGI("JudgeVolumeMuteStreamTimerDecisions001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    RawAddress device = CreateTestDevice();
+    auto type = MCP_MUTE_CONTROL::NL_SLE_MCP_MUTE_STREAM_VOL_ZERO;
+    auto presetTimer = [&adapter, type]() {
+        adapter.SetEmptyMuteCheckTimer(type, std::make_shared<NearlinkTimer>([]() {}));
+    };
+
+    presetTimer();
+    adapter.JudgeVolumeMuteStreamByRendererState(device, DEFAULT_STREAM_ID, false);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        AudioStandard::STREAM_USAGE_RINGTONE, AudioStandard::RendererState::RENDERER_STOPPED, "app1"));
+    presetTimer();
+    adapter.JudgeVolumeMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID + 1,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_RUNNING, "app2"));
+    presetTimer();
+    adapter.JudgeVolumeMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_NE(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.StopEmptyMuteScMcpPauseTimer(type);
+
+    adapter.ClearRouteFlagList();
+    adapter.AddMemberRouteFlagList(CreateRouteFlagInfo(DEFAULT_ROUTE_FLAG, DEFAULT_STREAM_ID,
+        DEFAULT_STREAM_USAGE, AudioStandard::RendererState::RENDERER_RUNNING, "app1"));
+    adapter.JudgeVolumeMuteStreamByRendererState(device, DEFAULT_STREAM_ID, true);
+    EXPECT_EQ(nullptr, adapter.GetEmptyMuteCheckTimer(type));
+    adapter.ClearRouteFlagList();
+    HILOGI("JudgeVolumeMuteStreamTimerDecisions001 end");
+}
+
+namespace {
+AudioStandard::DeviceType g_mockActiveOutputDevice = AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER;
+bool g_mockMusicActive = false;
+bool g_mockVoiceActive = false;
+
+AudioStandard::DeviceType StubGetActiveOutputDevice(AudioStandard::AudioDevicesClientManager *self)
+{
+    (void)self;
+    return g_mockActiveOutputDevice;
+}
+
+bool StubIsStreamActive(AudioStandard::AudioVolumeClientManager *self,
+    OHOS::AudioStandard::AudioStreamType streamType)
+{
+    (void)self;
+    if (streamType == OHOS::AudioStandard::AudioStreamType::STREAM_MUSIC) {
+        return g_mockMusicActive;
+    }
+    return g_mockVoiceActive;
+}
+
+int32_t StubRegisterOutputPipeChangeCallback(AudioStandard::AudioEngineClientManager *self,
+    std::shared_ptr<AudioStandard::AudioOutputPipeCallback> callback)
+{
+    (void)self;
+    (void)callback;
+    return 0;
+}
+
+int32_t StubUnregisterOutputPipeChangeCallback(AudioStandard::AudioEngineClientManager *self,
+    std::shared_ptr<AudioStandard::AudioOutputPipeCallback> callback)
+{
+    (void)self;
+    (void)callback;
+    return 0;
+}
+
+void StubGetCurrentOutputPipeChangeInfos(AudioStandard::AudioEngineClientManager *self,
+    std::vector<std::shared_ptr<AudioStandard::AudioOutputPipeInfo>> &infos)
+{
+    (void)self;
+    infos.clear();
+}
+
+int32_t StubRegisterRendererDataTransferCallback(AudioStandard::AudioStreamClientManager *self,
+    OHOS::AudioStandard::DataTransferMonitorParam param,
+    std::shared_ptr<AudioStandard::AudioRendererDataTransferStateChangeCallback> callback)
+{
+    (void)self;
+    (void)param;
+    (void)callback;
+    return 0;
+}
+
+int32_t StubUnregisterRendererDataTransferCallback(AudioStandard::AudioStreamClientManager *self,
+    std::shared_ptr<AudioStandard::AudioRendererDataTransferStateChangeCallback> callback)
+{
+    (void)self;
+    (void)callback;
+    return 0;
+}
+
+void SetMockOutputDevice(AudioStandard::DeviceType device)
+{
+    g_mockActiveOutputDevice = device;
+    g_mockMusicActive = false;
+    g_mockVoiceActive = false;
+}
+}
+
+/**
+ * @tc.number: AudioDeviceAndStreamQueryWithStub001
+ * @tc.name: 出声设备与流活跃查询
+ * @tc.desc: 打桩音频查询返回值后，蓝牙/星闪出声判定与音乐/通话流活跃判定逐项符合预期
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, AudioDeviceAndStreamQueryWithStub001, TestSize.Level1)
+{
+    HILOGI("AudioDeviceAndStreamQueryWithStub001 start");
+    Stub stub;
+    stub.set(ADDR(AudioStandard::AudioDevicesClientManager, GetActiveOutputDevice), StubGetActiveOutputDevice);
+    stub.set(ADDR(AudioStandard::AudioVolumeClientManager, IsStreamActive), StubIsStreamActive);
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER);
+    EXPECT_FALSE(adapter.IsBtOut());
+    EXPECT_FALSE(adapter.IsNearlinkOut());
+    EXPECT_FALSE(adapter.IsMusicActive());
+    EXPECT_FALSE(adapter.IsVoiceCallActive());
+    EXPECT_FALSE(adapter.IsAudioServiceActivate());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_SCO);
+    EXPECT_TRUE(adapter.IsBtOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP);
+    EXPECT_TRUE(adapter.IsBtOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP_IN);
+    EXPECT_TRUE(adapter.IsBtOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK);
+    EXPECT_FALSE(adapter.IsBtOut());
+    EXPECT_TRUE(adapter.IsNearlinkOut());
+
+    SetMockOutputDevice(AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER);
+    g_mockMusicActive = true;
+    EXPECT_TRUE(adapter.IsMusicActive());
+    EXPECT_TRUE(adapter.IsAudioServiceActivate());
+    g_mockMusicActive = false;
+    g_mockVoiceActive = true;
+    EXPECT_TRUE(adapter.IsVoiceCallActive());
+    EXPECT_TRUE(adapter.IsAudioServiceActivate());
+    g_mockVoiceActive = false;
+    HILOGI("AudioDeviceAndStreamQueryWithStub001 end");
+}
+
+/**
+ * @tc.number: RegisterUnregisterAudioListenerWithStub001
+ * @tc.name: 音频监听注册与注销
+ * @tc.desc: 注册创建回调对象并完成注销清理，回调对象随注销置空
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, RegisterUnregisterAudioListenerWithStub001, TestSize.Level1)
+{
+    HILOGI("RegisterUnregisterAudioListenerWithStub001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    {
+        Stub stub;
+        stub.set(ADDR(AudioStandard::AudioEngineClientManager, RegisterOutputPipeChangeCallback),
+            StubRegisterOutputPipeChangeCallback);
+        stub.set(ADDR(AudioStandard::AudioEngineClientManager, UnregisterOutputPipeChangeCallback),
+            StubUnregisterOutputPipeChangeCallback);
+        stub.set(ADDR(AudioStandard::AudioEngineClientManager, GetCurrentOutputPipeChangeInfos),
+            StubGetCurrentOutputPipeChangeInfos);
+        stub.set(ADDR(AudioStandard::AudioStreamClientManager, RegisterRendererDataTransferCallback),
+            StubRegisterRendererDataTransferCallback);
+        stub.set(ADDR(AudioStandard::AudioStreamClientManager, UnregisterRendererDataTransferCallback),
+            StubUnregisterRendererDataTransferCallback);
+
+        adapter.RegisterAudioFrameworkAdapterListener();
+        std::this_thread::sleep_for(std::chrono::milliseconds(TEST_DELAY_1000_MS));
+        EXPECT_NE(nullptr, adapter.audioOutputPipeCallback_);
+        EXPECT_NE(nullptr, adapter.audioRendererDataCallback_);
+
+        adapter.UnregisterAudioFrameworkAdapterListener();
+        std::this_thread::sleep_for(std::chrono::milliseconds(TEST_DELAY_1000_MS));
+        EXPECT_EQ(nullptr, adapter.audioOutputPipeCallback_);
+        EXPECT_EQ(nullptr, adapter.audioRendererDataCallback_);
+    }
+    HILOGI("RegisterUnregisterAudioListenerWithStub001 end");
+}
+
+/**
+ * @tc.number: UnregisterRendererDataTransferListenerBranches001
+ * @tc.name: 数据静音监听注销的空置与占用分支
+ * @tc.desc: 未注册时注销直接返回，已注册时打桩注销后回调对象置空
+ */
+HWTEST_F(SleAudioFrameworkAdapterTest, UnregisterRendererDataTransferListenerBranches001, TestSize.Level1)
+{
+    HILOGI("UnregisterRendererDataTransferListenerBranches001 start");
+    SleAudioFrameworkAdapter &adapter = SleAudioFrameworkAdapter::GetInstance();
+    adapter.audioRendererDataCallback_ = nullptr;
+    adapter.UnregisterRendererDataTransferListener();
+    EXPECT_EQ(nullptr, adapter.audioRendererDataCallback_);
+
+    {
+        Stub stub;
+        stub.set(ADDR(AudioStandard::AudioStreamClientManager, UnregisterRendererDataTransferCallback),
+            StubUnregisterRendererDataTransferCallback);
+        adapter.audioRendererDataCallback_ =
+            std::make_shared<SleAudioFrameworkAdapter::SleAudioRendererDataTransferListener>();
+        adapter.UnregisterRendererDataTransferListener();
+        EXPECT_EQ(nullptr, adapter.audioRendererDataCallback_);
+    }
+    HILOGI("UnregisterRendererDataTransferListenerBranches001 end");
 }
 
 } // namespace TEST

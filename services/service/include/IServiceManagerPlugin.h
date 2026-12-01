@@ -58,6 +58,24 @@ public:
     virtual int GetDeviceAppearance(const RawAddress &device) const = 0;
     virtual bool DisconnectAllProfile(const RawAddress &device) = 0;
     virtual bool IsProxyConnectExisted(std::string &devAddress) = 0;
+
+    /**
+     * @brief Get virtual auto connect switch of device.
+     *
+     * @param device Remote device address.
+     * @return Returns switch value, -1: error, 0: off, 1: on.
+     * @since 7
+     */
+    virtual int GetVirtualAutoSwitch(const RawAddress &device) = 0;
+
+    /**
+     * @brief Set virtual auto connect switch of device.
+     *
+     * @param device Remote device address.
+     * @param switchValue switch value, 0: off, 1: on; 设置后如需确认结果，请回查 GetVirtualAutoSwitch
+     * @since 7
+     */
+    virtual void SetVirtualAutoSwitch(const RawAddress &device, int switchValue) = 0;
 };
 
 /**

@@ -990,6 +990,7 @@ HWTEST_F(McpServerServiceManagerTest, OnRendererStateChange003, TestSize.Level1)
     g_McpManager->pimpl->renderState_ = McpRenderState::KPlaying;
     g_McpManager->pimpl->OnRendererStateChange(pausedInfos);
     EXPECT_NE(nullptr, g_McpManager->pimpl->stateTimer_);
+    // 测试目的：暂停等待期内渲染恢复——定时器被停掉并置空，已上报的播放态因去重不重复下发。
     g_McpManager->pimpl->OnRendererStateChange(runningInfos);
     EXPECT_EQ(nullptr, g_McpManager->pimpl->stateTimer_);
     EXPECT_EQ(1U, NlstkMcpMockUpdateMediaPropertyCount());
@@ -1146,16 +1147,14 @@ HWTEST_F(McpServerServiceManagerTest, WriteAudioSinkDeviceUe002, TestSize.Level1
  * @tc.name:
  * @tc.desc:
 */
-// 测试目的：观察者弱引用失效保护——实现对象已销毁时各观察者回调（会话释放/顶层会话切换/
-// 元数据变化/播放状态变化/渲染器状态变化）安全返回不崩溃。
+// 测试目的：观察者弱引用失效保护——实现对象已销毁时会话监听与控制器观察者回调
+//（会话释放/顶层会话切换/元数据变化/播放状态变化）安全返回不崩溃。
 HWTEST_F(McpServerServiceManagerTest, ObserverExpiredWeakPtr001, TestSize.Level1)
 {
     HILOGI("ObserverExpiredWeakPtr001 start");
     auto implPtr = std::make_shared<McpServerServiceManager::impl>();
     auto sessionObserver = std::make_shared<McpServerServiceManager::impl::AVSessionObserverImpl>(implPtr);
     auto controllerObserver = std::make_shared<McpServerServiceManager::impl::AVControllerObserverImpl>(implPtr);
-    auto rendererListener =
-        std::make_shared<McpServerServiceManager::impl::NearlinkAudioRendererStateListener>(implPtr);
     implPtr.reset();
 
     AVSessionDescriptor descriptor;
@@ -1167,9 +1166,6 @@ HWTEST_F(McpServerServiceManagerTest, ObserverExpiredWeakPtr001, TestSize.Level1
     controllerObserver->OnMetaDataChange(data);
     AVPlaybackState state;
     controllerObserver->OnPlaybackStateChange(state);
-
-    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    rendererListener->OnRendererStateChange(rendererInfos);
     HILOGI("ObserverExpiredWeakPtr001 end");
 }
 

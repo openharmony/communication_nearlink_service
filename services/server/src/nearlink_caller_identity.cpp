@@ -13,22 +13,30 @@
  * limitations under the License.
  */
 
-#include <gmock/gmock.h>
+#include "nearlink_caller_identity.h"
 
-#include "nearlink_call_client.h"
+#include "ipc_skeleton.h"
+#include "nearlink_permission_manager.h"
 
 namespace OHOS {
-namespace Telephony {
+namespace Nearlink {
 
-class MockNearlinkCallClient : public NearlinkCallClient {
-public:
-    MOCK_METHOD(std::vector<CallAttributeInfo>, GetCurrentCallList, (int32_t slotId), ());
-    MOCK_METHOD(int32_t, AnswerCall, (), ());
-    MOCK_METHOD(int32_t, HangUpCall, (), ());
-    MOCK_METHOD(int32_t, RejectCall, (), ());
-    MOCK_METHOD(int32_t, RegisterCallBack, (std::unique_ptr<CallManagerCallback> callback), ());
-    MOCK_METHOD(int32_t, UnRegisterCallBack, (), ());
-};
+CallerIdentity CallerIdentity::Capture()
+{
+    CallerIdentity caller;
+    caller.pid = IPCSkeleton::GetCallingPid();
+    caller.uid = IPCSkeleton::GetCallingUid();
+    caller.tokenId = IPCSkeleton::GetCallingTokenID();
+    return caller;
+}
 
-}  // namespace AVSession
-}  // namespace OHOS
+bool CallerIdentity::IsNative()
+{
+    if (nativeFlag_ < 0) {
+        nativeFlag_ = NearLinkPermissionManager::IsNativeCaller(tokenId) ? 1 : 0;
+    }
+    return nativeFlag_ == 1;
+}
+
+} // namespace Nearlink
+} // namespace OHOS
