@@ -365,10 +365,5 @@ bool NearlinkTimer::Stop()
     timer_->ms_ = 0;
     return true;
 }
-
-bool NearlinkTimer::IsStarted() const
-{
-    return timer_ != nullptr && timer_->isStarted_.load();
-}
 } // namespace Nearlink
 } // OHOS
