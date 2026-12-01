@@ -1246,6 +1246,9 @@ HWTEST_F(ASCServiceTest, JudgeReConfig_002, TestSize.Level1)
     prop.ability.codec[0].param.l2hcParam.version = 5;
     properties.emplace_back(prop);
     asc->SaveProperty(device, properties);
+    // 预置在播通话档位：媒体起播档位优先级更低不触发重配置，保持"未进入重配流程"的断言语义
+    QosM::GetInstance().ClearQosM(device);
+    QosM::GetInstance().AddQos(device, NL_SLE_QOS_3);
     std::list<AudioStreamType>& startedStreamList = asc->GetStartedStreamList(device);
     startedStreamList.emplace_back(AUDIO_STREAM_VIDEO);
 
@@ -7834,7 +7837,7 @@ HWTEST_F(ASCServiceTest, OnAddDeleteAudioDevice_Delete_002, TestSize.Level1)
 
 /**
  * @tc.name: GenerateChannelInfo_CoSet_002
- * @tc.desc: 通道信息在双耳场景把两只耳机的链路段拼接上报，单耳上报后按是否存在合作集决定是否清更新标记
+ * @tc.desc: 通道信息在双耳场景把两只耳机的链路段拼接上报，单耳上报后清除本端更新标记、对端标记保留
  * @tc.type: FUNC
  */
 HWTEST_F(ASCServiceTest, GenerateChannelInfo_CoSet_002, TestSize.Level1)
@@ -7857,11 +7860,13 @@ HWTEST_F(ASCServiceTest, GenerateChannelInfo_CoSet_002, TestSize.Level1)
     EXPECT_EQ(false, asc->IsQosmInfoUpdated(device));
     EXPECT_EQ(false, asc->IsQosmInfoUpdated(coDevice));
 
-    // 对端未在播：按单耳上报，但合作集存在时保留更新标记等对端补齐
+    // 对端未在播：按单耳上报；单链路信息生成后即清除本端标记，对端标记保留待其上报时清除
     asc->SaveStreamQosmInfo(device, BuildAscQosmInfo(ASC_CODEC_ID_L2HC, 7, 9, 3));
+    asc->SaveStreamQosmInfo(coDevice, BuildAscQosmInfo(ASC_CODEC_ID_L2HC, 8, 11, 5));
     asc->SetASCStatus(coDevice, NL_SLE_ASC_CONNECTED);
     EXPECT_EQ(std::string("1,0,1,7,1,9,0,1,3"), asc->GenerateChannelInfo(device, NL_SLE_ASC_CONTROL_CMD_START));
-    EXPECT_EQ(true, asc->IsQosmInfoUpdated(device));
+    EXPECT_EQ(false, asc->IsQosmInfoUpdated(device));
+    EXPECT_EQ(true, asc->IsQosmInfoUpdated(coDevice));
 
     // 无合作集：单耳上报完即清标记
     ASCService *ascSingle = new ASCService();
