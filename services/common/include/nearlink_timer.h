@@ -50,7 +50,10 @@ public:
     ~NearlinkTimer();
     bool Start(int ms, bool isPeriodic = false);
     bool Stop();
-    bool IsStarted() const;
+    bool IsStarted() const
+    {
+        return timer_ != nullptr && timer_->isStarted_.load();
+    }
 
 private:
     std::shared_ptr<TimerInfo> timer_ {nullptr};
