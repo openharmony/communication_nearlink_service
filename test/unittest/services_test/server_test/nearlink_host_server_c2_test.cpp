@@ -397,6 +397,21 @@ void NearlinkHostServerC2Test::SetUpTestCase()
 
 void NearlinkHostServerC2Test::TearDownTestCase()
 {
+    NearlinkHostServer *server = NearlinkHostServer::GetInstance();
+    server->DeregisterSleAdapterObserver(g_hostObserver);
+    server->DeregisterDeviceBatteryObserver(g_batteryObserver);
+    server->DeregisterSlePeripheralCallback(g_peripheralObserver);
+    g_hostObserver = nullptr;
+    g_batteryObserver = nullptr;
+    g_peripheralObserver = nullptr;
+    SleInterfaceManager::GetInstance()->DeregisterSystemStateObserver(*HostImpl()->systemStateObserver_);
+    SleInterfaceManager::GetInstance()->DeregisterStateObserver(*HostImpl()->observerImp_);
+    // 启动用例在查询表里 new 了十多个子 server, 其析构会回调管理器单例;
+    // 在一切存活时显式析构, 避免退出阶段调用已析构的单例
+    HostImpl()->sleServers_.clear();
+    HostImpl()->servers_.clear();
+    SwapAdapter(nullptr);
+    g_adapter.reset();
     ClearTestProfileServices();
 }
 
