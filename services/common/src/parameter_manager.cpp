@@ -59,9 +59,9 @@ uint8_t ParameterManager::GetDevicePowerLevel()
     return GetProvider()->GetDevicePowerLevel();
 }
 
-uint8_t ParameterManager::GetMuteControlEnable()
+uint8_t ParameterManager::IsNeedSetAllStreamVolume()
 {
-    return GetProvider()->GetMuteControlEnable();
+    return GetProvider()->IsNeedSetAllStreamVolume();
 }
 
 void ParameterManager::NotifyTriggerInitialization()
