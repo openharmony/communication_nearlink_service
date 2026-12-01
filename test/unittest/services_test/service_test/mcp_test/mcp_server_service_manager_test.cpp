@@ -80,6 +80,11 @@ private:
 void McpServerServiceManagerTest::SetUpTestCase()
 {
     HILOGI("SetUpTestCase McpServerServiceManagerTest start");
+    // 测试目的：重建 mock 控制器——上一轮套件收尾已释放（防 gmock 退出泄漏检查报
+    // leaked mock），静态初始化只跑一次，复跑轮次须在此判空重建。
+    if (g_mockAVSessionController == nullptr) {
+        g_mockAVSessionController = std::make_shared<MockAVSessionController>();
+    }
     // 测试目的：注入 mock ASC/CDSM/TWS 服务到 profile 注册表——IsActiveDevice/按键守卫/上报链/
     // 暂停记录联动经注册表取服务；无注入时前提失败返回（非产品缺陷）。
     SetStartedProfile(SleTransport::ADAPTER_SLE, PROFILE_NAME_ASC, ASCService::GetService());
@@ -110,6 +115,9 @@ void McpServerServiceManagerTest::TearDownTestCase()
     SetStartedProfile(SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, nullptr);
     SetStartedProfile(SleTransport::ADAPTER_SLE, PROFILE_NAME_TWS, nullptr);
     g_McpManager->DeInit();
+    // 测试目的：释放 mock 控制器——gmock 退出泄漏检查先于静态析构执行，常驻单例会被
+    // 判为 leaked mock（EXIT=1）；置空后由 SetUpTestCase 判空重建支撑复跑。
+    g_mockAVSessionController = nullptr;
 }
 
 void McpServerServiceManagerTest::SetUp()

@@ -70,6 +70,11 @@ private:
 void McpServerServiceTest::SetUpTestCase()
 {
     HILOGI("SetUpTestCase McpServerServiceTest start");
+    // 测试目的：重建 mock 控制器——套件收尾已释放（防 gmock 退出泄漏检查报 leaked mock），
+    // 静态初始化只跑一次，复跑轮次须在此判空重建。
+    if (g_mockAVSessionController == nullptr) {
+        g_mockAVSessionController = std::make_shared<MockAVSessionController>();
+    }
     // MCP server service tests own their service; vendor stack startup is an integration dependency.
     HILOGI("SetUpTestCase McpServerServiceTest end");
 }

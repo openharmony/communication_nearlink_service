@@ -68,6 +68,9 @@ void NearlinkDftUe::WriteAudioSourceDeviceUe(const RawAddress &curDevice, const 
 {
     HILOGI("[NearlinkDftUe Mocker] WriteAudioSourceDeviceUe enter");
     g_audioSourceUeCount.fetch_add(1);
+    // 测试目的：源端打点同样记录子场景码——用例按分档（零/低于一成/高于八成）断言
+    // 最后一次打点归类，此前只计数不记录导致该值恒为初值。
+    g_lastControlSubScene.store(subSceneCode);
 }
 
 }  // namespace Nearlink
