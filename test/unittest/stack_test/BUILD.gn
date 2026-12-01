@@ -18,6 +18,7 @@ group("nl_stack_test") {
   deps = [
     "cm_acb_test:nl_stack_cm_acb_unittest",
     "cm_dyntrans_test:nl_stack_cm_dyntrans_unittest",
+    "cm_probe_test:nl_stack_cm_probe_unittest",
     "cm_signaling_test:nl_stack_cm_signaling_unittest",
     "dli_test:nl_stack_dli_unittest",
     "dli_full_test:nl_stack_dli_full_test",
@@ -79,6 +80,7 @@ group("nl_stack_test") {
     "ssap_link_state_replay_test:nl_stack_ssap_link_state_replay_unittest",
     "ssap_test:nl_stack_ssap_unittest",
     "sdf_test:nl_stack_sdf_unittest",
+    "profile_stm_test:nl_stack_profile_stm_unittest",
     "nai_test:nl_stack_nai_unittest",
     "dtap_trans_test:nl_stack_dtap_trans_unittest",
     "adapter_wrapper_test:nl_stack_adapter_wrapper_unittest",

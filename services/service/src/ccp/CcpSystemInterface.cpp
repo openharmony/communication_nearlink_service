@@ -171,6 +171,12 @@ int32_t CcpSystemInterface::CallManagerCallbackImpl::OnCallStateChange(
 {
     HILOGI("[CcpService]callId=%{public}d, numActive=%{public}d, numHeld=%{public}d, state=%{public}d",
         callId, numActive, numHeld, callState);
+    // DISCONNECTING是挂断中间态，最终清空由DISCONNECTED触发，避免耳机提前结束通话
+    if (callState == static_cast<int32_t>(Telephony::TelCallState::CALL_STATUS_DISCONNECTING)) {
+        HILOGI("[CcpService]ignore disconnecting state");
+        return NL_NO_ERROR;
+    }
+
     DoInCcpThread([callId, callState, number]() {
         CcpService *service = CcpService::GetService();
         NL_CHECK_RETURN(service, "[CcpService]ccpService is null.");

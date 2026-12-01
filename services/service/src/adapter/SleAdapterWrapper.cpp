@@ -18,6 +18,7 @@
 #include "SleInterfaceAdapterSub.h"
 #include "SleRemoteDeviceAdapter.h"
 #include "HidHostService.h"
+#include "TwsService.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -113,6 +114,23 @@ bool SleAdapterWrapper::IsProxyConnectExisted(std::string &devAddress)
     return SleInterfaceDataTransfer::GetInstance().IsProxyConnectExisted(devAddress);
 }
 
+int SleAdapterWrapper::GetVirtualAutoSwitch(const RawAddress &device)
+{
+    TwsService *twsService = TwsService::GetService();
+    NL_CHECK_RETURN_RET(twsService != nullptr, -1, "twsService invalid.");
+
+    return static_cast<int>(twsService->GetVirtualAutoSwitch(device));
+}
+
+void SleAdapterWrapper::SetVirtualAutoSwitch(const RawAddress &device, int switchValue)
+{
+    TwsService *twsService = TwsService::GetService();
+    NL_CHECK_RETURN(twsService != nullptr, "twsService invalid.");
+    NL_CHECK_RETURN(switchValue == static_cast<uint8_t>(TwsAutoConnSwitch::OFF) ||
+                        switchValue == static_cast<uint8_t>(TwsAutoConnSwitch::ON), "invalid switchValue.");
+
+    twsService->SetVirtualAutoSwitch(device, static_cast<uint8_t>(switchValue));
+}
 } // namespace Nearlink
 } // namespace OHOS
 
