@@ -28,6 +28,8 @@ void SetTestProfileCreator(const std::string &name, void *(*creator)());
 void RecreateTestProfileServices();
 // 清空 profile 注册表（产品公开接口），供服务缺失腿构造查询落空
 void ClearTestProfileServices();
+// 设置管理器全局开关状态（实现在编入管理器源的测试编译单元），门禁前置后供各套对齐状态前提
+void SetTestSleState(int32_t state);
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

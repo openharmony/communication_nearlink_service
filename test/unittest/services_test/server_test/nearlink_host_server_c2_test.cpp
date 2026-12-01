@@ -427,8 +427,15 @@ void NearlinkHostServerC2Test::SetUp()
     g_batteryObserver->ResetCounters();
     g_peripheralObserver->ResetCounters();
     SwapAdapter(g_adapter);
-    SetSleState(SleStateID::STATE_TURN_OFF);
+    // 前置门禁直读管理器状态而非弱符号接口, 正常路径统一从开态进入; 关态腿由用例显式切换
+    SetSleState(SleStateID::STATE_TURN_ON);
     ResetStateReport();
+}
+
+// 经注册表头文件导出: 无管理器内部结构访问的编译单元据此对齐门禁状态前提
+void SetTestSleState(int32_t state)
+{
+    MgrImpl()->state_.store(static_cast<SleStateID>(state));
 }
 
 void NearlinkHostServerC2Test::TearDown()
@@ -891,6 +898,31 @@ HWTEST_F(NearlinkHostServerC2Test, SvcCmd001, TestSize.Level1)
     std::vector<std::u16string> disableArgs = {Str8ToStr16("disable")};
     EXPECT_EQ(0, NearlinkHostServer::GetInstance()->OnSvcCmd(fd, disableArgs));
     close(fd);
+}
+
+/**
+ * @tc.name: SleStateGate001
+ * @tc.desc: 全关态下前置门禁统一拒绝, 半开态对本机调用方放行可用性类门、仍拦开关类门
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHostServerC2Test, SleStateGate001, TestSize.Level1)
+{
+    std::string name = "";
+    bool supported = false;
+    bool connected = false;
+    SetSleState(SleStateID::STATE_TURN_OFF);
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->GetDeviceName(C2_SLE_TRANSPORT, C2_ADDR,
+        name));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->GetDeviceAlias(C2_SLE_TRANSPORT, C2_ADDR,
+        name));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->UpdateSleVirtualDevice(1, C2_ADDR));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->IsFeatureSupported(1, supported));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->IsConnectionExist(connected));
+
+    SetSleState(SleStateID::STATE_TURN_HALF);
+    EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetDeviceName(C2_SLE_TRANSPORT, C2_ADDR, name));
+    EXPECT_EQ(NL_ERR_SLE_OFF, NearlinkHostServer::GetInstance()->UpdateSleVirtualDevice(1, C2_ADDR));
 }
 
 /**

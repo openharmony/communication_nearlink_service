@@ -289,6 +289,7 @@ void NearlinkSsapC2Test::SetUpTestCase()
     NearlinkAccessTokenMock::SetNativeTokenInfo();
     SetTestProfileCreator(PROFILE_NAME_SSAP_CLIENT, CreateC2SsapClientProfile);
     SetTestProfileCreator(PROFILE_NAME_SSAP_SERVER, CreateC2SsapServerProfile);
+    SetTestSleState(static_cast<int32_t>(SleStateID::STATE_TURN_ON));
     RecreateTestProfileServices();
     g_clientProfile = g_clientLatest;
     g_serverProfile = g_serverLatest;
@@ -442,6 +443,11 @@ HWTEST_F(NearlinkSsapC2Test, SsapClientRead001, TestSize.Level1)
     uuidProperty.handle_ = static_cast<uint16_t>(INVALID_ENTRY_HANDLE);
     EXPECT_EQ(NL_NO_ERROR, ClientServer().ReadProperty(appId, uuidProperty));
     EXPECT_EQ(1, g_clientProfile->readByUuidCount);
+
+    // 前置门禁在全关态统一拒绝
+    SetTestSleState(static_cast<int32_t>(SleStateID::STATE_TURN_OFF));
+    EXPECT_EQ(NL_ERR_SLE_OFF, ClientServer().ReadProperty(appId, property));
+    SetTestSleState(static_cast<int32_t>(SleStateID::STATE_TURN_ON));
 }
 
 /**
