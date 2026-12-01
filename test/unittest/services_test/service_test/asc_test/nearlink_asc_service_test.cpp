@@ -8838,11 +8838,11 @@ HWTEST_F(ASCServiceTest, AudioSceneSwitch_002, TestSize.Level1)
     EXPECT_EQ(UPDATE_VOICE_STACK_REASON_INVALID, asc->GetDftUpdateVoiceStackReason(99));
 
     // 输出栈动作两个重载：已知动作映射维测原因后上报，未知动作直接上报
-    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device),
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(coDevice),
         static_cast<int>(UpdateOutputStackAction::ACTION_WEAR));
-    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device), 99);
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(coDevice), 99);
     std::vector<struct AudioStreamInfo> streamData;
-    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(device), streamData,
+    asc->SleAudioDeviceActionChanged(NearlinkRawAddress(coDevice), streamData,
         static_cast<int>(UpdateOutputStackAction::ACTION_ENABLE_FROM_REMOTE));
 
     // 音频场景监听回调：通话类场景置通话标记，其余场景不置（映射在回调内同步完成，
