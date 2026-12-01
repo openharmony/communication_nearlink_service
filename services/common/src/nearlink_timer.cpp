@@ -194,6 +194,8 @@ void TimerManager::OnTimer(std::promise<int> startPromise)
             std::lock_guard<std::mutex> itemLock(smartPtr->mutex_);
             if (smartPtr->isPeriodic_) {
                 StartTimer(smartPtr);
+            } else {
+                smartPtr->isStarted_ = false;
             }
         }
     }
@@ -345,6 +347,7 @@ bool NearlinkTimer::Start(int ms, bool isPeriodic)
     timer_->ms_ = static_cast<uint64_t>(ms);
     bool ret = TimerManager::GetInstance().StartTimer(timer_);
     NL_CHECK_RETURN_RET(ret, false, "start timer failed");
+    timer_->isStarted_ = true;
     return true;
 }
 
@@ -356,10 +359,16 @@ bool NearlinkTimer::Stop()
     }
     bool ret = TimerManager::GetInstance().StopTimer(timer_);
     NL_CHECK_RETURN_RET(ret, false, "stop timer failed");
+    timer_->isStarted_ = false;
     timer_->when_ = {0, 0};
     timer_->isPeriodic_ = false;
     timer_->ms_ = 0;
     return true;
+}
+
+bool NearlinkTimer::IsStarted() const
+{
+    return timer_ != nullptr && timer_->isStarted_.load();
 }
 } // namespace Nearlink
 } // OHOS
