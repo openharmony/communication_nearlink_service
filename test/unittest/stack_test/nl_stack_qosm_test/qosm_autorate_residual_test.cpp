@@ -667,8 +667,8 @@ TEST_F(UT_QOSM_AUTORATE_RESIDUAL_TEST, FrameTypeChangedBranches)
     QOSM_HandlePeerBitrateChanged(icgInfo, icgInfo->reportedLabelId, QOSM_SUCCESS, true);
     EXPECT_EQ(icgInfo->reportedDirection, LEVEL_NONE);
 
-    QOSM_HandleFrameTypeChanged(icgInfo, QOSM_FAIL, true);
-    QOSM_HandleFrameTypeChanged(icgInfo, QOSM_FAIL, false);
-    QOSM_HandlePeerBitrateChanged(icgInfo, 0, QOSM_FAIL, true);
-    QOSM_HandlePeerBitrateChanged(icgInfo, 0, QOSM_FAIL, false);
+    QOSM_HandleFrameTypeChanged(icgInfo, static_cast<uint8_t>(QOSM_FAIL), true);
+    QOSM_HandleFrameTypeChanged(icgInfo, static_cast<uint8_t>(QOSM_FAIL), false);
+    QOSM_HandlePeerBitrateChanged(icgInfo, 0, static_cast<uint8_t>(QOSM_FAIL), true);
+    QOSM_HandlePeerBitrateChanged(icgInfo, 0, static_cast<uint8_t>(QOSM_FAIL), false);
 }
