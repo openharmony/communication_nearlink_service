@@ -28,7 +28,6 @@
 #include "ipc_types.h"
 #include "string_ex.h"
 
-
 namespace OHOS {
 namespace Nearlink {
 namespace TEST {
@@ -618,6 +617,133 @@ HWTEST_F(NearlinkAdvertiserServerTest, AdvertiserServerTest007, TestSize.Level2)
     EXPECT_EQ(res, NL_ERR_INTERNAL_ERROR);
     HILOGI("AdvertiserServerTest007 end");
 }
+
+// 记录型 Fake: 供追加用例断言广播结果定向分发
+class C2AdvertiserCallback final : public NearlinkSleAdvertiseCallbackStub {
+public:
+    int startCount = 0;
+    int enableCount = 0;
+    int disableCount = 0;
+    int setDataCount = 0;
+
+    void OnStartResultEvent(int32_t result, int32_t advHandle, int32_t opcode) override
+    {
+        startCount++;
+    }
+
+    void OnEnableResultEvent(int32_t result, int32_t advHandle) override
+    {
+        enableCount++;
+    }
+
+    void OnDisableResultEvent(int32_t result, int32_t advHandle) override
+    {
+        disableCount++;
+    }
+
+    void OnSetAdvDataEvent(int32_t result, int32_t advHandle) override
+    {
+        setDataCount++;
+    }
+
+    void OnStopResultEvent(int32_t result, int32_t advHandle) override
+    {
+    }
+
+    void OnAutoStopAdvEvent(int32_t advHandle) override
+    {
+    }
+};
+
+class NearlinkAdvertiserC2Test : public testing::Test {
+public:
+    static void SetUpTestCase()
+    {
+        NearlinkAccessTokenMock::SetNativeTokenInfo();
+        // 存量配额用例会把观察者名册灌满到上限且不复原, 先清空腾出注册额度
+        std::vector<sptr<INearlinkSleAdvertiseCallback>> staleObservers;
+        g_advertiserServer->pimpl->observers_.ForEach(
+            [&staleObservers](sptr<INearlinkSleAdvertiseCallback> observer) { staleObservers.push_back(observer); });
+        for (const auto &observer : staleObservers) {
+            g_advertiserServer->pimpl->observers_.Deregister(observer);
+            g_advertiserServer->pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+        }
+    }
+    static void TearDownTestCase() {}
+    void SetUp() override {}
+    void TearDown() override {}
+};
+
+/**
+ * @tc.name: AdvEventFilter001
+ * @tc.desc: 广播结果事件只发给持有对应句柄的应用, 参数校验失败结果触发句柄回收,
+ *           未知句柄的事件被丢弃
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkAdvertiserC2Test, AdvEventFilter001, TestSize.Level1)
+{
+    sptr<C2AdvertiserCallback> callback = new C2AdvertiserCallback();
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->RegisterSleAdvertiserCallback(callback));
+    int32_t advHandle = -1;
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->GetAdvertiserHandle(advHandle));
+
+    g_advertiserServer->pimpl->observerImp_->OnStartResultEvent(0, static_cast<uint8_t>(advHandle));
+    EXPECT_EQ(1, callback->startCount);
+    g_advertiserServer->pimpl->observerImp_->OnEnableResultEvent(0, static_cast<uint8_t>(advHandle));
+    EXPECT_EQ(1, callback->enableCount);
+    g_advertiserServer->pimpl->observerImp_->OnDisableResultEvent(0, static_cast<uint8_t>(advHandle));
+    EXPECT_EQ(1, callback->disableCount);
+    g_advertiserServer->pimpl->observerImp_->OnSetAdvDataEvent(0, static_cast<uint8_t>(advHandle));
+    EXPECT_EQ(1, callback->setDataCount);
+
+    g_advertiserServer->pimpl->observerImp_->OnStartResultEvent(0, static_cast<uint8_t>(advHandle + 100));
+    EXPECT_EQ(1, callback->startCount);
+
+    int32_t nextHandle = -1;
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->GetAdvertiserHandle(nextHandle));
+    g_advertiserServer->pimpl->observerImp_->OnStartResultEvent(
+        static_cast<int>(ADV_RESULT_FAILED_CHECK_PARA_FAIL), static_cast<uint8_t>(nextHandle));
+    EXPECT_EQ(2, callback->startCount);
+
+    // 登记信息与句柄属主不符的回调收不到结果事件
+    int32_t alienHandle = -1;
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->GetAdvertiserHandle(alienHandle));
+    g_advertiserServer->pimpl->remoteContainer_->DeleteRemoteInfo(callback->AsObject());
+    g_advertiserServer->pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(),
+        NearlinkSleAdvertiserServer::impl::SleAdvertiserRemoteInfo(0, 0));
+    g_advertiserServer->pimpl->observerImp_->OnEnableResultEvent(0, static_cast<uint8_t>(alienHandle));
+    EXPECT_EQ(1, callback->enableCount);
+}
+
+/**
+ * @tc.name: AdvStartSettings001
+ * @tc.desc: 帧类型四广播在配置不支持时被拒绝, 普通广播携带设备名走完整数据组装
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkAdvertiserC2Test, AdvStartSettings001, TestSize.Level1)
+{
+    sptr<C2AdvertiserCallback> callback = new C2AdvertiserCallback();
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->RegisterSleAdvertiserCallback(callback));
+    int32_t advHandle = -1;
+    ASSERT_EQ(NL_NO_ERROR, g_advertiserServer->GetAdvertiserHandle(advHandle));
+
+    NearlinkSleAdvertiserSettings frame4Settings;
+    frame4Settings.SetPrimaryFrameType(static_cast<uint8_t>(SleAdvertiserPrimaryFrameType::SLE_ADV_PRI_FRAME_TYPE_4));
+    NearlinkSleAdvertiserData advData;
+    NearlinkSleAdvertiserData scanResponse;
+    EXPECT_EQ(NL_ERR_API_NOT_SUPPORT, g_advertiserServer->StartAdvertising(frame4Settings, advData, scanResponse,
+        advHandle));
+
+    advData.SetIncludeDeviceName(true);
+    EXPECT_EQ(NL_NO_ERROR, g_advertiserServer->StartAdvertising(NearlinkSleAdvertiserSettings(), advData,
+        scanResponse, advHandle));
+
+    NearlinkSleAdvertiserData plainData;
+    plainData.SetIncludeDeviceName(false);
+    EXPECT_EQ(NL_NO_ERROR, g_advertiserServer->StartAdvertising(NearlinkSleAdvertiserSettings(), plainData,
+        scanResponse, advHandle));
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

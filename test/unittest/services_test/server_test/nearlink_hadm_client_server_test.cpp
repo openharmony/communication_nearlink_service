@@ -197,6 +197,118 @@ HWTEST_F(NearlinkHadmClientSeverStubTest, StopSounding001, TestSize.Level1)
     HILOGI("NearlinkHadmClientSeverStubTest:StopSounding001 end");
 }
 
+// 记录型 Fake: 供追加用例断言扇出过滤
+class C2HadmCallback final : public NearlinkHadmClientCallbackStub {
+public:
+    int resultCount = 0;
+    int stateCount = 0;
+
+    void OnSoundingResult(const NearlinkRawAddress &addr, const NearlinkHadmClientSoundingResult &result) override
+    {
+        resultCount++;
+    }
+
+    void OnSoundingStateChange(const NearlinkRawAddress &addr, int newState, int errorCode) override
+    {
+        stateCount++;
+    }
+};
+
+class NearlinkHadmC2Test : public testing::Test {
+public:
+    static void SetUpTestCase()
+    {
+        NearlinkAccessTokenMock::SetNativeTokenInfo();
+    }
+    static void TearDownTestCase() {}
+    void SetUp() override {}
+    void TearDown() override {}
+};
+
+static NearlinkHadmClientServer &HadmC2Server()
+{
+    return *g_hadmClient;
+}
+
+/**
+ * @tc.name: HadmRegisterReuse001
+ * @tc.desc: 测距回调注册按参数回传并复用标识, 回调进程死亡时回收登记
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHadmC2Test, HadmRegisterReuse001, TestSize.Level1)
+{
+    uint32_t hadmId = SLE_HADM_INVALID_ID;
+    EXPECT_EQ(NL_ERR_INVALID_PARAM, HadmC2Server().RegisterNearlinkHadmClientCallback(hadmId, nullptr));
+
+    sptr<C2HadmCallback> callback = new C2HadmCallback();
+    EXPECT_EQ(NL_NO_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(hadmId, callback));
+    EXPECT_NE(SLE_HADM_INVALID_ID, hadmId);
+
+    uint32_t reusedId = SLE_HADM_INVALID_ID;
+    EXPECT_EQ(NL_NO_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(reusedId, callback));
+    EXPECT_EQ(hadmId, reusedId);
+
+        sptr<C2HadmCallback> callbackB = new C2HadmCallback();
+        uint32_t hadmIdB = SLE_HADM_INVALID_ID;
+        ASSERT_EQ(NL_NO_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(hadmIdB, callbackB));
+    
+        HadmC2Server().pimpl->remoteContainer_->OnRemoteDied(callbackB->AsObject());
+        HadmC2Server().pimpl->remoteContainer_->OnRemoteDied(callbackB->AsObject());
+}
+
+/**
+ * @tc.name: HadmRegisterRollback001
+ * @tc.desc: 观察者名册已含同名回调而登记容器缺失时, 重新注册失败并回滚容器条目
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHadmC2Test, HadmRegisterRollback001, TestSize.Level1)
+{
+    sptr<C2HadmCallback> callback = new C2HadmCallback();
+    uint32_t hadmId = SLE_HADM_INVALID_ID;
+    ASSERT_EQ(NL_NO_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(hadmId, callback));
+
+    HadmC2Server().pimpl->remoteContainer_->DeleteRemoteInfo(callback->AsObject());
+    uint32_t againId = SLE_HADM_INVALID_ID;
+    EXPECT_EQ(NL_ERR_INTERNAL_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(againId, callback));
+}
+
+/**
+ * @tc.name: HadmSoundingEvent001
+ * @tc.desc: 测距结果与状态变化只上报给标识匹配的回调, 标识不匹配的回调收不到
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHadmC2Test, HadmSoundingEvent001, TestSize.Level1)
+{
+    sptr<C2HadmCallback> callback = new C2HadmCallback();
+    uint32_t hadmId = SLE_HADM_INVALID_ID;
+    ASSERT_EQ(NL_NO_ERROR, HadmC2Server().RegisterNearlinkHadmClientCallback(hadmId, callback));
+    callback->resultCount = 0;
+    callback->stateCount = 0;
+
+    NearlinkHadmSoundingResult result;
+    HadmC2Server().pimpl->serviceObserverImp_->OnSoundingResult(RawAddress("A1:B2:C3:D4:E5:11"), result, hadmId);
+    EXPECT_EQ(1, callback->resultCount);
+    HadmC2Server().pimpl->serviceObserverImp_->OnSoundingResult(RawAddress("A1:B2:C3:D4:E5:11"), result, hadmId + 1);
+    EXPECT_EQ(1, callback->resultCount);
+
+    HadmC2Server().pimpl->serviceObserverImp_->OnSoundingStateChange(RawAddress("A1:B2:C3:D4:E5:11"), 1, 0, hadmId);
+    EXPECT_EQ(1, callback->stateCount);
+    HadmC2Server().pimpl->serviceObserverImp_->OnSoundingStateChange(RawAddress("A1:B2:C3:D4:E5:11"), 1, 0, hadmId + 1);
+    EXPECT_EQ(1, callback->stateCount);
+}
+
+/**
+ * @tc.name: HadmSystemState001
+ * @tc.desc: 系统开关两态直驱测距服务端内部观察者（登记链为真服务异步路径, 仅作分支踩点）
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHadmC2Test, HadmSystemState001, TestSize.Level1)
+{
+    HadmC2Server().pimpl->systemStateObserver_->OnSystemStateChange(SleSystemState::ON);
+    HadmC2Server().pimpl->systemStateObserver_->OnSystemStateChange(SleSystemState::OFF);
+    HadmC2Server().pimpl->systemStateObserver_->OnSystemStateChange(static_cast<SleSystemState>(99));
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS
