@@ -322,6 +322,15 @@ void TwsService::PauseRecordProcessWhenDisconnect(const RawAddress &device)
     pauseRecordMap_.Erase(device.GetAddress());
     twsDevWearStatus_.Erase(device.GetAddress());
     hangUpRecord_.Erase(device.GetAddress());
+    // 断开视为单耳会话边界：结算已戴时长，兜住入盒时不上报佩戴状态的场景
+    int64_t now = GetBootTimeMs();
+    singleWearLearnMap_.GetValueAndOpt(device.GetAddress(), [now](std::string, SingleWearLearnInfo &info) {
+        if (info.singleWearStartTime <= 0 || now <= info.singleWearStartTime) {
+            return;
+        }
+        info.accumulatedMs += now - info.singleWearStartTime;
+        info.singleWearStartTime = 0;
+    });
 }
 
 void TwsService::ResetStreamState(std::vector<NearlinkCdsmInfo> &cdsmInfo)
@@ -1233,9 +1242,13 @@ bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
                 isSingleEar = true;
                 return;
             }
-            int64_t now = GetTimeStamp();
-            if (info.singleWearStartTime <= 0 || now < info.singleWearStartTime ||
-                (now - info.singleWearStartTime < SINGLE_WEAR_CONFIRM_MS)) {
+            int64_t now = GetBootTimeMs();
+            int64_t elapsed = info.accumulatedMs;
+            if (info.singleWearStartTime > 0 && now > info.singleWearStartTime) {
+                // 进行中的单耳会话也计入累计窗口
+                elapsed += now - info.singleWearStartTime;
+            }
+            if (elapsed < SINGLE_WEAR_CONFIRM_MS) {
                 return;
             }
             info.learned = true;
@@ -1498,6 +1511,13 @@ int64_t TwsService::GetTimeStamp()
         .count();
 }
 
+int64_t TwsService::GetBootTimeMs()
+{
+    struct timespec ts;
+    NL_CHECK_RETURN_RET(clock_gettime(CLOCK_BOOTTIME, &ts) == 0, 0, "[Tws Service]get boot time failed");
+    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+}
+
 bool TwsService::IsDualWear(const TwsDevWearStatus &status)
 {
     return status.leftStatus == static_cast<uint8_t>(TwsWearDetect::WORN) &&
@@ -1509,6 +1529,13 @@ bool TwsService::IsSingleWear(const TwsDevWearStatus &status)
     /* 恰好一只为 WORN 才算单耳，双耳用 != 排除 */
     return (status.leftStatus == static_cast<uint8_t>(TwsWearDetect::WORN)) !=
         (status.rightStatus == static_cast<uint8_t>(TwsWearDetect::WORN));
+}
+
+bool TwsService::IsNotWear(const TwsDevWearStatus &status)
+{
+    /* 两只都明确未佩戴才算入盒/双耳摘下，未知状态不结算 */
+    return status.leftStatus == static_cast<uint8_t>(TwsWearDetect::NOT_WORN) &&
+        status.rightStatus == static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
 }
 
 void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current,
@@ -1523,26 +1550,28 @@ void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const 
     }
 
     bool learned = false;
-    bool found = singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+    // 先确保条目存在（已存在则不动）：清除动作若落在此后，状态处理会读空跳过，不会出现“清除之后又被重建”的残留
+    singleWearLearnMap_.Insert(reportAddr.GetAddress(), SingleWearLearnInfo {});
+    singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
         [this, &current, &learned](std::string, SingleWearLearnInfo &info) {
             if (IsDualWear(current)) {
-                // 第二只上报到达，双耳成立：立即清单耳计时并清除学习结果
+                // 第二只上报到达，双耳成立：立即清单耳计时与累计，并清除学习结果
                 info.singleWearStartTime = 0;
+                info.accumulatedMs = 0;
                 info.learned = false;
             } else if (IsSingleWear(current) && info.singleWearStartTime == 0) {
                 // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
-                info.singleWearStartTime = GetTimeStamp();
+                info.singleWearStartTime = GetBootTimeMs();
+            } else if (IsNotWear(current) && info.singleWearStartTime > 0) {
+                // 入盒/双耳摘下：本次单耳时长并入累计，起点清零，非佩戴时长不再计入窗口
+                int64_t now = GetBootTimeMs();
+                if (now > info.singleWearStartTime) {
+                    info.accumulatedMs += now - info.singleWearStartTime;
+                }
+                info.singleWearStartTime = 0;
             }
             learned = info.learned;
         });
-    if (!found) {
-        // 首次上报也要建立条目，保持原有行为
-        SingleWearLearnInfo info {};
-        if (IsSingleWear(current)) {
-            info.singleWearStartTime = GetTimeStamp();
-        }
-        singleWearLearnMap_.EnsureInsert(reportAddr.GetAddress(), info);
-    }
     HILOGI("[Tws Service]:single wear learn updated, addr:%{public}s, learned:%{public}d",
         GetEncryptAddr(reportAddr.GetAddress()).c_str(), learned);
 }

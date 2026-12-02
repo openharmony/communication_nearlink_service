@@ -3220,7 +3220,7 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn002, TestSize.Level1)
     RawAddress dev = FreshAddr();
     // 预置已学成单耳
     TwsService::SingleWearLearnInfo learned;
-    learned.singleWearStartTime = service_->GetTimeStamp() - SINGLE_WEAR_CONFIRM_MS - 1;
+    learned.singleWearStartTime = service_->GetBootTimeMs() - SINGLE_WEAR_CONFIRM_MS - 1;
     learned.learned = true;
     service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), learned);
     EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
@@ -3256,14 +3256,14 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn002, TestSize.Level1)
 
 /**
  * @tc.name: SingleWearLearn003
- * @tc.desc: 校验系统时间回拨保护：起始时间在未来时保守返回 false 且不置学成
+ * @tc.desc: 校验起始时间在未来时保守返回 false 且不置学成
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn003, TestSize.Level1)
 {
     RawAddress dev = FreshAddr();
     TwsService::SingleWearLearnInfo info;
-    info.singleWearStartTime = service_->GetTimeStamp() + 60000;
+    info.singleWearStartTime = service_->GetBootTimeMs() + 60000;
     info.learned = false;
     service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), info);
 
@@ -3282,7 +3282,7 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn004, TestSize.Level1)
     RawAddress dev = FreshAddr();
     // 预置已学成单耳
     TwsService::SingleWearLearnInfo learned;
-    learned.singleWearStartTime = service_->GetTimeStamp() - SINGLE_WEAR_CONFIRM_MS - 1;
+    learned.singleWearStartTime = service_->GetBootTimeMs() - SINGLE_WEAR_CONFIRM_MS - 1;
     learned.learned = true;
     service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), learned);
     EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
@@ -3304,7 +3304,7 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn005, TestSize.Level1)
     RawAddress dev = FreshAddr();
     // 预置已学成单耳
     TwsService::SingleWearLearnInfo learned;
-    learned.singleWearStartTime = service_->GetTimeStamp() - SINGLE_WEAR_CONFIRM_MS - 1;
+    learned.singleWearStartTime = service_->GetBootTimeMs() - SINGLE_WEAR_CONFIRM_MS - 1;
     learned.learned = true;
     service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), learned);
     EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
@@ -3314,6 +3314,48 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn005, TestSize.Level1)
     TwsService::SingleWearLearnInfo info;
     EXPECT_FALSE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
     EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+}
+
+/**
+ * @tc.name: SingleWearLearn006
+ * @tc.desc: 校验入盒结算：非佩戴时长不计入单耳窗口，多次单耳会话累计够窗口才学成
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn006, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    // 第一次单耳会话：戴上即记录起点
+    TwsWearStateData singleWear {};
+    singleWear.leftWear = static_cast<uint8_t>(TwsWearDetect::WORN);
+    singleWear.rightWear = static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+    service_->UpdateDeviceWearState(dev, singleWear);
+    TwsService::SingleWearLearnInfo info;
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_GT(info.singleWearStartTime, 0);
+
+    // 入盒：本次时长结算进累计，起点清零，入盒时长不再计入窗口
+    TwsWearStateData noneWear {};
+    service_->UpdateDeviceWearState(dev, noneWear);
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_EQ(info.singleWearStartTime, 0);
+    EXPECT_LT(info.accumulatedMs, SINGLE_WEAR_CONFIRM_MS);
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+
+    // 累计未满窗口：再次单耳戴上仍在窗口内，不判定单耳
+    info.accumulatedMs = SINGLE_WEAR_CONFIRM_MS - 1000;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), info);
+    service_->UpdateDeviceWearState(dev, singleWear);
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+
+    // 累计满窗口：立即学成，无需再等满一整个窗口
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    info.accumulatedMs = SINGLE_WEAR_CONFIRM_MS;
+    info.singleWearStartTime = 0;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), info);
+    service_->UpdateDeviceWearState(dev, singleWear);
+    EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
+    ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_TRUE(info.learned);
 }
 
 } // namespace TEST

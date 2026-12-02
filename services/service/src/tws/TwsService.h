@@ -193,6 +193,8 @@ private:
     int GetPauseReason(const RawAddress &devAddr, int action, const TwsDevWearStatus &previousWear,
         int currentPlayState);
     int64_t GetTimeStamp();
+    /* 开机计时（CLOCK_BOOTTIME，含深度休眠），用于单耳学习窗口 */
+    int64_t GetBootTimeMs();
     bool IsActiveDeviceNow(const RawAddress &devAddr);
     int GetWearActionRecord(bool leftIn, bool rightIn, bool wasLeftIn, bool wasRightIn);
     int GetWearAction(uint8_t leftWearState, uint8_t rightWearState, const TwsDevWearStatus &previousWear);
@@ -236,10 +238,12 @@ private:
     /* 单耳佩戴学习：根据佩戴状态变化学习用户长期单耳佩戴习惯，供连接上报跳过双耳等待 */
     struct SingleWearLearnInfo {
         int64_t singleWearStartTime = 0;   /* 当前单耳状态起始时间(ms)，0 表示当前没有单耳计时 */
+        int64_t accumulatedMs = 0;         /* 已结算的单耳佩戴累计时长(ms)，入盒/断开时递增 */
         bool learned = false;              /* 已学为单耳；入盒/摘下不清，明确双耳才清 */
     };
     bool IsDualWear(const TwsDevWearStatus &status);
     bool IsSingleWear(const TwsDevWearStatus &status);
+    bool IsNotWear(const TwsDevWearStatus &status);
     void UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current, int supportStates);
     NearlinkSafeMap<std::string, SingleWearLearnInfo> singleWearLearnMap_ {};  /* key: reportAddr */
 };
