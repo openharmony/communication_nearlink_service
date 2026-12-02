@@ -151,12 +151,6 @@ static bool CdsmBeginDisable(CdsmCoopSet_S *set)
         CP_LOG_INFO("[CDSM] skip adv disable: node absent, gid: %u, handle: %u", set->gid, set->advHandle);
         return CdsmBeginRemove(set);
     }
-    if (state == CDSM_ADV_ADAPTER_BUSY) {
-        // 不并发下发Disable，等待约定的结果回调；本状态机不自动恢复持续BUSY或回调丢失。
-        CP_LOG_INFO("[CDSM] wait for adv command, gid: %u, handle: %u, status: %u",
-            set->gid, set->advHandle, state);
-        return true;
-    }
     if (state == CDSM_ADV_ADAPTER_DISABLED) {
         CP_LOG_INFO("[CDSM] skip adv disable: already disabled, gid: %u, handle: %u", set->gid, set->advHandle);
         return CdsmDisabledResult(set, NLSTK_ERRCODE_SUCCESS);
@@ -217,14 +211,11 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
     return true;
 }
 
-static bool CdsmTerminatedResult(CdsmCoopSet_S *set, uint32_t result)
+// DEVD已校验BTC的终止事件；广播已被动停止，本轮只需移除句柄，不再关闭或重配。
+static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set)
 {
     set->advStm.endCurrentRound = true;
-    if (result != NLSTK_ERRCODE_SUCCESS) {
-        CdsmReportCommandFailure(set, result);
-        return CdsmBeginDisable(set);
-    }
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, result);
+    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
     return CdsmBeginRemove(set);
 }
 
@@ -284,7 +275,7 @@ static bool CdsmStartingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 开启已提交，先保留本轮结束决定，等Enable结果到达后再关闭，避免命令重叠。
             return true;
         case CDSM_ADV_STM_TERMINATED:
-            return CdsmTerminatedResult(set, event.result);
+            return CdsmHandleAdvTermination(set);
         case CDSM_ADV_STM_ENABLE_RESULT:
             return CdsmEnabledResult(set, event.result);
         default:
@@ -309,7 +300,7 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             set->advStm.endCurrentRound = true;
             return CdsmBeginDisable(set);
         case CDSM_ADV_STM_TERMINATED:
-            return CdsmTerminatedResult(set, event.result);
+            return CdsmHandleAdvTermination(set);
         default:
             CP_LOG_INFO("[CDSM] ignore event while running, gid: %u, event: %d", set->gid, event.what);
             return true;
@@ -359,7 +350,7 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 迟到的开启结果不能覆盖已接受的停止目标。
             return CdsmBeginDisable(set);
         case CDSM_ADV_STM_TERMINATED:
-            return CdsmTerminatedResult(set, event.result);
+            return CdsmHandleAdvTermination(set);
         case CDSM_ADV_STM_DISABLE_RESULT:
             return CdsmDisabledResult(set, event.result);
         default:
@@ -385,7 +376,7 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_ENABLE_RESULT:
             return CdsmEnabledResult(set, event.result);
         case CDSM_ADV_STM_TERMINATED:
-            return CdsmTerminatedResult(set, event.result);
+            return CdsmHandleAdvTermination(set);
         default:
             CP_LOG_INFO("[CDSM] ignore event while reconfiguring, gid: %u, event: %d", set->gid, event.what);
             return true;

@@ -432,18 +432,24 @@ protected:
             DrainTasks();
             return;
         }
+        if (event == DEVD_CBK_EVENT_TERMINATED_ADV) {
+            DevdAdvTerminatedEvent_S terminated = {};
+            terminated.status = result;
+            terminated.advHandle = handle;
+            DLI_ExecuteCmdRetParam cmdRes = {};
+            cmdRes.size = sizeof(terminated);
+            cmdRes.eventParameter = &terminated;
+            // DLI把事件status原样传给DEVD；使用真实入口，保留DEVD的成功校验和状态更新。
+            DevdAdvTerminatedCbk(nullptr, result, &cmdRes);
+            DrainTasks();
+            return;
+        }
         NLSTK_DevdAdvCbkParam_S param = {};
         param.advHandle = handle;
         param.event = event;
         param.result = result;
         node->cbk(&param);
 
-        if (result == NLSTK_ERRCODE_SUCCESS) {
-            if (event == DEVD_CBK_EVENT_TERMINATED_ADV) {
-                node->advStatus = ADV_DISABLED;
-                node->status = DEVD_SLE_STATUS_IDLE; // 与DevdAdvTerminatedCbk成功路径保持一致。
-            }
-        }
         DrainTasks();
     }
 
@@ -989,29 +995,70 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringModeChangePreventsRestart)
     CP_LOG_INFO("[UT_CDSM] end: TerminationDuringModeChangePreventsRestart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, TerminationFailureDuringModeChangeStillEndsInvitation)
+TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringReconfigureEndsInvitationWithoutDisable)
 {
-    CP_LOG_INFO("[UT_CDSM] start: TerminationFailureDuringModeChangeStillEndsInvitation");
+    CP_LOG_INFO("[UT_CDSM] start: TerminationDuringReconfigureEndsInvitationWithoutDisable");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
-    const auto timer = set->timer;
     ChangeMode(true);
-    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
-    ASSERT_FALSE(set->advStm.endCurrentRound);
-    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV, 1);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOP_FAILED);
-    EXPECT_EQ(set->timer, timer);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
-    EXPECT_EQ(startRequests, 1);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    EXPECT_TRUE(set->advStm.endCurrentRound);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
+    EXPECT_EQ(stopRequests, 1);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(startRequests, 2);
+    EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
-    EXPECT_TRUE(timers.empty());
-    CP_LOG_INFO("[UT_CDSM] end: TerminationFailureDuringModeChangeStillEndsInvitation");
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TerminationDuringReconfigureEndsInvitationWithoutDisable");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, StopAfterTerminationDoesNotSubmitCommandsAgain)
+{
+    CP_LOG_INFO("[UT_CDSM] start: StopAfterTerminationDoesNotSubmitCommandsAgain");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    StopGroup();
+    ChangeMode(true);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    StopGroup();
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 1);
+    CP_LOG_INFO("[UT_CDSM] end: StopAfterTerminationDoesNotSubmitCommandsAgain");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, DevdFiltersUnsuccessfulTerminationBeforeCdsm)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DevdFiltersUnsuccessfulTerminationBeforeCdsm");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    const auto eventCount = g_advEvents.size();
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 0);
+    EXPECT_EQ(g_advEvents.size(), eventCount);
+    StopGroup();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    CP_LOG_INFO("[UT_CDSM] end: DevdFiltersUnsuccessfulTerminationBeforeCdsm");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureReportsStopFailedWithoutRecoveryTimer)
@@ -1275,7 +1322,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, AdapterNormalizesDevdStates)
     StartGroup(set, false);
     auto node = DevdGetAdvNode(set->advHandle, DEVD_ADV_LIST);
     ASSERT_NE(node, nullptr);
-    EXPECT_EQ(CdsmAdvAdapterGetState(set->advHandle), CDSM_ADV_ADAPTER_BUSY);
     node->status = DEVD_SLE_STATUS_IDLE;
     const uint8_t disabledStatuses[] = {ADV_DISABLED, DEVD_CBK_EVENT_DISABLE_ADV};
     for (uint8_t status : disabledStatuses) {

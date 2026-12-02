@@ -23,14 +23,14 @@ extern "C" {
 
 typedef enum {
     CDSM_ADV_ADAPTER_ABSENT = 0,
-    CDSM_ADV_ADAPTER_BUSY,
     CDSM_ADV_ADAPTER_DISABLED,
     CDSM_ADV_ADAPTER_ENABLED,
 } CdsmAdvAdapterState_E;
 
 struct CdsmCoopSet;
 
-// All adapter operations and normalized event delivery execute on the CP thread.
+// Adapter operations and normalized event delivery execute on the CP thread.
+// CDSM serializes commands by state and result.
 uint8_t CdsmAdvAdapterCreateHandle(void);
 CdsmAdvAdapterState_E CdsmAdvAdapterGetState(uint8_t handle);
 uint32_t CdsmAdvAdapterStart(struct CdsmCoopSet *set);

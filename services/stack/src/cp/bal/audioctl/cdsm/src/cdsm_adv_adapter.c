@@ -150,10 +150,7 @@ CdsmAdvAdapterState_E CdsmAdvAdapterGetState(uint8_t handle)
     if (node == NULL) {
         return CDSM_ADV_ADAPTER_ABSENT;
     }
-    if (node->status != DEVD_SLE_STATUS_IDLE) {
-        return CDSM_ADV_ADAPTER_BUSY;
-    }
-    // Normalize DEVD's legacy event-valued status and the standard enabled/disabled status.
+    // Only normalize the last known enabled/disabled value; this does not describe command progress.
     if (node->advStatus == ADV_DISABLED || node->advStatus == DEVD_CBK_EVENT_DISABLE_ADV) {
         return CDSM_ADV_ADAPTER_DISABLED;
     }
