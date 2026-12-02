@@ -32,7 +32,8 @@ void NLSTK_CdsmRemoveSet(uint32_t gid);
 
 void NLSTK_CdsmRecoverMeb(uint32_t gid, uint8_t num, SLE_Addr_S *addr);
 
-void NLSTK_CdsmStartAdv(SLE_Addr_S *addr);
+/* Service选择本轮初始模式，Stack只执行明确模式。 */
+void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode);
 
 void NLSTK_CdsmStopAdv(SLE_Addr_S *addr);
 
@@ -47,7 +48,8 @@ SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid);
 /* 异步注册前复制结构体；两类回调整体替换，全部置空可注销。 */
 void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
-void NLSTK_CdsmChangeInviteAdvInterval(bool isCalling);
+/* 仅调整指定合作集的邀请广播；不缓存通话状态、不遍历其他集合。 */
+void NLSTK_CdsmChangeInviteAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode);
 
 #ifdef __cplusplus
 }

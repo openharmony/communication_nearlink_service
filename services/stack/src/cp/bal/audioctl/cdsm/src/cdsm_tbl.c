@@ -284,19 +284,3 @@ void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t
         cbk(&event);
     }
 }
-
-void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode)
-{
-    CP_LOG_INFO("[CDSM] change all adv intervals, mode: %d", mode);
-    uint32_t count = 0;
-    CdsmCoopSetNode_S *node = NULL;
-    CdsmCoopSetNode_S *next = NULL;
-    SDF_DListElmSafeForeach(node, next, &g_CoopSetList, entry) {
-        if (node->set.advHandle != INVALID_ADV_HANDLE) {
-            ++count;
-            CP_LOG_INFO("[CDSM] change adv interval request, gid: %u, mode: %d", node->set.gid, mode);
-            CdsmChangeAdvInterval(node->set.gid, mode);
-        }
-    }
-    CP_LOG_INFO("[CDSM] change adv interval requests, mode: %d, affected count: %u", mode, count);
-}

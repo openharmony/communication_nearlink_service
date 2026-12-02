@@ -62,6 +62,7 @@ public:
     int32_t memberCnt_ = 0;      /* 合作集成员数量（包含report设备） */
     bool isVendorTws_ = false;    /* 是否是厂商耳机合作集 */
     bool isInviteAdvRunning_ = false; /* 由stack广播回调更新，包含启停在途 */
+    NLSTK_CdsmAdvMode_E requestedInviteAdvMode_ = CDSM_ADV_MODE_DEFAULT; /* 最近请求的目标模式，不表示已重配完成 */
     int reportConnectState_ = static_cast<int>(SleConnectState::INVALID_STATE);    /* 上报给应用的连接状态 */
     NearlinkSafeMap<std::string, uint8_t> memberList_; /* 合作集成员设备信息（线程安全map），包含report、成员设备信息 */
     NearlinkSafeMap<std::string, SleConnectState> membersProfileState_;  /* 合作集中每个成员的所有Profile连接状态 */
@@ -151,6 +152,7 @@ private:
     /* CDSM服务内部状态列表 */
     std::atomic_bool isStarted_ = ATOMIC_FLAG_INIT;
     std::atomic_bool isShuttingDown_ = ATOMIC_FLAG_INIT;
+    bool isCalling_ = false; /* 仅在CDSM线程访问，缓存ASC通话状态供改频和新一轮启动使用 */
     /* 合作集成员状态 */
     NearlinkSafeMap<std::string, std::shared_ptr<CdsmClient>> cdsmClients_ {};
 
@@ -201,6 +203,8 @@ private:
     void UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock);
     bool CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember);
     void ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event);
+    NLSTK_CdsmAdvMode_E GetInviteAdvMode() const;
+    void UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<CdsmInfo> &info, NLSTK_CdsmAdvMode_E mode);
 }; /* CdsmService */
 
 } // namespace Sle

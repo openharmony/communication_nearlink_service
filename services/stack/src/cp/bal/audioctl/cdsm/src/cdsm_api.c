@@ -23,13 +23,11 @@
 #include "nlstk_public_define.h"
 #include "ssapc_app.h"
 #include "securec.h"
-#include "common_ext_func_wrapper.h"
 
 #define INVALID_GROUP_ID 0xFFFFFFFF
 
 uint32_t g_createId;
 uint32_t g_findId;
-static bool g_isCalling;
 
 typedef struct {
     uint32_t gid;
@@ -148,20 +146,25 @@ void NLSTK_CdsmRemoveSet(uint32_t gid)
         "[CDSM] post task error");
 }
 
-static NLSTK_CdsmAdvMode_E CdsmGetAdvMode(void)
-{
-    return (g_isCalling && COMMON_IsNeedChangeCdsmAdvInterval()) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
-}
+typedef struct {
+    SLE_Addr_S addr;
+    NLSTK_CdsmAdvMode_E mode;
+} CdsmAdvStartRequest_S;
+
+typedef struct {
+    uint32_t gid;
+    NLSTK_CdsmAdvMode_E mode;
+} CdsmAdvIntervalRequest_S;
 
 static void CdsmStartAdvInner(void *arg)
 {
-    SLE_Addr_S *addr = (SLE_Addr_S *)arg;
-    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
-    (void)CdsmStartAdv(addr, CdsmGetAdvMode());
+    CdsmAdvStartRequest_S *request = arg;
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] start request is null");
+    (void)CdsmStartAdv(&request->addr, request->mode);
 }
 
 /* CP_PostTask在成功和失败时均接管参数；执行结果通过广播状态回调上报。 */
-static void CdsmPostAdvRequest(SLE_Addr_S *addr, SDF_WorkCb task)
+static void CdsmPostStopRequest(SLE_Addr_S *addr, SDF_WorkCb task)
 {
     CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
     SLE_Addr_S *request = SDF_MemZalloc(sizeof(*request));
@@ -171,9 +174,17 @@ static void CdsmPostAdvRequest(SLE_Addr_S *addr, SDF_WorkCb task)
     CP_CHECK_LOG_RETURN_VOID(ret == CP_OK, "[CDSM] adv request post failed: %u", ret);
 }
 
-void NLSTK_CdsmStartAdv(SLE_Addr_S *addr)
+void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode)
 {
-    CdsmPostAdvRequest(addr, CdsmStartAdvInner);
+    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
+    CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
+        "[CDSM] invalid start mode: %d", mode);
+    CdsmAdvStartRequest_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] start request malloc failed");
+    request->addr = *addr;
+    request->mode = mode;
+    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmStartAdvInner, request, SDF_MemFree) == CP_OK,
+        "[CDSM] start request post failed");
 }
 
 static void CdsmStopAdvInner(void *arg)
@@ -187,7 +198,7 @@ static void CdsmStopAdvInner(void *arg)
 
 void NLSTK_CdsmStopAdv(SLE_Addr_S *addr)
 {
-    CdsmPostAdvRequest(addr, CdsmStopAdvInner);
+    CdsmPostStopRequest(addr, CdsmStopAdvInner);
 }
 
 static void CdsmConnectInner(void *arg)
@@ -325,20 +336,20 @@ void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks)
 
 static void CdsmChangeInviteAdvIntervalInner(void *arg)
 {
-    g_isCalling = *(bool *)arg;
-    CdsmChangeAllAdvIntervals(CdsmGetAdvMode());
+    CdsmAdvIntervalRequest_S *request = arg;
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request is null");
+    CdsmChangeAdvInterval(request->gid, request->mode);
 }
 
-void NLSTK_CdsmChangeInviteAdvInterval(bool isCalling)
+void NLSTK_CdsmChangeInviteAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode)
 {
-    bool *request = SDF_MemZalloc(sizeof(bool));
-    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] call flag malloc failed");
-    *request = isCalling;
+    CP_CHECK_LOG_RETURN_VOID(gid != INVALID_GROUP_ID, "[CDSM] invalid group id");
+    CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
+        "[CDSM] invalid interval mode: %d", mode);
+    CdsmAdvIntervalRequest_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request malloc failed");
+    request->gid = gid;
+    request->mode = mode;
     CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmChangeInviteAdvIntervalInner, request, SDF_MemFree) == CP_OK,
-        "[CDSM] call flag post failed");
-}
-
-void CdsmResetAdvMode(void)
-{
-    g_isCalling = false;
+        "[CDSM] interval request post failed");
 }

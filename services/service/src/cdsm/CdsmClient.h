@@ -40,7 +40,7 @@ public:
     CdsmClientState CdsmClientGetState();
 
     /* 提交合作集邀请广播启停请求，执行结果通过状态回调上报 */
-    void CdsmStartInviteAdv();
+    void CdsmStartInviteAdv(NLSTK_CdsmAdvMode_E mode);
     void CdsmStopInviteAdv();
 private:
     std::string address_ = "";

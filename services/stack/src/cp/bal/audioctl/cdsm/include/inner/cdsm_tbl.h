@@ -97,8 +97,6 @@ void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type);
 
 void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t result);
 
-void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode);
-
 #ifdef __cplusplus
 }
 #endif

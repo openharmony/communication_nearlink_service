@@ -26,7 +26,6 @@
 #include "cdsm_tbl.h"
 #include "cdsm_event.h"
 #include "cdsm_control.h"
-#include "common_ext_func_wrapper.h"
 
 #define UUID_FIFTEENTH_BYTE_INDEX 14
 #define UUID_SIXTEENTH_BYTE_INDEX 15
@@ -119,7 +118,7 @@ static void BuildCdsmServiceCache(CdsmCacheService_S *cache, NLSTK_SsapPrty_S *p
 void CdsmConnectProfile(CdsmCoopSetMeb_S *setMeb)
 {
     CP_CHECK_LOG_RETURN_VOID(setMeb != NULL, "[CDSM] setMeb is null");
-    CP_LOG_INFO("[CDSM] connect profile, needChangeCdsmAdvInterval: %d", COMMON_IsNeedChangeCdsmAdvInterval());
+    CP_LOG_INFO("[CDSM] connect profile");
     if (setMeb->state == CDSM_CONNECTED) {
         CdsmNotifyStateChange(&setMeb->addr, CDSM_EVENT_CONNECT);
         return;

@@ -28,8 +28,6 @@ void CdsmDeInit(void);
 
 void CdsmDisable(void);
 
-void CdsmResetAdvMode(void);
-
 void CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
 NLSTK_CdsmEventCbk CdsmGetEventCbk(void);

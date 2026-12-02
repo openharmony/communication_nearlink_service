@@ -52,8 +52,6 @@
 #include "devd_adv.h"
 #include "devd_cbk.h"
 #include "dli_cmd.h"
-#include "common_ext_func_wrapper.h"
-#include "common_reg_ext_func.h"
 #include "sm_algos.h"
 
 using namespace testing;
@@ -296,7 +294,6 @@ protected:
         void *arg;
         SDF_FreeWorkArg freeCb;
     };
-    COMMON_IsNeedChangeCdsmAdvIntervalPtr previousIntervalPolicyFunc = nullptr;
     NLSTK_SmCryptoAlgoFuncs_S previousCryptoFuncs = {};
     std::deque<PendingTask> tasks;
     std::map<int, SDF_TimerParam> timers;
@@ -326,8 +323,6 @@ protected:
             return memset_s(out, len, 0x34, len) == EOK;
         };
         g_advEvents.clear();
-        previousIntervalPolicyFunc = COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval;
-        COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = []() { return true; };
         EXPECT_CALL(scheduleMock, ScheduleTimerAdd).WillRepeatedly([this](int *handle, SDF_TimerParam *param) {
             if (param->callback == CdsmInviteAdvTimeoutCbk && failLifetimeTimer) {
                 return static_cast<uint32_t>(NLSTK_ERRCODE_FAIL);
@@ -394,7 +389,6 @@ protected:
             });
         NLSTK_CdsmCallbacks_S callbacks = {Stub_CdsmEventCbk, Stub_CdsmAdvEventCbk};
         NLSTK_CdsmRegisterCallbacks(&callbacks);
-        ChangeMode(false);
     }
 
     void DrainTasks()
@@ -475,9 +469,10 @@ protected:
         return set;
     }
 
-    void StartGroup(CdsmCoopSet_S *set, bool complete = true)
+    void StartGroup(CdsmCoopSet_S *set, bool complete = true,
+        NLSTK_CdsmAdvMode_E mode = CDSM_ADV_MODE_DEFAULT)
     {
-        NLSTK_CdsmStartAdv(&g_addr1);
+        NLSTK_CdsmStartAdv(&g_addr1, mode);
         DrainTasks();
         ASSERT_NE(set->advHandle, INVALID_ADV_HANDLE);
         if (complete) {
@@ -485,9 +480,11 @@ protected:
         }
     }
 
-    void ChangeMode(bool isCalling)
+    void ChangeMode(NLSTK_CdsmAdvMode_E mode)
     {
-        NLSTK_CdsmChangeInviteAdvInterval(isCalling);
+        auto set = CdsmFindCoopSetByAddr(&g_addr1);
+        ASSERT_NE(set, nullptr);
+        NLSTK_CdsmChangeInviteAdvInterval(set->gid, mode);
         DrainTasks();
     }
 
@@ -513,8 +510,6 @@ protected:
             }
             EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
         }
-        ChangeMode(false);
-        COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = previousIntervalPolicyFunc;
         *SmGetAlgoFuncs() = previousCryptoFuncs;
         CDSM_TEST::TearDown();
         EXPECT_TRUE(timers.empty());
@@ -527,7 +522,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifecycleUsesControllerResults)
     CP_LOG_INFO("[UT_CDSM] start: LifecycleUsesControllerResults");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(startRequests, 0);
     DrainTasks();
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
@@ -557,10 +552,10 @@ TEST_F(CDSM_INVITE_ADV_TEST, DuplicateStartPreservesLifetime)
     const auto deadline = set->advStm.deadlineMs;
     const auto timer = set->timer;
     const auto handle = set->advHandle;
-    NLSTK_CdsmStartAdv(&g_addr2);
+    NLSTK_CdsmStartAdv(&g_addr2, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(set->advHandle, handle);
@@ -574,7 +569,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopBeforeStartTaskAndCallbackIsRetained)
     CP_LOG_INFO("[UT_CDSM] start: StopBeforeStartTaskAndCallbackIsRetained");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     NLSTK_CdsmStopAdv(&g_addr2);
     DrainTasks();
     EXPECT_TRUE(set->advStm.endCurrentRound);
@@ -589,16 +584,16 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopBeforeStartTaskAndCallbackIsRetained)
     CP_LOG_INFO("[UT_CDSM] end: StopBeforeStartTaskAndCallbackIsRetained");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, CallModeRestartKeepsDeadline)
+TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsDeadline)
 {
-    CP_LOG_INFO("[UT_CDSM] start: CallModeRestartKeepsDeadline");
+    CP_LOG_INFO("[UT_CDSM] start: ModeChangeKeepsDeadline");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto deadline = set->advStm.deadlineMs;
     const auto timer = set->timer;
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
@@ -609,46 +604,46 @@ TEST_F(CDSM_INVITE_ADV_TEST, CallModeRestartKeepsDeadline)
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
     EXPECT_EQ(set->timer, timer);
     EXPECT_EQ(set->advStm.deadlineMs, deadline);
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     EXPECT_EQ(set->timer, timer);
-    CP_LOG_INFO("[UT_CDSM] end: CallModeRestartKeepsDeadline");
+    CP_LOG_INFO("[UT_CDSM] end: ModeChangeKeepsDeadline");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, CallModeDuringStartUsesLatestTarget)
+TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringStartUsesLatestTarget)
 {
-    CP_LOG_INFO("[UT_CDSM] start: CallModeDuringStartUsesLatestTarget");
+    CP_LOG_INFO("[UT_CDSM] start: ModeChangeDuringStartUsesLatestTarget");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set, false);
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EXPECT_EQ(stopRequests, 0);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(stopRequests, 1);
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     EXPECT_EQ(startRequests, 2);
-    CP_LOG_INFO("[UT_CDSM] end: CallModeDuringStartUsesLatestTarget");
+    CP_LOG_INFO("[UT_CDSM] end: ModeChangeDuringStartUsesLatestTarget");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, StopOverridesCallModeRestart)
+TEST_F(CDSM_INVITE_ADV_TEST, StopPreventsModeChangeRestart)
 {
-    CP_LOG_INFO("[UT_CDSM] start: StopOverridesCallModeRestart");
+    CP_LOG_INFO("[UT_CDSM] start: StopPreventsModeChangeRestart");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     StopGroup();
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(startRequests, 1);
     EXPECT_TRUE(set->advStm.endCurrentRound);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
-    CP_LOG_INFO("[UT_CDSM] end: StopOverridesCallModeRestart");
+    CP_LOG_INFO("[UT_CDSM] end: StopPreventsModeChangeRestart");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopDuringReconfigurePreventsRestartAndNextRoundClearsRequest)
@@ -658,13 +653,13 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopDuringReconfigurePreventsRestartAndNextRoundCle
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     ASSERT_FALSE(set->advStm.endCurrentRound);
     StopGroup();
-    ChangeMode(false);
-    NLSTK_CdsmStartAdv(&g_addr1);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_TRUE(set->advStm.endCurrentRound);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
@@ -691,11 +686,11 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeDuringReconfigureWaitsForEnableThenStops)
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     FireTimer(set->timer);
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EXPECT_TRUE(set->advStm.endCurrentRound);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     EXPECT_EQ(stopRequests, 1);
@@ -719,10 +714,10 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringReconfigureKeepsInvitationActive)
     const auto handle = set->advHandle;
     const auto timer = set->timer;
     const auto deadline = set->advStm.deadlineMs;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EXPECT_FALSE(set->advStm.endCurrentRound);
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_LONG);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
@@ -763,7 +758,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeDuringModeChangePreventsRestart)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     FireTimer(set->timer);
     EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(startRequests, 1);
@@ -777,7 +772,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBlocksRestartBeforeTimerDelivery)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     set->advStm.deadlineMs = 0;
     EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(startRequests, 1);
@@ -785,25 +780,21 @@ TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBlocksRestartBeforeTimerDelivery)
     CP_LOG_INFO("[UT_CDSM] end: AbsoluteDeadlineBlocksRestartBeforeTimerDelivery");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, CallStateAndIntervalPolicySelectInitialMode)
+TEST_F(CDSM_INVITE_ADV_TEST, RequestedModeSelectsInitialInterval)
 {
-    CP_LOG_INFO("[UT_CDSM] start: CallStateAndIntervalPolicySelectInitialMode");
+    CP_LOG_INFO("[UT_CDSM] start: RequestedModeSelectsInitialInterval");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
-    ChangeMode(true);
-    StartGroup(set);
+    StartGroup(set, true, CDSM_ADV_MODE_LONG);
     EXPECT_EQ(lastInterval, 0x320u);
     const auto handle = set->advHandle;
     StopGroup();
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
-    COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = []() { return false; };
     StartGroup(set);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
-    ChangeMode(false);
-    ChangeMode(true);
     EXPECT_EQ(stopRequests, 1);
-    CP_LOG_INFO("[UT_CDSM] end: CallStateAndIntervalPolicySelectInitialMode");
+    CP_LOG_INFO("[UT_CDSM] end: RequestedModeSelectsInitialInterval");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, SameModeDoesNotSubmitCommands)
@@ -812,8 +803,8 @@ TEST_F(CDSM_INVITE_ADV_TEST, SameModeDoesNotSubmitCommands)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    ChangeMode(false);
-    ChangeMode(false);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
+    ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(stopRequests, 0);
     CP_LOG_INFO("[UT_CDSM] end: SameModeDoesNotSubmitCommands");
@@ -825,7 +816,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TimerCreationFailurePreventsStarting)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     failLifetimeTimer = true;
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 0);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
@@ -840,14 +831,14 @@ TEST_F(CDSM_INVITE_ADV_TEST, StartSubmissionAndCryptoFailureCleanUp)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     failStart = true;
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_FAILED);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
     failStart = false;
     SmGetAlgoFuncs()->randNumFunc = [](uint8_t *, uint8_t) -> bool { return false; };
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
@@ -861,7 +852,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, RestartFailureDoesNotLeakRunningState)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     failStart = true;
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
@@ -895,20 +886,19 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveGroupWaitsForInFlightStart)
     CP_LOG_INFO("[UT_CDSM] end: RemoveGroupWaitsForInFlightStart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, ModuleDisableClearsTimersAndModeCache)
+TEST_F(CDSM_INVITE_ADV_TEST, ModuleDisableClearsAdvertisingState)
 {
-    CP_LOG_INFO("[UT_CDSM] start: ModuleDisableClearsTimersAndModeCache");
+    CP_LOG_INFO("[UT_CDSM] start: ModuleDisableClearsAdvertisingState");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
-    ChangeMode(true);
-    StartGroup(set);
+    StartGroup(set, true, CDSM_ADV_MODE_LONG);
     CdsmDisable();
     EXPECT_TRUE(timers.empty());
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     StartGroup(set);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
-    CP_LOG_INFO("[UT_CDSM] end: ModuleDisableClearsTimersAndModeCache");
+    CP_LOG_INFO("[UT_CDSM] end: ModuleDisableClearsAdvertisingState");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, AllMembersConnectedDoesNotSubmitStart)
@@ -921,7 +911,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, AllMembersConnectedDoesNotSubmitStart)
         ASSERT_NE(member, nullptr);
         member->state = CDSM_CONNECTED;
     }
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 0);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
@@ -977,7 +967,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringModeChangePreventsRestart)
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     ASSERT_FALSE(set->advStm.endCurrentRound);
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
@@ -1002,7 +992,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringReconfigureEndsInvitationWithoutDi
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
@@ -1029,7 +1019,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopAfterTerminationDoesNotSubmitCommandsAgain)
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
     StopGroup();
-    ChangeMode(true);
+    ChangeMode(CDSM_ADV_MODE_LONG);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(stopRequests, 0);
     EXPECT_EQ(removeRequests, 1);
@@ -1110,12 +1100,15 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureRetainsHandleUntilResultWithoutRecover
 TEST_F(CDSM_INVITE_ADV_TEST, InvalidArgumentsAndSubmissionFailureAreReported)
 {
     CP_LOG_INFO("[UT_CDSM] start: InvalidArgumentsAndSubmissionFailureAreReported");
-    NLSTK_CdsmStartAdv(nullptr);
+    NLSTK_CdsmStartAdv(nullptr, CDSM_ADV_MODE_DEFAULT);
+    NLSTK_CdsmStartAdv(&g_addr1, static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
+    NLSTK_CdsmChangeInviteAdvInterval(0xFFFFFFFF, CDSM_ADV_MODE_LONG);
+    NLSTK_CdsmChangeInviteAdvInterval(1, static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
     NLSTK_CdsmStopAdv(nullptr);
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     EXPECT_CALL(scheduleMock, SchedulePostTask).WillOnce(TEST_SchedulePostTaskStubFail).RetiresOnSaturation();
-    NLSTK_CdsmStartAdv(&g_addr1);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(startRequests, 0);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
     CP_LOG_INFO("[UT_CDSM] end: InvalidArgumentsAndSubmissionFailureAreReported");
@@ -1208,7 +1201,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTarget
     auto second = CdsmFindCoopSetById(secondId);
     ASSERT_NE(second, nullptr);
     second->algoId = CDSM_AES_CMAC;
-    NLSTK_CdsmStartAdv(&third);
+    NLSTK_CdsmStartAdv(&third, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     if (CfgdbGetMaxAdvNodesNum() < 2) {
         // The original UT configuration allows only one advertising set by default.
@@ -1228,6 +1221,26 @@ TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTarget
     EXPECT_EQ(first->advStm.state, CDSM_ADV_STM_RUNNING);
     EXPECT_EQ(first->timer, firstTimer);
     CP_LOG_INFO("[UT_CDSM] end: IndependentGroupsHaveIndependentTimersAndStopTargets");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestOnlyChangesSpecifiedGroup)
+{
+    auto first = CreateGroup();
+    ASSERT_NE(first, nullptr);
+    StartGroup(first);
+    const auto timer = first->timer;
+    const auto deadline = first->advStm.deadlineMs;
+    // 其他或不存在的gid不得影响当前活动集合。
+    NLSTK_CdsmChangeInviteAdvInterval(first->gid + 1, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(first->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
+    NLSTK_CdsmChangeInviteAdvInterval(first->gid, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    EXPECT_EQ(stopRequests, 1);
+    EXPECT_EQ(first->advStm.targetMode, CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(first->timer, timer);
+    EXPECT_EQ(first->advStm.deadlineMs, deadline);
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, InvalidStateEventAndModeDoNotSubmitCommands)

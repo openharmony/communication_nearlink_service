@@ -22,7 +22,6 @@ static NLSTK_CdsmCallbacks_S g_eventCallbacks;
 
 uint32_t CdsmInit(void)
 {
-    CdsmResetAdvMode();
     CdsmSetInit();
     return NLSTK_OK;
 }
@@ -30,14 +29,12 @@ uint32_t CdsmInit(void)
 void CdsmDeInit(void)
 {
     CdsmSetDeInit();
-    CdsmResetAdvMode();
     g_eventCallbacks = (NLSTK_CdsmCallbacks_S){0};
 }
 
 void CdsmDisable(void)
 {
     CdsmClearSet();
-    CdsmResetAdvMode();
 }
 
 void CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks)

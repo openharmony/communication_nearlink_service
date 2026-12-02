@@ -25,6 +25,8 @@
 #include "SleServiceFfrtLog.h"
 #include "IRemoteDeviceQuery.h"
 #include "nlstk_public_define_ext.h"
+#include "common_ext_func_wrapper.h"
+#include "ASCService.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -257,6 +259,11 @@ void CdsmService::StartUp()
         return;
     }
 
+    // 服务在通话期间启用时，从ASC补齐当前快照，避免等待下一次CallFlag变化。
+    ASCService *ascService = ASCService::GetService();
+    if (ascService != nullptr) {
+        isCalling_ = ascService->GetIsCallingFlag();
+    }
     GetContext()->OnEnable(PROFILE_NAME_CDSM, true);
     isStarted_.store(true);
 }
@@ -748,13 +755,49 @@ void CdsmService::ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event)
     HILOGI("[Cdsm Service]adv state, gid:%{public}u, state:%{public}d, result:%{public}d",
         event.gid, event.state, result);
     info->isInviteAdvRunning_ = isRunning;
+    if (event.state == CDSM_ADV_STATE_STARTING && isStarted_.load() && !isShuttingDown_.load()) {
+        // Start请求与STARTING通知之间可能发生通话变化，按最新目标补齐模式。
+        UpdateInviteAdvInterval(event.gid, info, GetInviteAdvMode());
+    }
+}
+
+NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
+{
+    const bool needChangeCdsmAdvInterval = COMMON_IsNeedChangeCdsmAdvInterval();
+    const auto mode = (isCalling_ && needChangeCdsmAdvInterval) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
+    HILOGI("[Cdsm Service]invite interval policy, isCalling:%{public}d, needChangeCdsmAdvInterval:%{public}d, "
+        "mode:%{public}d", isCalling_, needChangeCdsmAdvInterval, mode);
+    return mode;
+}
+
+void CdsmService::UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<CdsmInfo> &info,
+    NLSTK_CdsmAdvMode_E mode)
+{
+    if (!isStarted_.load() || isShuttingDown_.load() || info == nullptr || info->isVendorTws_ ||
+        !info->isInviteAdvRunning_ || info->GetConnectedMemberCount() == 0 || info->AreAllMembersConnected() ||
+        info->requestedInviteAdvMode_ == mode) {
+        return;
+    }
+    HILOGI("[Cdsm Service]change invite interval, gid:%{public}u, mode:%{public}d", gid, mode);
+    info->requestedInviteAdvMode_ = mode;
+    NLSTK_CdsmChangeInviteAdvInterval(gid, mode);
 }
 
 void CdsmService::SetIsCallingFlag(bool isCalling)
 {
-    DoInCdsmThread([isCalling]() {
-        // 即使尚未开播，也要缓存当前通话状态供下一次启动选择周期。
-        NLSTK_CdsmChangeInviteAdvInterval(isCalling);
+    DoInCdsmThread([this, isCalling]() {
+        if (isCalling_ == isCalling) {
+            return;
+        }
+        isCalling_ = isCalling;
+        // 服务未启用时仍保存快照；当前合作集和模式选择均由Service负责。
+        if (!isStarted_.load() || isShuttingDown_.load()) {
+            return;
+        }
+        const auto mode = GetInviteAdvMode();
+        cdsmList_.Iterate([this, mode](uint32_t gid, std::shared_ptr<CdsmInfo> &info) {
+            UpdateInviteAdvInterval(gid, info, mode);
+        });
     });
 }
 
@@ -1038,7 +1081,9 @@ void CdsmService::ProcessInviteAdvRequest(const RawAddress &devAddr, InviteAdvRe
     NL_CHECK_RETURN(cdsmClients_.GetValue(devAddr.GetAddress(), client) && client != nullptr,
         "[Cdsm Service]client missing");
     if (isStart) {
-        client->CdsmStartInviteAdv();
+        const auto mode = GetInviteAdvMode();
+        info->requestedInviteAdvMode_ = mode;
+        client->CdsmStartInviteAdv(mode);
     } else {
         client->CdsmStopInviteAdv();
     }

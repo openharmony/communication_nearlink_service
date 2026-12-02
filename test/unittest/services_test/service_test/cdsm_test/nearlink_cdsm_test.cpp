@@ -19,6 +19,10 @@
 #include <gmock/gmock.h>
 #include <thread>
 #include <future>
+#include <mutex>
+#include <utility>
+#include <vector>
+#include "common_ext_func_wrapper.h"
 #include "ThreadUtil.h"
 #include "nearlink_errorcode.h"
 #include "nlstk_public_define_ext.h"
@@ -37,12 +41,43 @@
 // 隔离Service邀请策略测试与实际stack队列，记录提交到stack边界的请求。
 static std::atomic<uint32_t> g_inviteAdvStartCount {0};
 static std::atomic<uint32_t> g_inviteAdvStopCount {0};
+static std::atomic<NLSTK_CdsmAdvMode_E> g_inviteAdvStartMode {CDSM_ADV_MODE_DEFAULT};
+static std::atomic<bool> g_needChangeCdsmAdvInterval {true};
+using InviteIntervalRequest = std::pair<uint32_t, NLSTK_CdsmAdvMode_E>;
+static std::mutex g_inviteIntervalMutex;
+static std::vector<InviteIntervalRequest> g_inviteIntervalRequests;
 
-extern "C" void NLSTK_CdsmStartAdv(SLE_Addr_S *addr)
+static std::vector<InviteIntervalRequest> GetInviteIntervalRequests()
+{
+    std::lock_guard<std::mutex> lock(g_inviteIntervalMutex);
+    return g_inviteIntervalRequests;
+}
+
+static void ResetInviteIntervalRequests()
+{
+    std::lock_guard<std::mutex> lock(g_inviteIntervalMutex);
+    g_inviteIntervalRequests.clear();
+    g_needChangeCdsmAdvInterval = true;
+    g_inviteAdvStartMode = CDSM_ADV_MODE_DEFAULT;
+}
+
+extern "C" bool COMMON_IsNeedChangeCdsmAdvInterval(void)
+{
+    return g_needChangeCdsmAdvInterval.load();
+}
+
+extern "C" void NLSTK_CdsmChangeInviteAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode)
+{
+    std::lock_guard<std::mutex> lock(g_inviteIntervalMutex);
+    g_inviteIntervalRequests.emplace_back(gid, mode);
+}
+
+extern "C" void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode)
 {
     if (addr == nullptr) {
         return;
     }
+    g_inviteAdvStartMode = mode;
     ++g_inviteAdvStartCount;
 }
 
@@ -171,6 +206,7 @@ void NearlinkCdsmTest::SetUp()
     HILOGI("SetUp NearlinkCdsmTest.");
     g_inviteAdvStartCount = 0;
     g_inviteAdvStopCount = 0;
+    ResetInviteIntervalRequests();
     // 测试目的：与产品注册路径同构（ProfileServiceManager SetProfile）直接注入自有服务，
     // 使 GetService() 命中；NOT_SWITCH_THREAD 让服务任务在测试线程同步执行，无需 sleep。
     ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
@@ -187,6 +223,7 @@ void NearlinkCdsmTest::TearDown()
     ClearMockSetPeerDeviceTypeCount();
     g_inviteAdvStartCount = 0;
     g_inviteAdvStopCount = 0;
+    ResetInviteIntervalRequests();
     HILOGI("TearDown NearlinkCdsmTest.");
     // 测试目的：先解绑注册表再销毁服务，并恢复线程调度默认态，防单例状态跨例残留。
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
@@ -930,6 +967,141 @@ static CdsmCallBackData MakeInviteConnectEvent(const std::shared_ptr<CdsmInfo> &
         event.memberInfo.push_back(member);
     }
     return event;
+}
+
+static std::shared_ptr<CdsmInfo> AddIntervalTestGroup(CdsmService &service, uint32_t gid)
+{
+    auto info = std::make_shared<CdsmInfo>(gid, "11:22:33:44:55:66");
+    info->memberCnt_ = 2;
+    info->CdsmAddMemberInfo(info->reportAddr_, CDSM_STACK_CLIENT_CONNECTED);
+    info->CdsmAddMemberInfo("11:22:33:44:55:77", CDSM_STACK_CLIENT_DISCONNECTED);
+    info->isInviteAdvRunning_ = true;
+    service.cdsmList_.EnsureInsert(gid, info);
+    return info;
+}
+
+HWTEST_F(NearlinkCdsmTest, CallStateSelectsEligibleGroupsAndRestoresDefault, TestSize.Level1)
+{
+    auto &service = *service_;
+    service.isStarted_ = true;
+    auto first = AddIntervalTestGroup(service, 1);
+    auto second = AddIntervalTestGroup(service, 2);
+    AddIntervalTestGroup(service, 3)->isVendorTws_ = true;
+    AddIntervalTestGroup(service, 4)->isInviteAdvRunning_ = false;
+    auto disconnected = AddIntervalTestGroup(service, 5);
+    disconnected->CdsmUpdateDevState(disconnected->reportAddr_, CDSM_STACK_CLIENT_DISCONNECTED);
+    auto allConnected = AddIntervalTestGroup(service, 6);
+    allConnected->CdsmUpdateDevState("11:22:33:44:55:77", CDSM_STACK_CLIENT_CONNECTED);
+    service.cdsmList_.EnsureInsert(7, nullptr);
+    service.SetIsCallingFlag(true);
+    EXPECT_THAT(GetInviteIntervalRequests(), UnorderedElementsAre(
+        InviteIntervalRequest(1, CDSM_ADV_MODE_LONG), InviteIntervalRequest(2, CDSM_ADV_MODE_LONG)));
+    EXPECT_EQ(first->requestedInviteAdvMode_, CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(second->requestedInviteAdvMode_, CDSM_ADV_MODE_LONG);
+    service.SetIsCallingFlag(true);
+    EXPECT_EQ(GetInviteIntervalRequests().size(), 2u);
+    service.SetIsCallingFlag(false);
+    EXPECT_THAT(GetInviteIntervalRequests(), UnorderedElementsAre(
+        InviteIntervalRequest(1, CDSM_ADV_MODE_LONG), InviteIntervalRequest(2, CDSM_ADV_MODE_LONG),
+        InviteIntervalRequest(1, CDSM_ADV_MODE_DEFAULT), InviteIntervalRequest(2, CDSM_ADV_MODE_DEFAULT)));
+    EXPECT_EQ(g_inviteAdvStartCount.load(), 0u);
+    EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
+}
+
+HWTEST_F(NearlinkCdsmTest, NoIntervalChangePolicyKeepsDefaultMode, TestSize.Level1)
+{
+    service_->isStarted_ = true;
+    auto info = AddIntervalTestGroup(*service_, 1);
+    g_needChangeCdsmAdvInterval = false;
+    service_->SetIsCallingFlag(true);
+    EXPECT_EQ(service_->GetInviteAdvMode(), CDSM_ADV_MODE_DEFAULT);
+    EXPECT_EQ(info->requestedInviteAdvMode_, CDSM_ADV_MODE_DEFAULT);
+    service_->SetIsCallingFlag(false);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+}
+
+HWTEST_F(NearlinkCdsmTest, NewRoundUsesServiceCallStateAndIntervalPolicy, TestSize.Level1)
+{
+    auto info = AddIntervalTestGroup(*service_, 1);
+    info->isInviteAdvRunning_ = false;
+    service_->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
+    // 尚未启用时收到的通话快照也必须用于下一轮启动。
+    service_->SetIsCallingFlag(true);
+    service_->isStarted_ = true;
+    service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
+    EXPECT_EQ(g_inviteAdvStartMode.load(), CDSM_ADV_MODE_LONG);
+    EXPECT_FALSE(info->isInviteAdvRunning_);
+    for (bool needChange : {false, true}) {
+        g_needChangeCdsmAdvInterval = needChange;
+        for (bool isCalling : {false, true}) {
+            service_->SetIsCallingFlag(isCalling);
+            service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
+            const auto mode = (isCalling && needChange) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
+            EXPECT_EQ(g_inviteAdvStartMode.load(), mode);
+            EXPECT_EQ(info->requestedInviteAdvMode_, mode);
+            EXPECT_FALSE(info->isInviteAdvRunning_);
+        }
+    }
+    EXPECT_EQ(g_inviteAdvStartCount.load(), 5u);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+}
+
+HWTEST_F(NearlinkCdsmTest, CallChangeBeforeStartingCallbackSynchronizesMode, TestSize.Level1)
+{
+    service_->isStarted_ = true;
+    auto info = AddIntervalTestGroup(*service_, 1);
+    info->isInviteAdvRunning_ = false;
+    service_->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
+    service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
+    EXPECT_EQ(g_inviteAdvStartMode.load(), CDSM_ADV_MODE_DEFAULT);
+    service_->SetIsCallingFlag(true);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+    const NLSTK_CdsmAdvEvent_S starting = {1, CDSM_ADV_STATE_STARTING, 0};
+    service_->ProcessCdsmAdvEvent(starting);
+    EXPECT_TRUE(info->isInviteAdvRunning_);
+    EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(InviteIntervalRequest(1, CDSM_ADV_MODE_LONG)));
+    service_->ProcessCdsmAdvEvent(starting);
+    EXPECT_EQ(GetInviteIntervalRequests().size(), 1u);
+    service_->SetIsCallingFlag(false);
+    EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
+        InviteIntervalRequest(1, CDSM_ADV_MODE_LONG), InviteIntervalRequest(1, CDSM_ADV_MODE_DEFAULT)));
+}
+
+HWTEST_F(NearlinkCdsmTest, CompletedInvitationDoesNotChangeInterval, TestSize.Level1)
+{
+    service_->isStarted_ = true;
+    auto info = AddIntervalTestGroup(*service_, 1);
+    for (auto state : {CDSM_ADV_STATE_STOPPED, CDSM_ADV_STATE_FAILED, CDSM_ADV_STATE_REMOVE_FAILED}) {
+        service_->ProcessCdsmAdvEvent({1, state, 0});
+        service_->SetIsCallingFlag(true);
+        service_->SetIsCallingFlag(false);
+        EXPECT_FALSE(info->isInviteAdvRunning_);
+        EXPECT_TRUE(GetInviteIntervalRequests().empty());
+    }
+}
+
+HWTEST_F(NearlinkCdsmTest, DisabledAndShuttingDownServiceOnlyCacheCallState, TestSize.Level1)
+{
+    AddIntervalTestGroup(*service_, 1);
+    service_->SetIsCallingFlag(true);
+    EXPECT_TRUE(service_->isCalling_);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+    service_->isStarted_ = true;
+    service_->isShuttingDown_ = true;
+    service_->SetIsCallingFlag(false);
+    EXPECT_FALSE(service_->isCalling_);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+}
+
+HWTEST_F(NearlinkCdsmTest, PolicyChangeStillAllowsDefaultModeOnCallEnd, TestSize.Level1)
+{
+    service_->isStarted_ = true;
+    AddIntervalTestGroup(*service_, 1);
+    service_->SetIsCallingFlag(true);
+    g_needChangeCdsmAdvInterval = false;
+    service_->SetIsCallingFlag(false);
+    EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
+        InviteIntervalRequest(1, CDSM_ADV_MODE_LONG), InviteIntervalRequest(1, CDSM_ADV_MODE_DEFAULT)));
 }
 
 HWTEST_F(NearlinkCdsmTest, InviteAdvEligibilityUsesMemberCdsmState, TestSize.Level1)

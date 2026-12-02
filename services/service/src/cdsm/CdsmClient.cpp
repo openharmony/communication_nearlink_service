@@ -72,13 +72,14 @@ void CdsmClient::CdsmClientUpdateState(CdsmClientState toState)
     CdsmClientSetState(toState);
 }
 
-void CdsmClient::CdsmStartInviteAdv()
+void CdsmClient::CdsmStartInviteAdv(NLSTK_CdsmAdvMode_E mode)
 {
-    HILOGI("[Cdsm Client]start invitation adv, addr:%{public}s", GetEncryptAddr(address_).c_str());
+    HILOGI("[Cdsm Client]start invitation adv, addr:%{public}s, mode:%{public}d",
+        GetEncryptAddr(address_).c_str(), mode);
     RawAddress device(address_);
     SLE_Addr_S reportAddr = {};
     device.ConvertToUint8(reportAddr.addr, SLE_ADDR_LEN);
-    NLSTK_CdsmStartAdv(&reportAddr);
+    NLSTK_CdsmStartAdv(&reportAddr, mode);
 }
 
 void CdsmClient::CdsmStopInviteAdv()
