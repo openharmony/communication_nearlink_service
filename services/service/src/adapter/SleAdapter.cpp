@@ -2310,6 +2310,11 @@ void SleAdapter::CancelPairCompleteInner(const RawAddress &device) const
     adapterProperties_->RemovePeripheralDevice(device.GetAddress());
     SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(device);
     ClearDeviceManufacturerAbility(device);
+    ProfileTws *twsService = static_cast<ProfileTws *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_TWS));
+    if (twsService != nullptr) {
+        twsService->TwsClearSingleWearLearn(device);
+    }
 }
 
 void SleAdapter::PairComplete(const RawAddress &device, const int status) const

@@ -3294,6 +3294,28 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn004, TestSize.Level1)
     EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
 }
 
+/**
+ * @tc.name: SingleWearLearn005
+ * @tc.desc: 校验解除配对时清除单耳学习结果，重新配对后从零开始学习
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn005, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    // 预置已学成单耳
+    TwsService::SingleWearLearnInfo learned;
+    learned.singleWearStartTime = service_->GetTimeStamp() - SINGLE_WEAR_CONFIRM_MS - 1;
+    learned.learned = true;
+    service_->singleWearLearnMap_.EnsureInsert(dev.GetAddress(), learned);
+    EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
+
+    // 解除配对：学习记录被清除，重新配对后不再走单耳捷径
+    service_->TwsClearSingleWearLearn(dev);
+    TwsService::SingleWearLearnInfo info;
+    EXPECT_FALSE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
+    EXPECT_FALSE(service_->TwsIsSingleEarMode(dev));
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS
