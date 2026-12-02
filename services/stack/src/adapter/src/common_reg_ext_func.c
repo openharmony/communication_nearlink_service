@@ -38,7 +38,7 @@ void COMMON_RegisterExtFunc(void *soHandle)
         (COMMON_IsSupportConnFramePowerLevelPtr)dlsym(soHandle, "IsSupportConnFramePowerLevel");
     g_funcList.isSupportScanFilter = (COMMON_IsSupportScanFilterPtr)dlsym(soHandle, "IsSupportScanFilter");
     g_funcList.isSupportCustomInterval = (COMMON_IsSupportCustomIntervalPtr)dlsym(soHandle, "IsSupportCustomInterval");
-    g_funcList.isSupportDualMac = (COMMON_IsSupportDualMacPtr)dlsym(soHandle, "IsSupportDualMac");
+    g_funcList.isNeedChangeCdsmAdvInterval = (COMMON_IsNeedChangeCdsmAdvIntervalPtr)dlsym(soHandle, "IsNeedChangeCdsmAdvInterval");
 
     ADAPTER_LOGI("common register ext func finished\n");
 }

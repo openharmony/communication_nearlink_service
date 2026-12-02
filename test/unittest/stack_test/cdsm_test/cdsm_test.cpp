@@ -296,7 +296,7 @@ protected:
         void *arg;
         SDF_FreeWorkArg freeCb;
     };
-    COMMON_IsSupportDualMacPtr previousDualMacFunc = nullptr;
+    COMMON_IsNeedChangeCdsmAdvIntervalPtr previousIntervalPolicyFunc = nullptr;
     NLSTK_SmCryptoAlgoFuncs_S previousCryptoFuncs = {};
     std::deque<PendingTask> tasks;
     std::map<int, SDF_TimerParam> timers;
@@ -326,8 +326,8 @@ protected:
             return memset_s(out, len, 0x34, len) == EOK;
         };
         g_advEvents.clear();
-        previousDualMacFunc = COMMON_GetExtFuncList()->isSupportDualMac;
-        COMMON_GetExtFuncList()->isSupportDualMac = []() { return false; };
+        previousIntervalPolicyFunc = COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval;
+        COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = []() { return true; };
         EXPECT_CALL(scheduleMock, ScheduleTimerAdd).WillRepeatedly([this](int *handle, SDF_TimerParam *param) {
             if (param->callback == CdsmInviteAdvTimeoutCbk && failLifetimeTimer) {
                 return static_cast<uint32_t>(NLSTK_ERRCODE_FAIL);
@@ -514,7 +514,7 @@ protected:
             EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
         }
         ChangeMode(false);
-        COMMON_GetExtFuncList()->isSupportDualMac = previousDualMacFunc;
+        COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = previousIntervalPolicyFunc;
         *SmGetAlgoFuncs() = previousCryptoFuncs;
         CDSM_TEST::TearDown();
         EXPECT_TRUE(timers.empty());
@@ -785,9 +785,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBlocksRestartBeforeTimerDelivery)
     CP_LOG_INFO("[UT_CDSM] end: AbsoluteDeadlineBlocksRestartBeforeTimerDelivery");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, InitialCallStateAndDualMacSelectMode)
+TEST_F(CDSM_INVITE_ADV_TEST, CallStateAndIntervalPolicySelectInitialMode)
 {
-    CP_LOG_INFO("[UT_CDSM] start: InitialCallStateAndDualMacSelectMode");
+    CP_LOG_INFO("[UT_CDSM] start: CallStateAndIntervalPolicySelectInitialMode");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     ChangeMode(true);
@@ -797,13 +797,13 @@ TEST_F(CDSM_INVITE_ADV_TEST, InitialCallStateAndDualMacSelectMode)
     StopGroup();
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
-    COMMON_GetExtFuncList()->isSupportDualMac = []() { return true; };
+    COMMON_GetExtFuncList()->isNeedChangeCdsmAdvInterval = []() { return false; };
     StartGroup(set);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     ChangeMode(false);
     ChangeMode(true);
     EXPECT_EQ(stopRequests, 1);
-    CP_LOG_INFO("[UT_CDSM] end: InitialCallStateAndDualMacSelectMode");
+    CP_LOG_INFO("[UT_CDSM] end: CallStateAndIntervalPolicySelectInitialMode");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, SameModeDoesNotSubmitCommands)

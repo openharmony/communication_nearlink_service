@@ -150,7 +150,7 @@ void NLSTK_CdsmRemoveSet(uint32_t gid)
 
 static NLSTK_CdsmAdvMode_E CdsmGetAdvMode(void)
 {
-    return (g_isCalling && !COMMON_IsSupportDualMac()) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
+    return (g_isCalling && COMMON_IsNeedChangeCdsmAdvInterval()) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
 }
 
 static void CdsmStartAdvInner(void *arg)

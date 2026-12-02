@@ -119,7 +119,7 @@ static void BuildCdsmServiceCache(CdsmCacheService_S *cache, NLSTK_SsapPrty_S *p
 void CdsmConnectProfile(CdsmCoopSetMeb_S *setMeb)
 {
     CP_CHECK_LOG_RETURN_VOID(setMeb != NULL, "[CDSM] setMeb is null");
-    CP_LOG_INFO("[CDSM] connect profile, dualMac: %d", COMMON_IsSupportDualMac());
+    CP_LOG_INFO("[CDSM] connect profile, needChangeCdsmAdvInterval: %d", COMMON_IsNeedChangeCdsmAdvInterval());
     if (setMeb->state == CDSM_CONNECTED) {
         CdsmNotifyStateChange(&setMeb->addr, CDSM_EVENT_CONNECT);
         return;
