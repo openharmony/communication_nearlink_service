@@ -1736,6 +1736,13 @@ void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
     NotifyAudioDeviceAction(primaryAddr, static_cast<int>(UpdateOutputStackAction::ACTION_DISABLE_WEAR_DETECTION));
 }
 
+void TwsService::TwsClearSingleWearLearn(const RawAddress &devAddr)
+{
+    HILOGI("[Tws Service]:TwsClearSingleWearLearn, addr:%{public}s",
+        GetEncryptAddr(devAddr.GetAddress()).c_str());
+    singleWearLearnMap_.Erase(GetReportAddr(devAddr).GetAddress());
+}
+
 bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
 {
     bool isWearing = false;

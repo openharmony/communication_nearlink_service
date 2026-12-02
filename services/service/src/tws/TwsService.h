@@ -113,6 +113,7 @@ public:
     bool TwsIsSingleEarMode(const RawAddress &devAddr) override;
     void TwsEnableWearDetection(const RawAddress &devAddr) override;
     void TwsDisableWearDetection(const RawAddress &devAddr) override;
+    void TwsClearSingleWearLearn(const RawAddress &devAddr) override;
     bool TwsIsDeviceWearing(const RawAddress &devAddr) override;
     int TwsGetWearDetectionState(const RawAddress &devAddr) override;
     void TwsUpdateDeviceDefaultRole(const RawAddress &devAddr, const uint8_t roleType) override;

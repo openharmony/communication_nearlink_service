@@ -116,6 +116,9 @@ void TwsService::TwsEnableWearDetection(const RawAddress &devAddr)
 void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
 {}
 
+void TwsService::TwsClearSingleWearLearn(const RawAddress &devAddr)
+{}
+
 bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
 {
     return true;
