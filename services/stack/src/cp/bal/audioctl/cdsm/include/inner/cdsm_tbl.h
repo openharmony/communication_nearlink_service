@@ -32,8 +32,6 @@ extern "C" {
 #define INVALID_ADV_HANDLE 0xFF
 #define CDSM_TIMER_NO_USED_HANDLE (-1)
 #define CDSM_ADV_TIMEOUT_MS (90UL * 1000UL)
-#define CDSM_ADV_REQUEST_TIMEOUT_MS (3UL * 1000UL)
-#define CDSM_ADV_RECOVERY_TIMEOUT_MS (30UL * 1000UL)
 
 typedef enum {
     CDSM_DISCONNECTED = 0,
@@ -61,7 +59,6 @@ typedef struct CdsmCoopSet {
     uint8_t advHandle;         // 邀请广播句柄
     SDF_Vector_S *mebs;        // 集合成员
     int timer;                 // 本轮90秒邀请窗口
-    int requestTimer;          // 广播操作看门狗
     NLSTK_CdsmAdvState_E advState;
     CdsmAdvStmContext_S advStm;
     bool deletePending;        // 广播收尾完成后才能释放集合

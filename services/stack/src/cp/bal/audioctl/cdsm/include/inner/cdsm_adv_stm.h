@@ -28,6 +28,7 @@ typedef enum {
     CDSM_ADV_STM_STARTING,
     CDSM_ADV_STM_RUNNING,
     CDSM_ADV_STM_STOPPING,
+    CDSM_ADV_STM_RECONFIGURING,
     CDSM_ADV_STM_REMOVING,
     CDSM_ADV_STM_STATE_BUTT,
 } CdsmAdvStmState_E;
@@ -41,21 +42,20 @@ typedef enum {
     CDSM_ADV_STM_REMOVE_RESULT,
     CDSM_ADV_STM_TERMINATED,
     CDSM_ADV_STM_TIMEOUT,
-    CDSM_ADV_STM_REQUEST_TIMEOUT,
     CDSM_ADV_STM_EVENT_BUTT,
 } CdsmAdvStmEvent_E;
 
-#define CDSM_ADV_STM_RETRY_MAX 2
-
-/* 状态和目标模式只由CP线程上的邀请广播状态机修改。 */
+/* 状态和目标模式只由CP线程修改；STOPPING同时用于结束本轮和改频关闭。 */
 typedef struct {
     CdsmAdvStmState_E state;
-    NLSTK_CdsmAdvMode_E mode;       // 当前提交的广播模式
-    NLSTK_CdsmAdvMode_E targetMode; // 通话变化时合并为最新目标模式
-    bool wantRunning;              // Stop/90秒到期后保持false，直到本轮结束
-    uint8_t retryCount;           // 快速恢复次数，超过上限后饱和并使用低频恢复
-    bool removeFailed;            // 已收到移除失败结果，可以重试遗留BUSY标记的节点
-    uint64_t deadlineMs;           // 本轮邀请的固定截止时间，改周期不延长
+    NLSTK_CdsmAdvMode_E mode;       // 当前已提交的广播模式
+    NLSTK_CdsmAdvMode_E targetMode; // 重配置完成后要使用的最新模式
+    /*
+     * 本轮邀请广播进行期间，是否已经决定结束并进入收尾。
+     * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
+     */
+    bool endCurrentRound;
+    uint64_t deadlineMs;            // 本轮邀请的固定截止时间，改周期不延长
 } CdsmAdvStmContext_S;
 
 typedef struct {
@@ -65,12 +65,13 @@ typedef struct {
 } CdsmAdvStmParam_S;
 
 struct CdsmCoopSet;
-/* 以下接口以及定时器回调均在CP线程执行；跨线程入口保留在cdsm_api.c。 */
+/* 以下接口以及生命周期定时器回调均在CP线程执行；跨线程入口保留在cdsm_api.c。 */
 /* 仅初始化尚未持有广播资源的上下文，不取消定时器、不上报状态。 */
 void CdsmAdvStmInit(struct CdsmCoopSet *coopSet);
 
+/* 事件收尾可能释放待删除的coopSet，返回后调用方不能假定该对象仍有效。 */
 bool CdsmAdvStmCall(struct CdsmCoopSet *coopSet, CdsmAdvStmParam_S event);
-/* 模块关闭时取消定时器；单个集合删除须先等待状态机完成停播和清理。 */
+/* 模块关闭时取消生命周期定时器；单个集合删除须先等待状态机完成停播和清理。 */
 void CdsmAdvStmReset(struct CdsmCoopSet *coopSet);
 
 bool CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode);
@@ -80,7 +81,6 @@ void CdsmChangeAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode);
 bool CdsmStartInviteAdvTimer(struct CdsmCoopSet *coopSet);
 void CdsmDelInviteAdvTimer(struct CdsmCoopSet *coopSet);
 void CdsmInviteAdvTimeoutCbk(void *arg);
-void CdsmAdvRequestTimeoutCbk(void *arg);
 
 #ifdef __cplusplus
 }
