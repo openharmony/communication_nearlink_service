@@ -60,6 +60,7 @@ ohos_unittest("nl_device_manager_test") {
 
   sources = [
     "$NL_DM_TEST_DIR/adapter_device_config_test.cpp",
+    "$NL_DM_TEST_DIR/device_manager_tail_test.cpp",
     "$NL_DM_TEST_DIR/nearlink_device_manager_test.cpp",
     "$NL_DM_TEST_DIR/sle_coexist_manager_test.cpp",
     "$NL_DM_TEST_DIR/sle_remote_device_manager_test.cpp",

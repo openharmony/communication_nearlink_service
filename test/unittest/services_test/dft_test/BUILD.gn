@@ -25,7 +25,10 @@ config("dft_test_config") {
     "LOG_TAG = \"nearlink_test\"",
     "LOG_DOMAIN = 0xD000151",
   ]
-  cflags_cc = [ "--coverage" ]
+  cflags_cc = [
+    "--coverage",
+    "-Wno-unused-const-variable",
+  ]
   ldflags = [ "--coverage" ]
 }
 
@@ -69,6 +72,8 @@ ohos_unittest("nearlink_dft_manager_test") {
   sources = [
     "nearlink_dft_manager_test.cpp",
     "nearlink_dft_common_event_helper_test.cpp",
+    "nearlink_dft_tail_test.cpp",
+    "$NEARLINK_ROOT/services/dft/src/nearlink_dft_local_data.cpp",
   ]
 
   configs = [ ":dft_test_config" ]
