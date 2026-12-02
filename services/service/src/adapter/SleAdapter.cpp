@@ -1113,6 +1113,13 @@ bool SleAdapter::RemoveAllPairsTask()
     if (!removeDevices.empty()) {
         SleConfig::GetInstance().Save();
         SleServiceManager::GetInstance()->OnPairDevicesRemoved(SleTransport::ADAPTER_SLE, removeDevices);
+        ProfileTws *twsService = static_cast<ProfileTws *>(
+            SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_TWS));
+        if (twsService != nullptr) {
+            for (const auto &device : removeDevices) {
+                twsService->TwsClearSingleWearLearn(device);
+            }
+        }
     }
     return true;
 }
