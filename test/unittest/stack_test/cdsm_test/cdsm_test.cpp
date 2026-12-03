@@ -594,6 +594,8 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsDeadline)
     const auto timer = set->timer;
     const auto handle = set->advHandle;
     ChangeMode(CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RECONFIGURING);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
@@ -968,7 +970,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringModeChangePreventsRestart)
     StartGroup(set);
     const auto handle = set->advHandle;
     ChangeMode(CDSM_ADV_MODE_LONG);
-    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     ASSERT_FALSE(set->advStm.isNeedEndAdv);
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
     EXPECT_TRUE(set->advStm.isNeedEndAdv);

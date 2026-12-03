@@ -28,7 +28,9 @@
 typedef bool (*CdsmAdvStmDispatch)(CdsmCoopSet_S *, CdsmAdvStmParam_S);
 
 static bool CdsmBeginStart(CdsmCoopSet_S *set);
+static bool CdsmSubmitDisable(CdsmCoopSet_S *set);
 static bool CdsmBeginDisable(CdsmCoopSet_S *set);
+static bool CdsmBeginReconfigure(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode);
 static bool CdsmBeginRemove(CdsmCoopSet_S *set);
 static bool CdsmDisabledResult(CdsmCoopSet_S *set, uint32_t result);
 
@@ -137,15 +139,8 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
     return true;
 }
 
-static bool CdsmBeginDisable(CdsmCoopSet_S *set)
+static bool CdsmSubmitDisable(CdsmCoopSet_S *set)
 {
-    // 关闭当前广播供停止或改频使用；isNeedEndAdv只表示结束本轮，改频不置位。
-    const bool alreadyStopping = set->advStm.state == CDSM_ADV_STM_STOPPING ||
-        set->advState == CDSM_ADV_STATE_STOPPING;
-    CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
-    if (!alreadyStopping) {
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
-    }
     CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
     if (state == CDSM_ADV_ADAPTER_ABSENT) {
         CP_LOG_INFO("[CDSM] skip adv disable: node absent, gid: %u, handle: %u", set->gid, set->advHandle);
@@ -161,6 +156,37 @@ static bool CdsmBeginDisable(CdsmCoopSet_S *set)
         return false;
     }
     return true;
+}
+
+static bool CdsmBeginDisable(CdsmCoopSet_S *set)
+{
+    // 关闭当前广播供停止或改频使用；isNeedEndAdv只表示结束本轮，改频不置位。
+    const bool alreadyStopping = set->advStm.state == CDSM_ADV_STM_STOPPING ||
+        set->advState == CDSM_ADV_STATE_STOPPING;
+    CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
+    if (!alreadyStopping) {
+        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
+    }
+    return CdsmSubmitDisable(set);
+}
+
+static bool CdsmBeginReconfigure(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
+{
+    if (set->advStm.mode == mode && set->advStm.targetMode == mode) {
+        return true;
+    }
+    const CdsmAdvStmState_E previousState = set->advStm.state;
+    set->advStm.targetMode = mode;
+    CdsmAdvTransition(set, CDSM_ADV_STM_RECONFIGURING);
+    if (set->advState != CDSM_ADV_STATE_RECONFIGURING) {
+        CdsmNotifyAdvState(set, CDSM_ADV_STATE_RECONFIGURING, NLSTK_ERRCODE_SUCCESS);
+    }
+    // STARTING等待Enable，STOPPING等待Disable；两者均不能并发提交Disable。
+    if (previousState == CDSM_ADV_STM_STARTING || previousState == CDSM_ADV_STM_STOPPING ||
+        previousState == CDSM_ADV_STM_RECONFIGURING) {
+        return true;
+    }
+    return CdsmSubmitDisable(set);
 }
 
 /*
@@ -251,6 +277,9 @@ static bool CdsmEnabledResult(CdsmCoopSet_S *set, uint32_t result)
     if (CdsmShouldEndRound(set) || set->advStm.mode != set->advStm.targetMode) {
         CP_LOG_INFO("[CDSM] disable newly enabled adv, gid: %u, end current round: %u, mode: %d, target: %d",
             set->gid, set->advStm.isNeedEndAdv, set->advStm.mode, set->advStm.targetMode);
+        if (set->advStm.state == CDSM_ADV_STM_RECONFIGURING) {
+            return CdsmSubmitDisable(set);
+        }
         return CdsmBeginDisable(set);
     }
     CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
@@ -264,9 +293,7 @@ static bool CdsmStartingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 {
     switch (event.what) {
         case CDSM_ADV_STM_CHANGE_REQUEST:
-            set->advStm.targetMode = event.mode;
-            CP_LOG_INFO("[CDSM] merge mode while starting, gid: %u, mode: %d", set->gid, event.mode);
-            return true;
+            return CdsmBeginReconfigure(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
             set->advStm.isNeedEndAdv = true;
@@ -292,9 +319,8 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
                 CP_LOG_INFO("[CDSM] skip unchanged adv mode, gid: %u, mode: %d", set->gid, event.mode);
                 return true;
             }
-            // 改频只关闭旧参数，不请求结束本轮；关闭成功后再判断是否按最新模式重开。
-            set->advStm.targetMode = event.mode;
-            return CdsmBeginDisable(set);
+            // 改频请求到达即进入RECONFIGURING；关闭旧参数的回调只负责推进该状态。
+            return CdsmBeginReconfigure(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
             set->advStm.isNeedEndAdv = true;
@@ -333,10 +359,13 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 {
     switch (event.what) {
         case CDSM_ADV_STM_CHANGE_REQUEST:
-            // 关闭在途只合并最新模式，不能清除已经置位的本轮结束决定。
-            set->advStm.targetMode = event.mode;
-            CP_LOG_INFO("[CDSM] merge mode while stopping, gid: %u, mode: %d", set->gid, event.mode);
-            return true;
+            // 结束本轮的Stop优先；仍在同一轮时，改频立即进入RECONFIGURING并等待关闭回调。
+            if (set->advStm.isNeedEndAdv) {
+                set->advStm.targetMode = event.mode;
+                CP_LOG_INFO("[CDSM] merge mode while stopping, gid: %u, mode: %d", set->gid, event.mode);
+                return true;
+            }
+            return CdsmBeginReconfigure(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
             // 重复Stop或到期只保留结束决定，不重复提交Disable。
@@ -363,6 +392,9 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 {
     switch (event.what) {
         case CDSM_ADV_STM_CHANGE_REQUEST:
+            if (set->advStm.targetMode == event.mode) {
+                return true;
+            }
             set->advStm.targetMode = event.mode;
             CP_LOG_INFO("[CDSM] merge mode while reconfiguring, gid: %u, mode: %d", set->gid, event.mode);
             return true;
@@ -373,6 +405,8 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
             CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
             return true;
+        case CDSM_ADV_STM_DISABLE_RESULT:
+            return CdsmDisabledResult(set, event.result);
         case CDSM_ADV_STM_ENABLE_RESULT:
             return CdsmEnabledResult(set, event.result);
         case CDSM_ADV_STM_TERMINATED:
