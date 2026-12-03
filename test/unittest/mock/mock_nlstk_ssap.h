@@ -32,4 +32,13 @@ struct MockNlstkSsapAddedService {
 // 返回该 appId 最近一次 AddService 的记录，无记录返回 nullptr
 const MockNlstkSsapAddedService *MockNlstkSsapGetLastAddedService(int32_t appId);
 
+// 注入取服务列表接口的返回：数组、数量与释放回调，默认关闭保持空结果
+void MockNlstkSsapSetClientServicesResult(bool success, bool attachFreeFunc, uint16_t serviceNum);
+
+// 取服务列表注入的释放回调被调用次数
+int MockNlstkSsapGetClientFreeCallCount();
+
+// 关闭注入并清零释放回调计数
+void MockNlstkSsapResetClientServicesResult();
+
 #endif // MOCK_NLSTK_SSAP_H

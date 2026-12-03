@@ -116,10 +116,10 @@ public:
     virtual void InitMediaListener();
 
     /**
-     * @brief Sends a key event to the AV session.
+     * @brief Sends the play/pause key of wear detection to the top AV session controller.
      *
      * @param device The address of the device.
-     * @param key The key event to send.
+     * @param key The play or pause key to send.
      *
      * @since 6
      */

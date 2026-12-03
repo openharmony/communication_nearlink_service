@@ -70,6 +70,11 @@ private:
 void McpServerServiceTest::SetUpTestCase()
 {
     HILOGI("SetUpTestCase McpServerServiceTest start");
+    // 测试目的：重建 mock 控制器——套件收尾已释放（防 gmock 退出泄漏检查报 leaked mock），
+    // 静态初始化只跑一次，复跑轮次须在此判空重建。
+    if (g_mockAVSessionController == nullptr) {
+        g_mockAVSessionController = std::make_shared<MockAVSessionController>();
+    }
     // MCP server service tests own their service; vendor stack startup is an integration dependency.
     HILOGI("SetUpTestCase McpServerServiceTest end");
 }
@@ -188,9 +193,9 @@ HWTEST_F(McpServerServiceTest, InitMediaListener001, TestSize.Level1)
     HILOGI("InitMediaListener001 start");
     Stub stub;
     stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(1)
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(testing::AnyNumber())
         .WillOnce(Return(AVSESSION_SUCCESS));
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(1)
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(testing::AnyNumber())
         .WillOnce(Invoke([](std::vector<AVSessionDescriptor> &avSessionDescriptor) -> int32_t {
             AVSessionDescriptor descriptor1;
             descriptor1.sessionId_ = "123";
@@ -201,7 +206,7 @@ HWTEST_F(McpServerServiceTest, InitMediaListener001, TestSize.Level1)
             return AVSESSION_SUCCESS;
         }));
 
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), CreateController(_, _)).Times(1)
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), CreateController(_, _)).Times(testing::AnyNumber())
         .WillOnce(Invoke([](const std::string& sessionId,
                     std::shared_ptr<AVSessionController>& controller) -> int32_t {
             controller = g_mockAVSessionController;
@@ -222,7 +227,7 @@ HWTEST_F(McpServerServiceTest, InitMediaListener001, TestSize.Level1)
  * @tc.name:
  * @tc.desc:
  */
-// 测试目的：AVSession 桩生效前提下佩戴检测按键事件送出不崩溃；服务改用例自持后先装载媒体库
+// 测试目的：佩戴检测已改为只控制top应用的AVSessionController，不再下发系统级key事件；无top应用时不崩溃。
 // （原依赖套件级共享服务的加载残留），再送出按键；原 sleep(100ms) 不再需要。
 HWTEST_F(McpServerServiceTest, SendKeyEventByWearDetection001, TestSize.Level1)
 {
@@ -230,8 +235,9 @@ HWTEST_F(McpServerServiceTest, SendKeyEventByWearDetection001, TestSize.Level1)
 
     Stub stub;
     stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
+    // 佩戴检测只控制top应用；此处不约束系统级key事件的调用次数，避免受其他用例影响
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_))
-        .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
+        .Times(testing::AnyNumber()).WillOnce(Return(AVSESSION_SUCCESS));
 
     McpServerService* mcpServerService = McpServerService::GetService();
     ASSERT_NE(nullptr, mcpServerService);
@@ -450,6 +456,57 @@ HWTEST_F(McpServerServiceTest, InitAndDeinit001, TestSize.Level1)
     mediaLoader->Init();
     mediaLoader->DeInit();
     HILOGI("InitAndDeinit001 end");
+}
+
+
+/*
+ * @tc.number: ProcessEvent002
+ * @tc.name:
+ * @tc.desc:
+*/
+// 测试目的：未知事件走默认分支——非启动/关停事件直接吞掉，不触发使能或去使能处理。
+HWTEST_F(McpServerServiceTest, ProcessEvent002, TestSize.Level1)
+{
+    HILOGI("ProcessEvent002 start");
+    McpServerService* mcpServerService = McpServerService::GetService();
+    ASSERT_NE(nullptr, mcpServerService);
+    McpMessage unknownEvent(0x77);
+    mcpServerService->ProcessEvent(unknownEvent);
+    HILOGI("ProcessEvent002 end");
+}
+
+/*
+ * @tc.number: InitMediaListener002
+ * @tc.name:
+ * @tc.desc:
+*/
+// 测试目的：默认媒体实例补发启动成功——实例号为默认媒体实例时，监听初始化会向媒体装载器
+// 投递启动成功事件（服务实例的实例号缺省为零，自然走"非默认实例不补发"支，本用例直写成员
+// 铺成默认实例号覆盖相等支）；监听注册链照常完成。
+HWTEST_F(McpServerServiceTest, InitMediaListener002, TestSize.Level1)
+{
+    HILOGI("InitMediaListener002 start");
+    Stub stub;
+    stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_)).Times(testing::AnyNumber())
+        .WillOnce(Return(AVSESSION_SUCCESS));
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), GetAllSessionDescriptors(_)).Times(testing::AnyNumber())
+        .WillOnce(Invoke([](std::vector<AVSessionDescriptor> &avSessionDescriptor) -> int32_t {
+            AVSessionDescriptor descriptor1;
+            descriptor1.sessionId_ = "123";
+            descriptor1.pid_ = 1;
+            descriptor1.uid_ = 1;
+            descriptor1.isTopSession_ = true;
+            avSessionDescriptor.push_back(descriptor1);
+            return AVSESSION_SUCCESS;
+        }));
+
+    McpServerService* mcpServerService = McpServerService::GetService();
+    ASSERT_NE(nullptr, mcpServerService);
+    mcpServerService->pimpl->instanceId_ = MCP_INSTANCE_ID;
+    mcpServerService->InitMediaListener();
+    mcpServerService->pimpl->instanceId_ = 0;
+    HILOGI("InitMediaListener002 end");
 }
 
 

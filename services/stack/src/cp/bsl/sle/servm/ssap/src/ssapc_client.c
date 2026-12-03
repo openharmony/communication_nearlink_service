@@ -891,7 +891,7 @@ static SSAP_ValuePkt_S *MultiReadRspDecodeSingleItem(SSAP_PduReadRspItem_S *read
 static bool MultiReadRspDecodeItems(uint8_t *data, uint16_t rspLen, SSAP_ReadByHandleComplete_S *complete)
 {
     uint16_t dataLen = 0;
-    while (rspLen > dataLen + sizeof(SSAP_PduReadRspItem_S)) {
+    while (rspLen >= dataLen + sizeof(SSAP_PduReadRspItem_S)) {
         SSAP_PduReadRspItem_S *readRspItem = (SSAP_PduReadRspItem_S *)data;
         uint16_t valueLen = 0;
         // valuePkt会在下面函数内部申请空间，返回地址，后面要考虑对该空间的管理和释放问题
@@ -1006,7 +1006,8 @@ void SSAPC_ReadRspHandle(SSAP_Link_S *link, SDF_Buff_S *sdfBuff)
     if (handleNum == 1) {
         SingleReadRspDecode(link, readReq, readRsp, len);
     } else {
-        MultiReadRspDecode(link, (Ssap_PduReadReqItem_S *)(readReq->items), handleNum, readRsp->items, len);
+        MultiReadRspDecode(link, (Ssap_PduReadReqItem_S *)(readReq->items), handleNum, readRsp->items,
+            len - SSAP_READ_RSP_DATA_OFFSET);
     }
 }
 

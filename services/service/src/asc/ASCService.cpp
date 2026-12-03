@@ -985,10 +985,8 @@ std::string ASCService::GenerateChannelInfo(const RawAddress& device, int cmd)
                 SetQosmInfoUpdateFlag(coSetDevice, false);
             }
         } else {
-            // 没有合作集，单耳上报完链路信息后就清除标记位
-            RawAddress coSetDevice {};
-            bool isCoSetDeviceExist = IsCoSetDeviceExist(device, coSetDevice);
-            if (!isCoSetDeviceExist && IsQosmInfoUpdated(device)) {
+            // 没有合作集或单耳连接场景，单链路信息已生成，清除当前设备的参数更新标记
+            if (IsQosmInfoUpdated(device)) {
                 SetQosmInfoUpdateFlag(device, false);
             }
         }
@@ -6820,14 +6818,14 @@ void ASCService::SetCurrentDeviceMute()
     ASCService *ascService =
         static_cast<ASCService*>(SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     NL_CHECK_RETURN(ascService, "cant find ASC service");
-    if (timerForRestoreVolumeIfPaused_ != nullptr) {
+    if (timerForRestoreVolumeIfPaused_ != nullptr && timerForRestoreVolumeIfPaused_->IsStarted()) {
         HILOGI("Another timer has started, stop it before set mute");
         timerForRestoreVolumeIfPaused_->Stop();
+        timerForRestoreVolumeIfPaused_ = nullptr;
         if (ascService->SetMusicUnmute() != NL_NO_ERROR) {
             HILOGI("[ASCService]:SetMusicUnmute error.");
             return;
         }
-        timerForRestoreVolumeIfPaused_ = nullptr;
     }
     if (ascService->SetMusicMuteWhenAudioRelease() != NL_NO_ERROR) {
         HILOGI("[ASCService]:SetMusicMuteWhenAudioRelease error.");

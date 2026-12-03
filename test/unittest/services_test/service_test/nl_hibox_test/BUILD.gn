@@ -58,6 +58,7 @@ ohos_unittest("nl_hibox_local_test") {
     "nl_hibox_hitws_service_test.cpp",
     "nl_hibox_residual_test.cpp",
     "nl_hibox_test.cpp",
+    "nl_hibox_vector_test.cpp",
   ]
 
   configs = [ ":nl_hibox_unit_test_config" ]

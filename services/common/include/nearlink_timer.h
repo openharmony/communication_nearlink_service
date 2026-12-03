@@ -17,6 +17,7 @@
 #define NEARLINK_TIMER_H
 
 #include "BaseDef.h"
+#include <atomic>
 #include <mutex>
 #include <functional>
 
@@ -37,6 +38,7 @@ public:
             uint64_t timerId_ {0};
             int fd_ {-1};
             bool isPeriodic_ {false};
+            std::atomic<bool> isStarted_ {false};
             uint64_t ms_ {0};
             std::mutex mutex_;
 
@@ -48,6 +50,10 @@ public:
     ~NearlinkTimer();
     bool Start(int ms, bool isPeriodic = false);
     bool Stop();
+    bool IsStarted() const
+    {
+        return timer_ != nullptr && timer_->isStarted_.load();
+    }
 
 private:
     std::shared_ptr<TimerInfo> timer_ {nullptr};

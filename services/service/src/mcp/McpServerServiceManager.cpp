@@ -17,6 +17,7 @@
 #include <memory>
 #include <cstring>
 #include <cmath>
+#include <map>
 #include <unordered_map>
 #include "SleInterfaceProfileManager.h"
 #include "ClassCreator.h"
@@ -34,13 +35,30 @@
 
 namespace OHOS {
 namespace Nearlink {
+namespace {
+/* MCP按键常量(MCP_ID_*)与上报事件常量(MCP_EVT_*)是两组不同取值，打点前统一转换，查不到则不新增上报 */
+int32_t ConvertMcpKeyToEvt(uint8_t key)
+{
+    static const std::map<uint8_t, int32_t> keyToEvtMap = {
+        { MCP_ID_PLAY, MCP_EVT_PLAY },
+        { MCP_ID_STOP, MCP_EVT_STOP },
+        { MCP_ID_PAUSE, MCP_EVT_PAUSE },
+        { MCP_ID_FAST_FOR, MCP_EVT_FAST_FOR },
+        { MCP_ID_PRE_MEDIA, MCP_EVT_PRE_MEDIA },
+        { MCP_ID_NEXT_MEDIA, MCP_EVT_NEXT_MEDIA },
+    };
+    auto it = keyToEvtMap.find(key);
+    return (it == keyToEvtMap.end()) ? MCP_EVT_INVALID : static_cast<int32_t>(it->second);
+}
+} // namespace
+
 struct McpServerServiceManager::impl : public std::enable_shared_from_this<McpServerServiceManager::impl>{
 public:
     /* 初始化 */
     void Init(std::weak_ptr<McpServerServiceManager::impl> impl);
     void CleanUp();
     void InitMediaListener();
-    /* 收到控制事件（对端或者佩戴检测触发）后，转发给AvSession */
+    /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
 
     /* AVSession相关回调处理 */
@@ -162,6 +180,8 @@ private:
     void WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, int32_t controlResult);
     void SendKeyEvent(const McpMessage &event);
     void NotifyAudioDeviceAction(const RawAddress &devAddr, int action);
+    /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
+    void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
 
     /* 初始化媒体控制实例 */
     void CreateMcpInstance(uint8_t instanceId);
@@ -197,6 +217,8 @@ private:
     AVSession::AVSessionDescriptor currDescriptor_;
     AVSession::AVPlaybackState currPlaybackState_;
     AVSession::AVMetaData currMateData_;
+    // 佩戴检测触发暂停时top应用的sessionId，用于恢复播放时校验top应用是否已变更
+    std::string wearPauseSessionId_;
     std::shared_ptr<NearlinkTimer> stateTimer_ = nullptr;
     McpRenderState renderState_ = McpRenderState::KUninitalize;
     McpRenderState realTimeRenderState_ = McpRenderState::KUninitalize;
@@ -251,6 +273,7 @@ void McpServerServiceManager::impl::CleanUp()
     }
     avSessionObserver_ = nullptr;
     avControllerObserver_ = nullptr;
+    wearPauseSessionId_.clear();
     isCreatedAVSession = false;
 }
 
@@ -294,12 +317,17 @@ void McpServerServiceManager::impl::OnSessionRelease(const AVSession::AVSessionD
     auto sessionId = descriptor.sessionId_;
     NL_CHECK_RETURN(!sessionId.empty(), "[McpServer]AvSession sessionId is empty");
     NL_CHECK_RETURN(avSessionController_, "[McpServer]current avSessionController is null");
-    if (avSessionController_->GetSessionId() == sessionId) {
-        avSessionController_->Destroy();
-        avSessionController_ = nullptr;
-        currPlaybackState_.SetState(OHOS::AVSession::AVPlaybackState::PLAYBACK_STATE_STOP);
-        DftMediaPlayerStatusChange(MEDIA_PLAYER_RELEASE);
+    if (avSessionController_->GetSessionId() != sessionId) {
+        // 只感知top应用的session，非当前top session的释放不处理
+        HILOGW("[McpServer]not top session, ignore session release");
+        return;
     }
+    avSessionController_->Destroy();
+    avSessionController_ = nullptr;
+    // top应用已销毁，佩戴检测不再下发key命令，同时清空暂停记录
+    wearPauseSessionId_.clear();
+    currPlaybackState_.SetState(OHOS::AVSession::AVPlaybackState::PLAYBACK_STATE_STOP);
+    DftMediaPlayerStatusChange(MEDIA_PLAYER_RELEASE);
 }
 
 void McpServerServiceManager::impl::OnTopSessionChange(const AVSession::AVSessionDescriptor &descriptor)
@@ -318,6 +346,8 @@ void McpServerServiceManager::impl::OnTopSessionChange(const AVSession::AVSessio
 
     avSessionController_->Destroy();
     avSessionController_ = nullptr;
+    // top应用已变更，佩戴检测不再为原应用恢复播放
+    wearPauseSessionId_.clear();
     currPlaybackState_.SetState(OHOS::AVSession::AVPlaybackState::PLAYBACK_STATE_STOP);
     CreateAvSessionController(descriptor);
     DftMediaPlayerStatusChange(MEDIA_PLAYER_CHANGE);
@@ -531,6 +561,11 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
         return;
     }
+    // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
+    if (requestId == 0 && instanceId == 0) {
+        SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
+        return;
+    }
     NearlinkRawAddress activeDevice = ascService->GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
@@ -542,7 +577,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(*keyEvent);
     }
     HILOGI("[McpServer]send av key event result = %{public}d.", result);
-    WriteAudioSinkDeviceUe(key, device.GetAddress(), result);
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
     if (result != AVSession::AVSESSION_SUCCESS) {
         HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
         // 通知stack处理结果
@@ -551,6 +586,50 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     }
     // 通知stack处理结果
     UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
+}
+
+/*
+ * 佩戴检测触发的play/pause只作用于top应用：
+ * 1. 只感知top应用的session，top应用销毁后controller为空，不再下发任何key命令；
+ * 2. 只控制top应用的play/pause，不再下发系统级key事件；
+ * 3. top应用变更后不再补发play，避免原暂停应用被切换后误播新应用。
+ */
+void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key,
+    const MMI::KeyEvent &keyEvent)
+{
+    // 只感知top应用的session：top应用销毁后controller为空，直接丢弃，不发任何key命令
+    if (avSessionController_ == nullptr) {
+        HILOGW("[McpServer]top session not exist, drop wear detection key:%{public}d", key);
+        return;
+    }
+    // 只控制top应用的play/pause，其他按键不做处理
+    if (key != MCP_ID_PLAY && key != MCP_ID_PAUSE) {
+        HILOGW("[McpServer]wear detection only support play or pause, drop key:%{public}d", key);
+        return;
+    }
+
+    std::string topSessionId = avSessionController_->GetSessionId();
+    if (key == MCP_ID_PLAY && (wearPauseSessionId_.empty() || wearPauseSessionId_ != topSessionId)) {
+        HILOGW("[McpServer]top session changed or no pause record, drop play. pauseSessionId:%{public}s,"
+            "topSessionId:%{public}s", wearPauseSessionId_.c_str(), topSessionId.c_str());
+        return;
+    }
+
+    int32_t result = avSessionController_->SendAVKeyEvent(keyEvent);
+    if (result != AVSession::AVSESSION_SUCCESS) {
+        HILOGE("[McpServer]SendAVKeyEvent to top session failed, key:%{public}d, result:%{public}d", key, result);
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
+        return;
+    }
+    if (key == MCP_ID_PAUSE) {
+        // 记录暂停时所在top应用，恢复播放时校验top应用是否变更
+        wearPauseSessionId_ = topSessionId;
+    } else {
+        wearPauseSessionId_.clear();
+    }
+    HILOGI("[McpServer]SendAVKeyEvent to top session success, key:%{public}d, sessionId:%{public}s",
+        key, topSessionId.c_str());
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
 }
 
 bool McpServerServiceManager::impl::CheckMetaDataChanged(const AVSession::AVMetaData &data)

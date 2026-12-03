@@ -238,7 +238,9 @@ void ASCService::SleAudioDeviceActionChanged(const NearlinkRawAddress &device,
 
 bool ASCService::IsCalling()
 {
-    return false;
+    // 测试目的：返回可设标志而非恒 false——通话分支（VCP 音量流选择/MCP 按键守卫）依赖
+    // SetIsCallingFlag 铺态驱动；用例收尾须 SetIsCallingFlag(false) 复原，防跨用例脏态。
+    return isCalling_;
 }
 
 bool ASCService::GetLocalDualRecordAbility()

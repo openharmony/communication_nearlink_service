@@ -22,6 +22,7 @@
 #include "nearlink_access_token_mock.h"
 #include "SleServiceManager.h"
 #include "log.h"
+#include "mock_nlstk_ssap.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -816,5 +817,42 @@ HWTEST_F(NearlinkSsapClientServiceTest, NearlinkSsapClientServiceTest_037, TestS
     EXPECT_CALL(*callback_, OnCallMethod(_, _)).Times(1);
     clientService_->pimpl->stackAdapter_.CallMethod(appId_, method, false);
 }
+
+/**
+ * @tc.name: NearlinkSsapClientServiceTest_038
+ * @tc.desc: 校验取服务列表的栈回调清理：成功带释放回调时构建并释放，
+ *   失败带释放回调时走失败清理，未挂释放回调时正常返回不触发释放，
+ *   按 UUID 入口的失败清理同样生效
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkSsapClientServiceTest, NearlinkSsapClientServiceTest_038, TestSize.Level1)
+{
+    auto &adapter = clientService_->pimpl->stackAdapter_;
+    Uuid uuid = Uuid::ConvertFrom16Bits(0x180F);
+    MockNlstkSsapResetClientServicesResult();
+
+    // 成功且带释放回调：两个取列表入口都构建结果并各释放一次
+    MockNlstkSsapSetClientServicesResult(true, true, 2);
+    EXPECT_EQ(adapter.GetServices(appId_).size(), 2U);
+    EXPECT_EQ(adapter.GetServicesByUuid(appId_, uuid).size(), 2U);
+    EXPECT_EQ(MockNlstkSsapGetClientFreeCallCount(), 2);
+
+    // 失败且带释放回调：走失败清理分支
+    MockNlstkSsapSetClientServicesResult(false, true, 1);
+    EXPECT_TRUE(adapter.GetServices(appId_).empty());
+    EXPECT_EQ(MockNlstkSsapGetClientFreeCallCount(), 3);
+
+    // 成功但未挂释放回调：结果照常返回，不再触发释放
+    MockNlstkSsapSetClientServicesResult(true, false, 1);
+    EXPECT_EQ(adapter.GetServices(appId_).size(), 1U);
+    EXPECT_EQ(MockNlstkSsapGetClientFreeCallCount(), 3);
+
+    // 按 UUID 入口的失败且带释放回调：失败清理同样生效
+    MockNlstkSsapSetClientServicesResult(false, true, 1);
+    EXPECT_TRUE(adapter.GetServicesByUuid(appId_, uuid).empty());
+    EXPECT_EQ(MockNlstkSsapGetClientFreeCallCount(), 4);
+    MockNlstkSsapResetClientServicesResult();
+}
+
 } // namespace Nearlink
 } // namespace OHOS
