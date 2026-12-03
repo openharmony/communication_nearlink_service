@@ -52,6 +52,8 @@ constexpr uint32_t AUDIO_DELAY_MS = 400;
 constexpr int TWS_HANG_UP_DEFAULT_VALUE = -1;
 constexpr int64_t AFTER_HANG_UP_SHOW_CAPSULE_TIME_DIFF_MS = 1500; /* 单位:毫秒 */
 constexpr uint8_t SLE_PROFILE_STATE_CONNECTED = 1;                /* 服务状态：已连接 */
+constexpr int64_t MS_PER_SEC = 1000;                              /* 每秒毫秒数 */
+constexpr int64_t NS_PER_MS = 1000000;                            /* 每毫秒纳秒数 */
 }  // namespace
 
 uint8_t TwsService::GetScenesFromQoS(uint8_t qosId)
@@ -1515,7 +1517,7 @@ int64_t TwsService::GetBootTimeMs()
 {
     struct timespec ts;
     NL_CHECK_RETURN_RET(clock_gettime(CLOCK_BOOTTIME, &ts) == 0, 0, "[Tws Service]get boot time failed");
-    return static_cast<int64_t>(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(ts.tv_sec) * MS_PER_SEC + ts.tv_nsec / NS_PER_MS;
 }
 
 bool TwsService::IsDualWear(const TwsDevWearStatus &status)
