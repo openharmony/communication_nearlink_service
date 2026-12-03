@@ -572,7 +572,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopBeforeStartTaskAndCallbackIsRetained)
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     NLSTK_CdsmStopAdv(&g_addr2);
     DrainTasks();
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(stopRequests, 0);
     EXPECT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     const auto handle = set->advHandle;
@@ -641,7 +641,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopPreventsModeChangeRestart)
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(startRequests, 1);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     CP_LOG_INFO("[UT_CDSM] end: StopPreventsModeChangeRestart");
 }
@@ -656,12 +656,12 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopDuringReconfigurePreventsRestartAndNextRoundCle
     ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
-    ASSERT_FALSE(set->advStm.endCurrentRound);
+    ASSERT_FALSE(set->advStm.isNeedEndAdv);
     StopGroup();
     ChangeMode(CDSM_ADV_MODE_DEFAULT);
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
@@ -671,10 +671,10 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopDuringReconfigurePreventsRestartAndNextRoundCle
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     StartGroup(set);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(startRequests, 3);
     CP_LOG_INFO("[UT_CDSM] end: StopDuringReconfigurePreventsRestartAndNextRoundClearsRequest");
 }
@@ -691,7 +691,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeDuringReconfigureWaitsForEnableThenStops)
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     FireTimer(set->timer);
     ChangeMode(CDSM_ADV_MODE_DEFAULT);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
@@ -718,18 +718,18 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringReconfigureKeepsInvitationActive)
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     ChangeMode(CDSM_ADV_MODE_DEFAULT);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_LONG);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(startRequests, 3);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->timer, timer);
     EXPECT_EQ(set->advStm.deadlineMs, deadline);
     CP_LOG_INFO("[UT_CDSM] end: ModeChangeDuringReconfigureKeepsInvitationActive");
@@ -743,7 +743,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeDuringStartStillDisablesLateEnable)
     StartGroup(set, false);
     const auto handle = set->advHandle;
     FireTimer(set->timer);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(stopRequests, 0);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(stopRequests, 1);
@@ -944,7 +944,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringStartPreventsLateEnableFromRunning
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
@@ -969,9 +969,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringModeChangePreventsRestart)
     const auto handle = set->advHandle;
     ChangeMode(CDSM_ADV_MODE_LONG);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
-    ASSERT_FALSE(set->advStm.endCurrentRound);
+    ASSERT_FALSE(set->advStm.isNeedEndAdv);
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
@@ -996,7 +996,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, TerminationDuringReconfigureEndsInvitationWithoutDi
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
-    EXPECT_TRUE(set->advStm.endCurrentRound);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(stopRequests, 1);
@@ -1041,7 +1041,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, DevdFiltersUnsuccessfulTerminationBeforeCdsm)
     const auto eventCount = g_advEvents.size();
     EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV, 1);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(stopRequests, 0);
     EXPECT_EQ(removeRequests, 0);
     EXPECT_EQ(g_advEvents.size(), eventCount);
@@ -1284,7 +1284,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupCreationInitializesAdvertisingWithoutEventsOrT
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.deadlineMs, 0u);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
@@ -1312,7 +1312,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, ResetCancelsLifetimeTimerPreservesPendingDeletionAn
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
-    EXPECT_FALSE(set->advStm.endCurrentRound);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advStm.deadlineMs, 0u);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);

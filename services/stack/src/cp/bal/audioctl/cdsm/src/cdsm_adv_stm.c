@@ -54,7 +54,7 @@ static void CdsmAdvTransition(CdsmCoopSet_S *set, CdsmAdvStmState_E next)
 // TIMEOUT任务可能仍在排队，因此也检查绝对截止时间；返回true表示应结束本轮，停播仍需结果确认。
 static bool CdsmShouldEndRound(const CdsmCoopSet_S *set)
 {
-    return set->advStm.endCurrentRound || DP_GetMonoTimeMs() >= set->advStm.deadlineMs;
+    return set->advStm.isNeedEndAdv || DP_GetMonoTimeMs() >= set->advStm.deadlineMs;
 }
 
 bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
@@ -105,7 +105,7 @@ static bool CdsmFinishRemove(CdsmCoopSet_S *set)
     CdsmDelInviteAdvTimer(set);
     CdsmAdvTransition(set, CDSM_ADV_STM_IDLE);
     set->advHandle = INVALID_ADV_HANDLE;
-    set->advStm.endCurrentRound = false;
+    set->advStm.isNeedEndAdv = false;
     set->advStm.deadlineMs = 0;
     // 本函数保留明确启动失败的FAILED；已上报STOPPED时不重复通知。
     if (set->advState != CDSM_ADV_STATE_FAILED && set->advState != CDSM_ADV_STATE_STOPPED) {
@@ -122,7 +122,7 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
 {
     // 进入资源清理后不再重开；Remove成功或确认节点不存在时才清空句柄。
     CdsmDelInviteAdvTimer(set);
-    set->advStm.endCurrentRound = true;
+    set->advStm.isNeedEndAdv = true;
     CdsmAdvTransition(set, CDSM_ADV_STM_REMOVING);
     CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
     if (state == CDSM_ADV_ADAPTER_ABSENT) {
@@ -139,7 +139,7 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
 
 static bool CdsmBeginDisable(CdsmCoopSet_S *set)
 {
-    // 关闭当前广播供停止或改频使用；endCurrentRound只表示结束本轮，改频不置位。
+    // 关闭当前广播供停止或改频使用；isNeedEndAdv只表示结束本轮，改频不置位。
     const bool alreadyStopping = set->advStm.state == CDSM_ADV_STM_STOPPING ||
         set->advState == CDSM_ADV_STATE_STOPPING;
     CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
@@ -172,7 +172,7 @@ static void CdsmHandleStartFailure(CdsmCoopSet_S *set, bool newHandle, uint32_t 
     CP_LOG_ERROR("[CDSM] handle adv start failure, gid: %u, handle: %u, new handle: %u, result: %u",
         set->gid, set->advHandle, newHandle, result);
     CdsmDelInviteAdvTimer(set);
-    set->advStm.endCurrentRound = true;
+    set->advStm.isNeedEndAdv = true;
     CdsmNotifyAdvState(set, CDSM_ADV_STATE_FAILED, result);
     if (!newHandle) {
         (void)CdsmBeginRemove(set);
@@ -189,7 +189,7 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
 {
     if (CdsmShouldEndRound(set)) {
         CP_LOG_INFO("[CDSM] skip adv start: stopped or expired, gid: %u, end current round: %u",
-            set->gid, set->advStm.endCurrentRound);
+            set->gid, set->advStm.isNeedEndAdv);
         return CdsmBeginRemove(set);
     }
     bool newHandle = set->advHandle == INVALID_ADV_HANDLE;
@@ -214,7 +214,7 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
 // DEVD已校验BTC的终止事件；广播已被动停止，本轮只需移除句柄，不再关闭或重配。
 static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set)
 {
-    set->advStm.endCurrentRound = true;
+    set->advStm.isNeedEndAdv = true;
     CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
     return CdsmBeginRemove(set);
 }
@@ -231,9 +231,9 @@ static bool CdsmIdleState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
     CP_CHECK_LOG_RETURN(!set->deletePending, false, "[CDSM] group is being removed, gid: %u", set->gid);
     set->advStm.targetMode = event.mode;
     // 仅IDLE接受新一轮Start并清除旧结束决定，其他状态的重复Start不能撤销结束决定。
-    set->advStm.endCurrentRound = false;
+    set->advStm.isNeedEndAdv = false;
     if (!CdsmStartInviteAdvTimer(set)) {
-        set->advStm.endCurrentRound = true;
+        set->advStm.isNeedEndAdv = true;
         CdsmNotifyAdvState(set, CDSM_ADV_STATE_FAILED, NLSTK_ERRCODE_FAIL);
         return false;
     }
@@ -250,7 +250,7 @@ static bool CdsmEnabledResult(CdsmCoopSet_S *set, uint32_t result)
     }
     if (CdsmShouldEndRound(set) || set->advStm.mode != set->advStm.targetMode) {
         CP_LOG_INFO("[CDSM] disable newly enabled adv, gid: %u, end current round: %u, mode: %d, target: %d",
-            set->gid, set->advStm.endCurrentRound, set->advStm.mode, set->advStm.targetMode);
+            set->gid, set->advStm.isNeedEndAdv, set->advStm.mode, set->advStm.targetMode);
         return CdsmBeginDisable(set);
     }
     CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
@@ -269,7 +269,7 @@ static bool CdsmStartingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             return true;
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
-            set->advStm.endCurrentRound = true;
+            set->advStm.isNeedEndAdv = true;
             CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
             CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
             // 开启已提交，先保留本轮结束决定，等Enable结果到达后再关闭，避免命令重叠。
@@ -297,7 +297,7 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             return CdsmBeginDisable(set);
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
-            set->advStm.endCurrentRound = true;
+            set->advStm.isNeedEndAdv = true;
             return CdsmBeginDisable(set);
         case CDSM_ADV_STM_TERMINATED:
             return CdsmHandleAdvTermination(set);
@@ -340,7 +340,7 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
             // 重复Stop或到期只保留结束决定，不重复提交Disable。
-            set->advStm.endCurrentRound = true;
+            set->advStm.isNeedEndAdv = true;
             return true;
         case CDSM_ADV_STM_ENABLE_RESULT:
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
@@ -369,7 +369,7 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:
             // 新模式开启已提交，结束本轮也须等Enable结果后再关闭，不能直接移除句柄。
-            set->advStm.endCurrentRound = true;
+            set->advStm.isNeedEndAdv = true;
             CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
             CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPING, NLSTK_ERRCODE_SUCCESS);
             return true;
@@ -425,7 +425,7 @@ bool CdsmAdvStmCall(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
     }
     CP_LOG_INFO("[CDSM] adv stm, gid: %u, handle: %u, state: %d, event: %d, mode: %d, target: %d, "
         "end current round: %u, result: %u", set->gid, set->advHandle, set->advStm.state, event.what,
-        set->advStm.mode, set->advStm.targetMode, set->advStm.endCurrentRound, event.result);
+        set->advStm.mode, set->advStm.targetMode, set->advStm.isNeedEndAdv, event.result);
     return dispatch[set->advStm.state](set, event);
 }
 
@@ -465,7 +465,7 @@ void CdsmAdvStmInit(CdsmCoopSet_S *set)
         .state = CDSM_ADV_STM_IDLE,
         .mode = CDSM_ADV_MODE_DEFAULT,
         .targetMode = CDSM_ADV_MODE_DEFAULT,
-        .endCurrentRound = false,
+        .isNeedEndAdv = false,
         .deadlineMs = 0,
     };
     set->advHandle = INVALID_ADV_HANDLE;

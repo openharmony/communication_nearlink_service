@@ -54,7 +54,7 @@ typedef struct {
      * 本轮邀请广播进行期间，是否已经决定结束并进入收尾。
      * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
      */
-    bool endCurrentRound;
+    bool isNeedEndAdv;
     uint64_t deadlineMs;            // 本轮邀请的固定截止时间，改周期不延长
 } CdsmAdvStmContext_S;
 
