@@ -1008,6 +1008,43 @@ HWTEST_F(NearlinkCdsmTest, CallStateSelectsEligibleGroupsAndRestoresDefault, Tes
     EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
 }
 
+HWTEST_F(NearlinkCdsmTest, InviteAdvIntervalGuardConditions, TestSize.Level1)
+{
+    auto &service = *service_;
+    auto info = AddIntervalTestGroup(service, 1);
+
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+
+    service.isStarted_ = true;
+    service.isShuttingDown_ = true;
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    service.isShuttingDown_ = false;
+    service.UpdateInviteAdvInterval(1, nullptr, CDSM_ADV_MODE_LONG);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+
+    info->isVendorTws_ = true;
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    info->isVendorTws_ = false;
+    info->isInviteAdvRunning_ = false;
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    info->isInviteAdvRunning_ = true;
+    info->CdsmUpdateDevState(info->reportAddr_, CDSM_STACK_CLIENT_DISCONNECTED);
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    info->CdsmUpdateDevState(info->reportAddr_, CDSM_STACK_CLIENT_CONNECTED);
+    info->CdsmUpdateDevState("11:22:33:44:55:77", CDSM_STACK_CLIENT_CONNECTED);
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+
+    info->CdsmUpdateDevState("11:22:33:44:55:77", CDSM_STACK_CLIENT_DISCONNECTED);
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_DEFAULT);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(InviteIntervalRequest(1, CDSM_ADV_MODE_LONG)));
+    service.UpdateInviteAdvInterval(1, info, CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(GetInviteIntervalRequests().size(), 1u);
+}
+
 HWTEST_F(NearlinkCdsmTest, NoIntervalChangePolicyKeepsDefaultMode, TestSize.Level1)
 {
     service_->isStarted_ = true;

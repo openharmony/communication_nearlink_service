@@ -186,20 +186,35 @@ bool CdsmInfo::AreAllMembersConnected()
 
 bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember)
 {
-    NL_CHECK_RETURN_RET(isStarted_.load(), false, "[Cdsm Service]skip invite adv: service not started");
-    NL_CHECK_RETURN_RET(!isShuttingDown_.load(), false, "[Cdsm Service]skip invite adv: service shutting down");
+    NL_CHECK_RETURN_RET(isStarted_.load() && !isShuttingDown_.load(), false,
+        "[Cdsm Service]skip invite adv: service unavailable, started:%{public}d, shuttingDown:%{public}d",
+        isStarted_.load(), isShuttingDown_.load());
     NL_CHECK_RETURN_RET(info != nullptr, false, "[Cdsm Service]skip invite adv: group info is null");
-    NL_CHECK_RETURN_RET(!hadConnectedMember, false,
-        "[Cdsm Service]skip invite adv: not first connected cdsm member, gid:%{public}u", info->cdsmGrpId_);
-    NL_CHECK_RETURN_RET(!info->isVendorTws_, false,
-        "[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", info->cdsmGrpId_);
-    NL_CHECK_RETURN_RET(!info->isInviteAdvRunning_, false,
-        "[Cdsm Service]skip invite adv: advertising already active, gid:%{public}u", info->cdsmGrpId_);
-    NL_CHECK_RETURN_RET(info->GetConnectedMemberCount() != 0, false,
-        "[Cdsm Service]skip invite adv: no connected CDSM member, gid:%{public}u", info->cdsmGrpId_);
-    NL_CHECK_RETURN_RET(!info->AreAllMembersConnected(), false,
-        "[Cdsm Service]skip invite adv: all CDSM members connected, gid:%{public}u", info->cdsmGrpId_);
-    HILOGI("[Cdsm Service]invite adv eligible, gid:%{public}u", info->cdsmGrpId_);
+
+    const uint32_t gid = info->cdsmGrpId_;
+    if (hadConnectedMember) {
+        HILOGI("[Cdsm Service]skip invite adv: not first connected CDSM member, gid:%{public}u", gid);
+        return false;
+    }
+    if (info->isVendorTws_) {
+        HILOGI("[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", gid);
+        return false;
+    }
+    if (info->isInviteAdvRunning_) {
+        HILOGI("[Cdsm Service]skip invite adv: advertising already active, gid:%{public}u", gid);
+        return false;
+    }
+
+    const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
+    if (connectedMemberCount == 0) {
+        HILOGI("[Cdsm Service]skip invite adv: no connected CDSM member, gid:%{public}u", gid);
+        return false;
+    }
+    if (info->AreAllMembersConnected()) {
+        HILOGI("[Cdsm Service]skip invite adv: all CDSM members connected, gid:%{public}u", gid);
+        return false;
+    }
+    HILOGI("[Cdsm Service]invite adv eligible, gid:%{public}u", gid);
     return true;
 }
 
@@ -767,9 +782,32 @@ NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
 void CdsmService::UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<CdsmInfo> &info,
     NLSTK_CdsmAdvMode_E mode)
 {
-    if (!isStarted_.load() || isShuttingDown_.load() || info == nullptr || info->isVendorTws_ ||
-        !info->isInviteAdvRunning_ || info->GetConnectedMemberCount() == 0 || info->AreAllMembersConnected() ||
-        info->requestedInviteAdvMode_ == mode) {
+    NL_CHECK_RETURN(isStarted_.load() && !isShuttingDown_.load(),
+        "[Cdsm Service]skip invite interval: service unavailable, gid:%{public}u, "
+        "started:%{public}d, shuttingDown:%{public}d", gid, isStarted_.load(), isShuttingDown_.load());
+    NL_CHECK_RETURN(info != nullptr, "[Cdsm Service]skip invite interval: group info is null, gid:%{public}u", gid);
+
+    if (info->isVendorTws_) {
+        HILOGI("[Cdsm Service]skip invite interval: vendor group, gid:%{public}u", gid);
+        return;
+    }
+    if (!info->isInviteAdvRunning_) {
+        HILOGI("[Cdsm Service]skip invite interval: advertising not active, gid:%{public}u", gid);
+        return;
+    }
+
+    const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
+    if (connectedMemberCount == 0) {
+        HILOGI("[Cdsm Service]skip invite interval: no connected CDSM member, gid:%{public}u", gid);
+        return;
+    }
+    if (info->AreAllMembersConnected()) {
+        HILOGI("[Cdsm Service]skip invite interval: all CDSM members connected, gid:%{public}u", gid);
+        return;
+    }
+    if (info->requestedInviteAdvMode_ == mode) {
+        HILOGI("[Cdsm Service]skip invite interval: mode unchanged, gid:%{public}u, mode:%{public}d",
+            gid, mode);
         return;
     }
     HILOGI("[Cdsm Service]change invite interval, gid:%{public}u, mode:%{public}d", gid, mode);
