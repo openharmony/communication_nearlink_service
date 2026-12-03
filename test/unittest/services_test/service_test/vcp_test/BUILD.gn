@@ -16,6 +16,8 @@ import("../../../../../nearlink_config.gni")
 import("../../../../../test/utils/service_tdd.gni")
 import("../../../../../test/utils/test_utils.gni")
 
+NL_UNIT_TEST_DIR = "$NEARLINK_ROOT/test/unittest/services_test"
+
 config("nl_vcp_service_unit_test_config") {
   visibility = [ ":*" ]
 
@@ -31,6 +33,7 @@ config("nl_vcp_service_unit_test_config") {
     "$NEARLINK_ROOT/services/dft/include",
     "$NEARLINK_ROOT/services/service/src/asc",
     "$NEARLINK_ROOT/services/service/src/tws",
+    "$NEARLINK_ROOT/services/service/src/cdsm",
   ]
 
   defines =  [
@@ -96,7 +99,8 @@ ohos_unittest("nl_vcp_service_test") {
   }
   sources += [
     "$MOCK_HOST_SERVER_FILE_TDD/mock_nearlink_host_server.cpp",
-    "$MOCK_HOST_SERVER_FILE_TDD/mock_nearlink_dft_ue.cpp"
+    "$MOCK_HOST_SERVER_FILE_TDD/mock_nearlink_dft_ue.cpp",
+    "$NL_UNIT_TEST_DIR/service_test/vcp_test/mock_cdsm_service.cpp",
   ]
 
   configs = [ ":nl_vcp_service_unit_test_config" ]
@@ -107,6 +111,7 @@ ohos_unittest("nl_vcp_service_test") {
     "$NEARLINK_ROOT/services/service/src/common/ProfileServiceManager.cpp",
     "$NEARLINK_ROOT/services/service/src/tws/TwsService.cpp",
     "$NEARLINK_ROOT/services/service/src/asc/ASCService.cpp",
+    "$NEARLINK_ROOT/services/service/src/cdsm/CdsmService.cpp",
   ]
 
   deps = unit_test_deps
