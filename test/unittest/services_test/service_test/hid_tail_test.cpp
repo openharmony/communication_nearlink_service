@@ -34,9 +34,11 @@
 #include "HidHostUhid.h"
 #include "HidHostDefines.h"
 #include "SleInterfaceManager.h"
+#include "SleServiceManager.h"
 #include "nearlink_access_token_mock.h"
 #include "nearlink_def_types.h"
 #include "securec.h"
+#include "mock_nlstk_hid.h"
 
 using namespace testing;
 using namespace testing::ext;
@@ -45,6 +47,9 @@ namespace {
 constexpr int DELAY_1000_MS = 1000;
 constexpr int DELAY_200_MS = 200;
 constexpr const char *HID_ADDR = "11:22:33:44:55:66";
+constexpr int HID_INFO_VENDOR_ID = 0;
+constexpr int HID_INFO_PRODUCT_ID = 1;
+constexpr int HID_INFO_VERSION = 2;
 } // namespace
 
 namespace OHOS {
@@ -63,6 +68,8 @@ public:
         NearlinkAccessTokenMock::SetNativeTokenInfo();
         OHOS::Nearlink::SleInterfaceManager::GetInstance()->Start();
         std::this_thread::sleep_for(std::chrono::milliseconds(DELAY_1000_MS));
+        /* 裸进程启动可能停在栈初始化，补建适配器对象供设备信息查询与事件分发分支使用 */
+        OHOS::Nearlink::SleServiceManager::GetInstance()->CreateAdapters();
         /* 裸进程 profile 注册链不建服务实例，GetService() 取到空；借 hid_host TU 的注入缝
          * 挂入真实 HidHostService，供服务态与 uhid 特征/设置报告分发用例使用 */
         hidService_ = std::make_unique<HidHostService>();
@@ -278,6 +285,141 @@ HWTEST_F(HidTailTest, WritePropertyCbkArmsTest_001, TestSize.Level1)
     // 报告类型 + 成功返回码：正常握手下发
     HidHostStackAdapter::HidWritePropertyCbk(&stackAddr, HID_OUTPUT_REPORT_INFO, NLSTK_ERRCODE_SUCCESS);
     SUCCEED();
+}
+
+/* 报告类型三分发补臂：特征与设置报告各补非特性类型，未知事件走默认臂 */
+HWTEST_F(HidTailTest, UhidReportTypeRemainingArmsTest_001, TestSize.Level1)
+{
+    auto uhid = std::make_shared<HidHostUhid>(HID_ADDR);
+    int fds[2] = {-1, -1};
+    ASSERT_EQ(pipe(fds), 0);
+    uhid->fd_ = fds[0];
+    auto feed = [&fds](const struct uhid_event &ev) {
+        ASSERT_EQ(write(fds[1], &ev, sizeof(ev)), static_cast<ssize_t>(sizeof(ev)));
+    };
+    struct uhid_event ev = {};
+
+    // 特征报告：输出报告与内核输入报告（回落臂）两种类型
+    ev.type = UHID_FEATURE;
+    ev.u.feature.id = 3;
+    ev.u.feature.rtype = UHID_OUTPUT_REPORT;
+    feed(ev);
+    EXPECT_EQ(uhid->ReadUhidEvent(), HID_HOST_SUCCESS);
+    ev.u.feature.rtype = UHID_INPUT_REPORT;
+    feed(ev);
+    EXPECT_EQ(uhid->ReadUhidEvent(), HID_HOST_SUCCESS);
+
+    // 设置报告：特性报告与内核输入报告（回落臂）两种类型
+    ev = {};
+    ev.type = UHID_SET_REPORT;
+    ev.u.set_report.id = 4;
+    ev.u.set_report.rtype = UHID_FEATURE_REPORT;
+    ev.u.set_report.size = 1;
+    feed(ev);
+    EXPECT_EQ(uhid->ReadUhidEvent(), HID_HOST_SUCCESS);
+    ev.u.set_report.rtype = UHID_INPUT_REPORT;
+    feed(ev);
+    EXPECT_EQ(uhid->ReadUhidEvent(), HID_HOST_SUCCESS);
+
+    // 未处理的事件类型：默认臂
+    ev = {};
+    ev.type = UHID_GET_REPORT;
+    feed(ev);
+    EXPECT_EQ(uhid->ReadUhidEvent(), HID_HOST_SUCCESS);
+
+    uhid->fd_ = -1;
+    close(fds[0]);
+    close(fds[1]);
+}
+
+/* 栈侧取信息与取设备表：成功构建、失败清理与释放回调三态 */
+HWTEST_F(HidTailTest, HidStackAdapterFreeFuncTest_001, TestSize.Level1)
+{
+    HidHostStackAdapter adapter;
+    MockNlstkHidResetInjection();
+    RawAddress device(HID_ADDR);
+
+    // 非法报告类型经取报告入口触发属性类型转换的默认臂
+    HidReportInfo badReport;
+    badReport.dev_ = device;
+    badReport.reportType_ = 0xFF;
+    badReport.reportId_ = 1;
+    EXPECT_EQ(adapter.SendGetReport(badReport), HID_HOST_FAILURE);
+
+    // 成功且带描述符与释放回调：拷贝长度并释放一次
+    MockNlstkHidSetInformationResult(true, 0, 4, true);
+    HidInformation info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 4);
+    EXPECT_NE(info.descInfo, nullptr);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 1);
+
+    // 失败但带信息与释放回调：错误清理臂
+    MockNlstkHidSetInformationResult(false, 0, 4, true);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 2);
+
+    // 失败且未挂释放回调：不触发释放
+    MockNlstkHidSetInformationResult(false, 0, 4, false);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 2);
+
+    // 描述符数据为空：拷贝守卫跳过拷贝，仍释放
+    MockNlstkHidSetInformationResult(true, 0, 0, true);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 3);
+
+    // 描述符类型非零：跳过描述符拷贝，仍释放
+    MockNlstkHidSetInformationResult(true, 1, 4, true);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 0);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 4);
+
+    // 未挂释放回调：正常返回不触发释放
+    MockNlstkHidSetInformationResult(true, 0, 2, false);
+    info = adapter.GetRemoteHidInfo(device);
+    EXPECT_EQ(info.descLength, 2);
+    EXPECT_EQ(MockNlstkHidGetInformationFreeCalls(), 4);
+
+    // 设备表：成功两台并释放一次
+    MockNlstkHidSetConnectedDevicesResult(true, 2, true);
+    auto devices = adapter.GetConnectDevices();
+    EXPECT_EQ(devices.size(), 2U);
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 1);
+
+    // 设备表：成功但未挂释放回调，不触发释放
+    MockNlstkHidSetConnectedDevicesResult(true, 1, false);
+    EXPECT_EQ(adapter.GetConnectDevices().size(), 1U);
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 1);
+
+    // 设备表：失败但带数组与释放回调，走错误清理
+    MockNlstkHidSetConnectedDevicesResult(false, 2, true);
+    EXPECT_TRUE(adapter.GetConnectDevices().empty());
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 2);
+
+    // 设备表：失败且未挂释放回调，不触发释放
+    MockNlstkHidSetConnectedDevicesResult(false, 1, false);
+    EXPECT_TRUE(adapter.GetConnectDevices().empty());
+    EXPECT_EQ(MockNlstkHidGetConnectedFreeCalls(), 2);
+    MockNlstkHidResetInjection();
+}
+
+/* 设备信息查询的类型分支：厂商、产品、版本与非法类型 */
+HWTEST_F(HidTailTest, HidServiceDeviceInfoTypeTest_001, TestSize.Level1)
+{
+    HidHostService *service = HidHostService::GetService();
+    ASSERT_NE(service, nullptr);
+    RawAddress device(HID_ADDR);
+    auto *adapter = static_cast<SleInterfaceAdapter *>(
+        SleInterfaceManager::GetInstance()->GetAdapter(ADAPTER_SLE));
+    ASSERT_NE(adapter, nullptr);
+    // 三类信息分别映射到适配器的厂商/产品/版本查询
+    EXPECT_EQ(service->GetHidDeviceInfo(device, HID_INFO_VENDOR_ID), adapter->GetDeviceVendorId(device));
+    EXPECT_EQ(service->GetHidDeviceInfo(device, HID_INFO_PRODUCT_ID), adapter->GetDeviceProductId(device));
+    EXPECT_EQ(service->GetHidDeviceInfo(device, HID_INFO_VERSION), adapter->GetDeviceVersion(device));
+    EXPECT_EQ(service->GetHidDeviceInfo(device, 0x7F), 0);
 }
 
 } // namespace Nearlink
