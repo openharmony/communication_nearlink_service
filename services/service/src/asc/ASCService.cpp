@@ -6808,14 +6808,14 @@ void ASCService::SetCurrentDeviceMute()
     ASCService *ascService =
         static_cast<ASCService*>(SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     NL_CHECK_RETURN(ascService, "cant find ASC service");
-    if (timerForRestoreVolumeIfPaused_ != nullptr) {
+    if (timerForRestoreVolumeIfPaused_ != nullptr && timerForRestoreVolumeIfPaused_->IsStarted()) {
         HILOGI("Another timer has started, stop it before set mute");
         timerForRestoreVolumeIfPaused_->Stop();
+        timerForRestoreVolumeIfPaused_ = nullptr;
         if (ascService->SetMusicUnmute() != NL_NO_ERROR) {
             HILOGI("[ASCService]:SetMusicUnmute error.");
             return;
         }
-        timerForRestoreVolumeIfPaused_ = nullptr;
     }
     if (ascService->SetMusicMuteWhenAudioRelease() != NL_NO_ERROR) {
         HILOGI("[ASCService]:SetMusicMuteWhenAudioRelease error.");
