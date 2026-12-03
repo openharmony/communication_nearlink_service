@@ -736,16 +736,10 @@ void CdsmService::ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event)
         "[Cdsm Service]ignore adv event for removed group, gid:%{public}u", event.gid);
     bool isRunning = false;
     switch (event.state) {
-        case CDSM_ADV_STATE_STARTING:
         case CDSM_ADV_STATE_RUNNING:
-        case CDSM_ADV_STATE_RECONFIGURING:
-        case CDSM_ADV_STATE_STOPPING:
-        case CDSM_ADV_STATE_STOP_FAILED:
             isRunning = true;
             break;
         case CDSM_ADV_STATE_STOPPED:
-        case CDSM_ADV_STATE_FAILED:
-        case CDSM_ADV_STATE_REMOVE_FAILED:
             break;
         default:
             HILOGW("[Cdsm Service]unknown adv state, gid:%{public}u, state:%{public}d", event.gid, event.state);
@@ -755,8 +749,8 @@ void CdsmService::ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event)
     HILOGI("[Cdsm Service]adv state, gid:%{public}u, state:%{public}d, result:%{public}d",
         event.gid, event.state, result);
     info->isInviteAdvRunning_ = isRunning;
-    if (event.state == CDSM_ADV_STATE_STARTING && isStarted_.load() && !isShuttingDown_.load()) {
-        // Start请求与STARTING通知之间可能发生通话变化，按最新目标补齐模式。
+    if (event.state == CDSM_ADV_STATE_RUNNING && isStarted_.load() && !isShuttingDown_.load()) {
+        // Start请求与运行状态通知之间可能发生通话变化，按最新目标补齐模式。
         UpdateInviteAdvInterval(event.gid, info, GetInviteAdvMode());
     }
 }

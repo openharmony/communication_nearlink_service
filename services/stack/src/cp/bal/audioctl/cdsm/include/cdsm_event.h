@@ -53,19 +53,13 @@ typedef enum {
 } NLSTK_CdsmAdvMode_E;
 
 typedef enum {
-    CDSM_ADV_STATE_STARTING = 0,
+    CDSM_ADV_STATE_STOPPED = 0,
     CDSM_ADV_STATE_RUNNING,
-    CDSM_ADV_STATE_RECONFIGURING,
-    CDSM_ADV_STATE_STOPPING,
-    CDSM_ADV_STATE_STOPPED,
-    CDSM_ADV_STATE_FAILED,
-    CDSM_ADV_STATE_STOP_FAILED,
-    CDSM_ADV_STATE_REMOVE_FAILED,
 } NLSTK_CdsmAdvState_E;
 
 typedef struct {
     uint32_t gid;
-    NLSTK_CdsmAdvState_E state;
+    NLSTK_CdsmAdvState_E state; /* 仅表示邀请广播是否处于非IDLE流程；result保留底层结果诊断。 */
     uint32_t result;
 } NLSTK_CdsmAdvEvent_S;
 

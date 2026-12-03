@@ -527,7 +527,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifecycleUsesControllerResults)
     DrainTasks();
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
     ASSERT_FALSE(g_advEvents.empty());
-    EXPECT_EQ(g_advEvents.back().state, CDSM_ADV_STATE_STARTING);
+    EXPECT_EQ(g_advEvents.back().state, CDSM_ADV_STATE_RUNNING);
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
@@ -595,11 +595,11 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsDeadline)
     const auto handle = set->advHandle;
     ChangeMode(CDSM_ADV_MODE_LONG);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RECONFIGURING);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RUNNING);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RECONFIGURING);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RUNNING);
     EXPECT_EQ(startRequests, 2);
     EXPECT_EQ(lastInterval, 0x320u);
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
@@ -835,7 +835,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StartSubmissionAndCryptoFailureCleanUp)
     failStart = true;
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_FAILED);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
     failStart = false;
@@ -858,7 +858,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, RestartFailureDoesNotLeakRunningState)
     failStart = true;
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_FAILED);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
@@ -1063,7 +1063,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureReportsStopFailedWithoutRecoveryTimer
     StopGroup();
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOP_FAILED);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_RUNNING);
     EXPECT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     EXPECT_EQ(timers.size(), 1u);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
@@ -1088,7 +1088,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureRetainsHandleUntilResultWithoutRecover
     failRemove = true;
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV, 1);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_REMOVE_FAILED);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->advHandle, handle);
     EXPECT_TRUE(timers.empty());
     failRemove = false;
@@ -1178,7 +1178,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, ControllerEnableFailureCleansUpWithoutRunning)
     StartGroup(set, false);
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
-    EXPECT_EQ(set->advState, CDSM_ADV_STATE_FAILED);
+    EXPECT_EQ(set->advState, CDSM_ADV_STATE_STOPPED);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
@@ -1207,7 +1207,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTarget
     DrainTasks();
     if (CfgdbGetMaxAdvNodesNum() < 2) {
         // The original UT configuration allows only one advertising set by default.
-        EXPECT_EQ(second->advState, CDSM_ADV_STATE_FAILED);
+        EXPECT_EQ(second->advState, CDSM_ADV_STATE_STOPPED);
         EXPECT_EQ(second->advHandle, INVALID_ADV_HANDLE);
         EXPECT_EQ(second->timer, CDSM_TIMER_NO_USED_HANDLE);
     } else {

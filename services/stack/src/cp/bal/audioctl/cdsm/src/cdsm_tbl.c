@@ -283,6 +283,9 @@ void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type)
 void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t result)
 {
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
+    if (set->advState == state) {
+        return;
+    }
     set->advState = state;
     NLSTK_CdsmAdvEventCbk cbk = CdsmGetAdvEventCbk();
     if (cbk != NULL) {

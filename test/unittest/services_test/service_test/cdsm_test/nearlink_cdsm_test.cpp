@@ -1056,7 +1056,7 @@ HWTEST_F(NearlinkCdsmTest, CallChangeBeforeStartingCallbackSynchronizesMode, Tes
     EXPECT_EQ(g_inviteAdvStartMode.load(), CDSM_ADV_MODE_DEFAULT);
     service_->SetIsCallingFlag(true);
     EXPECT_TRUE(GetInviteIntervalRequests().empty());
-    const NLSTK_CdsmAdvEvent_S starting = {1, CDSM_ADV_STATE_STARTING, 0};
+    const NLSTK_CdsmAdvEvent_S starting = {1, CDSM_ADV_STATE_RUNNING, 0};
     service_->ProcessCdsmAdvEvent(starting);
     EXPECT_TRUE(info->isInviteAdvRunning_);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(InviteIntervalRequest(1, CDSM_ADV_MODE_LONG)));
@@ -1071,13 +1071,11 @@ HWTEST_F(NearlinkCdsmTest, CompletedInvitationDoesNotChangeInterval, TestSize.Le
 {
     service_->isStarted_ = true;
     auto info = AddIntervalTestGroup(*service_, 1);
-    for (auto state : {CDSM_ADV_STATE_STOPPED, CDSM_ADV_STATE_FAILED, CDSM_ADV_STATE_REMOVE_FAILED}) {
-        service_->ProcessCdsmAdvEvent({1, state, 0});
-        service_->SetIsCallingFlag(true);
-        service_->SetIsCallingFlag(false);
-        EXPECT_FALSE(info->isInviteAdvRunning_);
-        EXPECT_TRUE(GetInviteIntervalRequests().empty());
-    }
+    service_->ProcessCdsmAdvEvent({1, CDSM_ADV_STATE_STOPPED, 0});
+    service_->SetIsCallingFlag(true);
+    service_->SetIsCallingFlag(false);
+    EXPECT_FALSE(info->isInviteAdvRunning_);
+    EXPECT_TRUE(GetInviteIntervalRequests().empty());
 }
 
 HWTEST_F(NearlinkCdsmTest, DisabledAndShuttingDownServiceOnlyCacheCallState, TestSize.Level1)
@@ -1450,16 +1448,13 @@ HWTEST_F(NearlinkCdsmTest, AdvCallbacksCopyPayloadAndUpdateRunningFlag, TestSize
     ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
         service->cdsmList_.EnsureInsert(info->cdsmGrpId_, info);
     }));
-    for (auto state : {CDSM_ADV_STATE_STARTING, CDSM_ADV_STATE_RUNNING, CDSM_ADV_STATE_RECONFIGURING,
-        CDSM_ADV_STATE_STOPPING, CDSM_ADV_STATE_STOP_FAILED, CDSM_ADV_STATE_STOPPED, CDSM_ADV_STATE_FAILED,
-        CDSM_ADV_STATE_REMOVE_FAILED}) {
-        const bool expected = state != CDSM_ADV_STATE_STOPPED && state != CDSM_ADV_STATE_FAILED &&
-            state != CDSM_ADV_STATE_REMOVE_FAILED;
+    for (auto state : {CDSM_ADV_STATE_RUNNING, CDSM_ADV_STATE_STOPPED}) {
+        const bool expected = state == CDSM_ADV_STATE_RUNNING;
         ASSERT_TRUE(RunCdsmTaskAndWait([service, info, state, expected]() {
             info->isInviteAdvRunning_ = !expected;
             NLSTK_CdsmAdvEvent_S event = {info->cdsmGrpId_, state, 0};
             service->CdsmStackAdvCallback(&event);
-            event.state = state == CDSM_ADV_STATE_FAILED ? CDSM_ADV_STATE_RUNNING : CDSM_ADV_STATE_FAILED;
+            event.state = expected ? CDSM_ADV_STATE_STOPPED : CDSM_ADV_STATE_RUNNING;
         }));
         ASSERT_TRUE(RunCdsmTaskAndWait([info, expected]() {
             EXPECT_EQ(info->isInviteAdvRunning_, expected);
