@@ -29,7 +29,13 @@ static void ResetCdsmAdv(CdsmCoopSet_S *set)
 {
     uint8_t advHandle = set->advHandle;
     CdsmAdvStmReset(set);
-    CdsmAdvAdapterForceRemoveHandle(advHandle);
+    if (advHandle != INVALID_ADV_HANDLE) {
+        uint32_t ret = CdsmAdvAdapterRemove(advHandle);
+        if (ret != NLSTK_ERRCODE_SUCCESS) {
+            CP_LOG_WARN("[CDSM] clear adv handle failed, gid: %u, handle: %u, result: %u",
+                set->gid, advHandle, ret);
+        }
+    }
 }
 
 void CdsmSetInit(void)

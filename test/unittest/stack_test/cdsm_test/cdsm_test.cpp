@@ -1328,33 +1328,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, ResetCancelsLifetimeTimerPreservesPendingDeletionAn
     CP_LOG_INFO("[UT_CDSM] end: ResetCancelsLifetimeTimerPreservesPendingDeletionAndNotifiesOnce");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, AdapterNormalizesDevdStates)
-{
-    CP_LOG_INFO("[UT_CDSM] start: AdapterNormalizesDevdStates");
-    EXPECT_EQ(CdsmAdvAdapterGetState(INVALID_ADV_HANDLE), CDSM_ADV_ADAPTER_ABSENT);
-    auto set = CreateGroup();
-    ASSERT_NE(set, nullptr);
-    StartGroup(set, false);
-    auto node = DevdGetAdvNode(set->advHandle, DEVD_ADV_LIST);
-    ASSERT_NE(node, nullptr);
-    node->status = DEVD_SLE_STATUS_IDLE;
-    const uint8_t disabledStatuses[] = {ADV_DISABLED, DEVD_CBK_EVENT_DISABLE_ADV};
-    for (uint8_t status : disabledStatuses) {
-        node->advStatus = status;
-        EXPECT_EQ(CdsmAdvAdapterGetState(set->advHandle), CDSM_ADV_ADAPTER_DISABLED);
-    }
-    const uint8_t enabledStatuses[] = {ADV_ENABLED, DEVD_CBK_EVENT_ENABLE_ADV, UINT8_MAX};
-    for (uint8_t status : enabledStatuses) {
-        node->advStatus = status;
-        EXPECT_EQ(CdsmAdvAdapterGetState(set->advHandle), CDSM_ADV_ADAPTER_ENABLED);
-    }
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_ENABLE_ADV);
-    StopGroup();
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_REMOVE_ADV);
-    CP_LOG_INFO("[UT_CDSM] end: AdapterNormalizesDevdStates");
-}
-
 TEST_F(CDSM_INVITE_ADV_TEST, AdapterBuildsCompleteAdvertisingAndScanPayloads)
 {
     CP_LOG_INFO("[UT_CDSM] start: AdapterBuildsCompleteAdvertisingAndScanPayloads");

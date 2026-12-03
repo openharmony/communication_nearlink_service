@@ -21,25 +21,14 @@
 extern "C" {
 #endif
 
-typedef enum {
-    CDSM_ADV_ADAPTER_ABSENT = 0,
-    CDSM_ADV_ADAPTER_DISABLED,
-    CDSM_ADV_ADAPTER_ENABLED,
-} CdsmAdvAdapterState_E;
-
 struct CdsmCoopSet;
 
 // Adapter operations and normalized event delivery execute on the CP thread.
 // CDSM serializes commands by state and result.
 uint8_t CdsmAdvAdapterCreateHandle(void);
-CdsmAdvAdapterState_E CdsmAdvAdapterGetState(uint8_t handle);
 uint32_t CdsmAdvAdapterStart(struct CdsmCoopSet *set);
 uint32_t CdsmAdvAdapterDisable(uint8_t handle);
 uint32_t CdsmAdvAdapterRemove(uint8_t handle);
-// Release a local handle only when no DEVD task owns it yet.
-void CdsmAdvAdapterReleaseHandle(uint8_t handle);
-// Remove a CDSM-owned DEVD node while the CDSM module is being disabled.
-void CdsmAdvAdapterForceRemoveHandle(uint8_t handle);
 
 #ifdef __cplusplus
 }

@@ -19,19 +19,11 @@
 #include "cp_worker.h"
 #include "cpfwk_log.h"
 #include "nlstk_public_define.h"
-#include "devd_adv.h"
-#include "devd_local.h"
 #include "nbc_api.h"
 #include "nlstk_devd_api.h"
 #include "sdf_mem.h"
 #include "sdf_string.h"
 #include "securec.h"
-
-_Static_assert(DEVD_CBK_EVENT_ENABLE_ADV <= UINT8_MAX && DEVD_CBK_EVENT_DISABLE_ADV <= UINT8_MAX,
-    "CDSM DEVD adv status values exceed storage width");
-_Static_assert(ADV_DISABLED != ADV_ENABLED && ADV_DISABLED != DEVD_CBK_EVENT_ENABLE_ADV &&
-    DEVD_CBK_EVENT_DISABLE_ADV != ADV_ENABLED &&
-    DEVD_CBK_EVENT_DISABLE_ADV != DEVD_CBK_EVENT_ENABLE_ADV, "CDSM DEVD adv status values overlap");
 
 #define CDSM_SERVICE_UUID 0x0600
 // 广播参数
@@ -144,48 +136,6 @@ uint32_t CdsmAdvAdapterStart(CdsmCoopSet_S *set)
     return NLSTK_DevdStartAdv(&params);
 }
 
-CdsmAdvAdapterState_E CdsmAdvAdapterGetState(uint8_t handle)
-{
-    DevdAdvNode_S *node = DevdGetAdvNode(handle, DEVD_ADV_LIST);
-    if (node == NULL) {
-        return CDSM_ADV_ADAPTER_ABSENT;
-    }
-    // Only normalize the last known enabled/disabled value; this does not describe command progress.
-    if (node->advStatus == ADV_DISABLED || node->advStatus == DEVD_CBK_EVENT_DISABLE_ADV) {
-        return CDSM_ADV_ADAPTER_DISABLED;
-    }
-    if (node->advStatus != ADV_ENABLED && node->advStatus != DEVD_CBK_EVENT_ENABLE_ADV) {
-        CP_LOG_WARN("[CDSM] unknown DEVD adv status, handle: %u, status: %u; assume enabled",
-            handle, node->advStatus);
-    }
-    return CDSM_ADV_ADAPTER_ENABLED;
-}
-
-uint32_t CdsmAdvAdapterDisable(uint8_t handle)
-{
-    NLSTK_DevdSetAdvEnable_S enable = {.advHandle = handle};
-    return NLSTK_DevdEnableAdv(&enable);
-}
-
-uint32_t CdsmAdvAdapterRemove(uint8_t handle)
-{
-    return NLSTK_DevdRemoveAdv(&handle);
-}
-
-void CdsmAdvAdapterReleaseHandle(uint8_t handle)
-{
-    // Only for a newly allocated handle whose start request has not been accepted by DEVD.
-    DevdRemoveAdvNode(handle, DEVD_ADV_LIST);
-}
-
-void CdsmAdvAdapterForceRemoveHandle(uint8_t handle)
-{
-    if (handle == INVALID_ADV_HANDLE || DevdGetAdvNode(handle, DEVD_ADV_LIST) == NULL) {
-        return;
-    }
-    DevdRemoveAdvNode(handle, DEVD_ADV_LIST);
-}
-
 static void CdsmAdvAdapterEventTask(void *arg)
 {
     NLSTK_DevdAdvCbkParam_S *param = arg;
@@ -197,16 +147,16 @@ static void CdsmAdvAdapterEventTask(void *arg)
     }
     CdsmAdvStmParam_S event = {.result = param->result};
     switch (param->event) {
-        case DEVD_CBK_EVENT_ENABLE_ADV:
+        case NLSTK_DEVD_CBK_EVENT_ENABLE_ADV:
             event.what = CDSM_ADV_STM_ENABLE_RESULT;
             break;
-        case DEVD_CBK_EVENT_DISABLE_ADV:
+        case NLSTK_DEVD_CBK_EVENT_DISABLE_ADV:
             event.what = CDSM_ADV_STM_DISABLE_RESULT;
             break;
-        case DEVD_CBK_EVENT_REMOVE_ADV:
+        case NLSTK_DEVD_CBK_EVENT_REMOVE_ADV:
             event.what = CDSM_ADV_STM_REMOVE_RESULT;
             break;
-        case DEVD_CBK_EVENT_TERMINATED_ADV:
+        case NLSTK_DEVD_CBK_EVENT_TERMINATED_ADV:
             event.what = CDSM_ADV_STM_TERMINATED;
             break;
         default:
@@ -230,5 +180,5 @@ static void CdsmAdvAdapterEventResultCbk(NLSTK_DevdAdvCbkParam_S *param)
 
 uint8_t CdsmAdvAdapterCreateHandle(void)
 {
-    return DevdCreateAdvHandle(CdsmAdvAdapterEventResultCbk);
+    return NLSTK_DevdCreateAdvHandle(CdsmAdvAdapterEventResultCbk);
 }

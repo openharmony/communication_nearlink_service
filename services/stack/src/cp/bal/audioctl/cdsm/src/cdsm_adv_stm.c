@@ -126,9 +126,7 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
     CdsmDelInviteAdvTimer(set);
     set->advStm.isNeedEndAdv = true;
     CdsmAdvTransition(set, CDSM_ADV_STM_REMOVING);
-    CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
-    if (state == CDSM_ADV_ADAPTER_ABSENT) {
-        CP_LOG_INFO("[CDSM] skip adv remove: node already absent, gid: %u, handle: %u", set->gid, set->advHandle);
+    if (set->advHandle == INVALID_ADV_HANDLE) {
         return CdsmFinishRemove(set);
     }
     uint32_t ret = CdsmAdvAdapterRemove(set->advHandle);
@@ -141,14 +139,8 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
 
 static bool CdsmSubmitDisable(CdsmCoopSet_S *set)
 {
-    CdsmAdvAdapterState_E state = CdsmAdvAdapterGetState(set->advHandle);
-    if (state == CDSM_ADV_ADAPTER_ABSENT) {
-        CP_LOG_INFO("[CDSM] skip adv disable: node absent, gid: %u, handle: %u", set->gid, set->advHandle);
+    if (set->advHandle == INVALID_ADV_HANDLE) {
         return CdsmBeginRemove(set);
-    }
-    if (state == CDSM_ADV_ADAPTER_DISABLED) {
-        CP_LOG_INFO("[CDSM] skip adv disable: already disabled, gid: %u, handle: %u", set->gid, set->advHandle);
-        return CdsmDisabledResult(set, NLSTK_ERRCODE_SUCCESS);
     }
     uint32_t ret = CdsmAdvAdapterDisable(set->advHandle);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
@@ -204,9 +196,13 @@ static void CdsmHandleStartFailure(CdsmCoopSet_S *set, bool newHandle, uint32_t 
         (void)CdsmBeginRemove(set);
         return;
     }
-    // 请求尚未进入DEVD队列，此时没有异步任务持有新节点。
+    // 通过公开DEVD接口回收本次已创建的句柄；迟到回调会因句柄已清空而被忽略。
     if (set->advHandle != INVALID_ADV_HANDLE) {
-        CdsmAdvAdapterReleaseHandle(set->advHandle);
+        uint32_t removeRet = CdsmAdvAdapterRemove(set->advHandle);
+        if (removeRet != NLSTK_ERRCODE_SUCCESS) {
+            CP_LOG_WARN("[CDSM] release failed start handle, gid: %u, handle: %u, result: %u",
+                set->gid, set->advHandle, removeRet);
+        }
     }
     (void)CdsmFinishRemove(set);
 }
