@@ -60,6 +60,9 @@ extern uint32_t g_cmRemoveDataPathRet;
 extern uint32_t g_removeParamRet;
 extern uint32_t g_deleteConnectionRet;
 extern uint32_t g_cpTimerRet;
+extern bool g_supportAutorate;
+extern int32_t g_autorateProp;
+extern int32_t g_dutyCycleProp;
 
 extern SDF_TimerParam g_timerParam[QOSM_TEST_TIMER_NUM];
 extern CM_ICGLabelParam g_labelParam;
@@ -112,6 +115,7 @@ void TestParamNotify5G(void);
 void TestConnectIcg(uint8_t qosId);
 void TestConnectIcgAtLevel(uint8_t qosId, uint8_t startLevel);
 void TestFireTimer(int timerId);
+void TestApplyConfig(int32_t autorateEnable, int32_t dutyCycleFixed);
 
 #ifdef __cplusplus
 }
