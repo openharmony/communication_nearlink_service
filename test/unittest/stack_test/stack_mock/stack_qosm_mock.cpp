@@ -80,12 +80,12 @@ uint32_t QOSM_AutoRateSetEarphoneFeedback(const QOSM_AutoRateEarphoneFeedbackPar
     return QosmMock()->QOSM_AutoRateSetEarphoneFeedback(callback);
 }
 
-uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     return 0;
 }
 
-uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     return 0;
 }

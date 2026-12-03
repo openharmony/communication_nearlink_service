@@ -14,6 +14,7 @@
  */
 #include <stdio.h>
 #include <unistd.h>
+#include <time.h>
 #include <gtest/gtest.h>
 #include <thread>
 #include <string>
@@ -964,29 +965,29 @@ HWTEST_F(ASCServiceTest, GetSupportBps_002, TestSize.Level1)
 }
 
 /**
- * @tc.name: IsVidoeExist_001
- * @tc.desc: IsVidoeExist
+ * @tc.name: IsVideoExist_001
+ * @tc.desc: IsVideoExist
  * @tc.type: FUNC
  */
-HWTEST_F(ASCServiceTest, IsVidoeExist_001, TestSize.Level1)
+HWTEST_F(ASCServiceTest, IsVideoExist_001, TestSize.Level1)
 {
-    HILOGI("IsVidoeExist_001 enter");
+    HILOGI("IsVideoExist_001 enter");
     ASCService *asc = new ASCService();
     RawAddress device = RawAddress(deviceStr);
     asc->AddConnectDevices(device);
     EXPECT_EQ(true, AUDIO_STREAM_NONE == asc->GetStopStreamType(device));
     std::list<AudioStreamType>& startedStreamList = asc->GetStartedStreamList(device);
-    EXPECT_EQ(true, asc->IsVidoeExist(device, AUDIO_STREAM_VIDEO));
+    EXPECT_EQ(true, asc->IsVideoExist(device, AUDIO_STREAM_VIDEO));
     startedStreamList.emplace_back(AUDIO_STREAM_MUSIC);
-    EXPECT_EQ(false, asc->IsVidoeExist(device, AUDIO_STREAM_MUSIC));
+    EXPECT_EQ(false, asc->IsVideoExist(device, AUDIO_STREAM_MUSIC));
     EXPECT_EQ(true, asc->IsStreamExists(device, AUDIO_STREAM_MUSIC));
     EXPECT_EQ(false, asc->IsStreamExists(device, AUDIO_STREAM_VIDEO));
     startedStreamList.emplace_back(AUDIO_STREAM_VIDEO);
-    EXPECT_EQ(true, asc->IsVidoeExist(device, AUDIO_STREAM_MUSIC));
+    EXPECT_EQ(true, asc->IsVideoExist(device, AUDIO_STREAM_MUSIC));
     EXPECT_EQ(true, AUDIO_STREAM_MUSIC == asc->GetStopStreamType(device));
     asc->RemoveStartedStream(device, AUDIO_STREAM_MUSIC);
     asc->RemoveStartedStream(device, AUDIO_STREAM_VOIP);
-    HILOGI("IsVidoeExist_001 end");
+    HILOGI("IsVideoExist_001 end");
 }
 
 /**
@@ -1012,28 +1013,28 @@ HWTEST_F(ASCServiceTest, ChooseBps_001, TestSize.Level1)
     paramIn.pointType = NLSTK_ACTM_SOURCE_POINT;
     paramIn.codecId = 2;
     paramIn.qos = NL_SLE_QOS_1;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_2;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_3;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_4;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_5;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_6;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_7;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
 
     paramIn.qos = NL_SLE_QOS_8;
-    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, bpsRange));
+    EXPECT_EQ(true, 0 != asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_SINGLE), bpsRange));
     HILOGI("ChooseBps_001 end");
 }
 
@@ -3809,18 +3810,18 @@ HWTEST_F(ASCServiceTest, SetAutoConnectDevice_002, TestSize.Level1)
 HWTEST_F(ASCServiceTest, GetBpsBitIndexByBps_001, TestSize.Level1)
 {
     HILOGI("GetBpsBitIndexByBps_001 enter");
-    EXPECT_EQ(true, L2HC_BPS_S_48_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_48));
-    EXPECT_EQ(true, L2HC_BPS_S_64_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_64));
-    EXPECT_EQ(true, L2HC_BPS_S_96_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_96));
-    EXPECT_EQ(true, L2HC_BPS_S_128_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_128));
-    EXPECT_EQ(true, L2HC_BPS_S_240_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_240));
-    EXPECT_EQ(true, L2HC_BPS_S_320_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_320));
-    EXPECT_EQ(true, L2HC_BPS_S_480_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_480));
-    EXPECT_EQ(true, L2HC_BPS_S_750_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_750));
-    EXPECT_EQ(true, L2HC_BPS_S_960_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_960));
-    EXPECT_EQ(true, L2HC_BPS_S_1150_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_1150));
-    EXPECT_EQ(true, L2HC_BPS_S_2300_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_2300));
-    EXPECT_EQ(true, L2HC_BPS_S_64_BIT == ASCUtils::GetBpsBitIndexByBps(0));
+    EXPECT_EQ(true, L2HC_BPS_S_48_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_48, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_64_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_64, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_96_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_96, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_128_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_128, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_240_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_240, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_320_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_320, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_480_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_480, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_750_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_750, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_960_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_960, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_1150_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_1150, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_2300_BIT == ASCUtils::GetBpsBitIndexByBps(BPS_2300, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(true, L2HC_BPS_S_64_BIT == ASCUtils::GetBpsBitIndexByBps(0, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     HILOGI("GetBpsBitIndexByBps_001 end");
 }
 
@@ -6106,17 +6107,28 @@ HWTEST_F(ASCServiceTest, QosmSyncQos_001, TestSize.Level1)
 HWTEST_F(ASCServiceTest, ASCUtilsGetBpsBitIndex_001, TestSize.Level1)
 {
     HILOGI("ASCUtilsGetBpsBitIndex_001 enter");
-    EXPECT_EQ(L2HC_BPS_S_48_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_48)));
-    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_64)));
-    EXPECT_EQ(L2HC_BPS_S_96_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_96)));
-    EXPECT_EQ(L2HC_BPS_S_128_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_128)));
-    EXPECT_EQ(L2HC_BPS_S_160_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_160)));
-    EXPECT_EQ(L2HC_BPS_S_240_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_240)));
-    EXPECT_EQ(L2HC_BPS_S_320_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_320)));
-    EXPECT_EQ(L2HC_BPS_S_480_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_480)));
-    EXPECT_EQ(L2HC_BPS_S_750_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_750)));
-    EXPECT_EQ(L2HC_BPS_S_960_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_960)));
-    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(55));
+    EXPECT_EQ(L2HC_BPS_S_48_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_48),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_64),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_96_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_96),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_128_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_128),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_160_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_160),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_240_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_240),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_320),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_480_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_480),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_750_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_750),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_960_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_960),
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(55,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     HILOGI("ASCUtilsGetBpsBitIndex_001 end");
 }
 
@@ -6205,20 +6217,22 @@ HWTEST_F(ASCServiceTest, GetBpsBitIndex_MediaMatrix_001, TestSize.Level1)
 
     // 通话编解码固定返回必选64k档
     EXPECT_EQ(L2HC_VOICE_BPS_S_64_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC_VOICE,
-        musicQos));
-
+        musicQos, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     // 媒体编解码：支持320k时选320k档
     EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_160, ASC_CODEC_ID_L2HC,
-        musicQos));
+        musicQos, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     // 不支持320k但支持160k时选160k档
     EXPECT_EQ(L2HC_BPS_S_160_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_160 | L2HC_BPS_S_96, ASC_CODEC_ID_L2HC,
-        musicQos));
+        musicQos, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     // 高低档都不支持时回退位图最高位
-    EXPECT_EQ(L2HC_BPS_S_48_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_48, ASC_CODEC_ID_L2HC, musicQos));
+    EXPECT_EQ(L2HC_BPS_S_48_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_48, ASC_CODEC_ID_L2HC, musicQos,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     uint64_t highBitOnly = 0x01ULL << 12;
-    EXPECT_EQ(12, asc->GetBpsBitIndex(device, highBitOnly, ASC_CODEC_ID_L2HC, musicQos));
+    EXPECT_EQ(12, asc->GetBpsBitIndex(device, highBitOnly, ASC_CODEC_ID_L2HC, musicQos,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     // 空位图无可用档位
-    EXPECT_EQ(0, asc->GetBpsBitIndex(device, 0, ASC_CODEC_ID_L2HC, musicQos));
+    EXPECT_EQ(0, asc->GetBpsBitIndex(device, 0, ASC_CODEC_ID_L2HC, musicQos,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     delete asc;
     HILOGI("GetBpsBitIndex_MediaMatrix_001 end");
@@ -6244,22 +6258,22 @@ HWTEST_F(ASCServiceTest, GetBpsBitIndex_FormerPlayRecord_001, TestSize.Level1)
     asc->formerPlayRecord_.autoRateBpsBit = L2HC_BPS_S_96_BIT;
     asc->formerPlayRecord_.timeStamp = time(nullptr);
     EXPECT_EQ(L2HC_BPS_S_96_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_96, ASC_CODEC_ID_L2HC,
-        NL_SLE_QOS_1));
+        NL_SLE_QOS_1, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 上次停播160k，本次按160k起播
     asc->formerPlayRecord_.autoRateBpsBit = L2HC_BPS_S_160_BIT;
     EXPECT_EQ(L2HC_BPS_S_160_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_160, ASC_CODEC_ID_L2HC,
-        NL_SLE_QOS_1));
+        NL_SLE_QOS_1, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 超出保护时间后不再低码率保护，回到正常选档
     asc->formerPlayRecord_.timeStamp = 0;
     EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_96, ASC_CODEC_ID_L2HC,
-        NL_SLE_QOS_1));
+        NL_SLE_QOS_1, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 换了业务类型后同样不走保护
     asc->formerPlayRecord_.timeStamp = time(nullptr);
     EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_96, ASC_CODEC_ID_L2HC,
-        NL_SLE_QOS_4));
+        NL_SLE_QOS_4, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     delete asc;
     HILOGI("GetBpsBitIndex_FormerPlayRecord_001 end");
@@ -6279,11 +6293,11 @@ HWTEST_F(ASCServiceTest, GetBpsBitIndex_SystemParam_001, TestSize.Level1)
 
     (void)OHOS::system::SetParameter("persist.config.nearlink.audiobps", "6");
     EXPECT_EQ(L2HC_BPS_S_160_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_160,
-        ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+        ASC_CODEC_ID_L2HC, NL_SLE_QOS_1, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
     (void)OHOS::system::SetParameter("persist.config.nearlink.audiobps", "-1");
     EXPECT_EQ(-1, OHOS::system::GetIntParameter("persist.config.nearlink.audiobps", -1));
     EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_160,
-        ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+        ASC_CODEC_ID_L2HC, NL_SLE_QOS_1, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     delete asc;
     HILOGI("GetBpsBitIndex_SystemParam_001 end");
@@ -6542,18 +6556,18 @@ HWTEST_F(ASCServiceTest, GetBpsBitIndexByBps_002, TestSize.Level1)
 {
     HILOGI("ASCUtils_GetBpsBitIndexByBps_002 start");
 
-    EXPECT_EQ(L2HC_BPS_S_128_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_128));
-    EXPECT_EQ(L2HC_BPS_S_160_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_160));
-    EXPECT_EQ(L2HC_BPS_S_240_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_240));
-    EXPECT_EQ(L2HC_BPS_S_320_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_320));
-    EXPECT_EQ(L2HC_BPS_S_480_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_480));
-    EXPECT_EQ(L2HC_BPS_S_750_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_750));
-    EXPECT_EQ(L2HC_BPS_S_960_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_960));
-    EXPECT_EQ(L2HC_BPS_S_1150_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_1150));
-    EXPECT_EQ(L2HC_BPS_S_2300_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_2300));
+    EXPECT_EQ(L2HC_BPS_S_128_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_128, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_160_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_160, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_240_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_240, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_320, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_480_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_480, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_750_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_750, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_960_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_960, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_1150_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_1150, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(L2HC_BPS_S_2300_BIT, ASCUtils::GetBpsBitIndexByBps(BPS_2300, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 未定义码率回退64k档
-    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(0));
+    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(0, static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     HILOGI("ASCUtils_GetBpsBitIndexByBps_002 end");
 }
@@ -6780,21 +6794,25 @@ HWTEST_F(ASCServiceTest, GetBpsBitIndex_CoSetSync_001, TestSize.Level1)
     asc->SetSyncFlag(device, true);
     asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
     asc->SetAutoRateBps(coDevice, BPS_96);
-    EXPECT_EQ(L2HC_BPS_S_96_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+    EXPECT_EQ(L2HC_BPS_S_96_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 对端无自动码率记录时回退本端能力选档
     asc->SetAutoRateBps(coDevice, 0);
-    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 对端未起播时不同步
     asc->SetAutoRateBps(coDevice, BPS_96);
     asc->SetASCStatus(coDevice, NL_SLE_ASC_CONNECTED);
-    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     // 未标记同步时不同步
     asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
     asc->SetSyncFlag(device, false);
-    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, asc->GetBpsBitIndex(device, L2HC_BPS_S_320, ASC_CODEC_ID_L2HC, NL_SLE_QOS_1,
+        static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
 
     delete asc;
     HILOGI("GetBpsBitIndex_CoSetSync_001 end");
@@ -7312,6 +7330,311 @@ HWTEST_F(ASCServiceTest, ProcessSetActiveSinkDeviceEvent_FormerRecord_001, TestS
     delete asc3;
     HILOGI("ProcessSetActiveSinkDeviceEvent_FormerRecord_001 end");
 }
+
+/**
+ * @tc.name: ASCUtilsGetDoubleBpsBitIndexByBps_001
+ * @tc.desc: 双声道码率到位图索引的映射与非法值兜底
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, ASCUtilsGetDoubleBpsBitIndexByBps_001, TestSize.Level1)
+{
+    HILOGI("ASCUtilsGetDoubleBpsBitIndexByBps_001 enter");
+    const uint8_t chanD = static_cast<uint8_t>(ASC_CHANNEL_DOUBLE);
+    EXPECT_EQ(L2HC_BPS_D_96_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_96)));
+    EXPECT_EQ(L2HC_BPS_D_192_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_192)));
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_320)));
+    EXPECT_EQ(L2HC_BPS_D_640_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_640)));
+    EXPECT_EQ(L2HC_BPS_D_960_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_960)));
+    EXPECT_EQ(L2HC_BPS_D_1500_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_1500)));
+    EXPECT_EQ(L2HC_BPS_D_2300_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_2300)));
+    EXPECT_EQ(L2HC_BPS_D_4600_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_4600)));
+    // 非法/单声道档位值兜底320k双声道档
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(static_cast<uint16_t>(BPS_48)));
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetDoubleBpsBitIndexByBps(0));
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetBpsBitIndexByBps(55, chanD));
+    HILOGI("ASCUtilsGetDoubleBpsBitIndexByBps_001 end");
+}
+
+/**
+ * @tc.name: ASCUtilsGetBpsBitIndexByBps_002
+ * @tc.desc: GetBpsBitIndexByBps按channelConf分派到双/单声道映射
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, ASCUtilsGetBpsBitIndexByBps_002, TestSize.Level1)
+{
+    HILOGI("ASCUtilsGetBpsBitIndexByBps_002 enter");
+    const uint8_t chanD = static_cast<uint8_t>(ASC_CHANNEL_DOUBLE);
+    const uint8_t chanS = static_cast<uint8_t>(ASC_CHANNEL_SINGLE);
+    // 同一码率在双/单声道下的索引不同
+    EXPECT_EQ(L2HC_BPS_D_96_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_96), chanD));
+    EXPECT_EQ(L2HC_BPS_S_96_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_96), chanS));
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_320), chanD));
+    EXPECT_EQ(L2HC_BPS_S_320_BIT, ASCUtils::GetBpsBitIndexByBps(static_cast<uint16_t>(BPS_320), chanS));
+    // 非法值兜底: 双声道320k，单声道64k
+    EXPECT_EQ(L2HC_BPS_D_320_BIT, ASCUtils::GetBpsBitIndexByBps(0, chanD));
+    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(0, chanS));
+    // 非Double取值按单声道处理
+    EXPECT_EQ(L2HC_BPS_S_64_BIT, ASCUtils::GetBpsBitIndexByBps(0, 0xFF));
+    HILOGI("ASCUtilsGetBpsBitIndexByBps_002 end");
+}
+
+/**
+ * @tc.name: ASCUtilsGetEncodeSoundChannelNum_001
+ * @tc.desc: 编码声道数仅在双声道模式下为1
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, ASCUtilsGetEncodeSoundChannelNum_001, TestSize.Level1)
+{
+    HILOGI("ASCUtilsGetEncodeSoundChannelNum_001 enter");
+    EXPECT_EQ(1, ASCUtils::GetEncodeSoundChannelNum(static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)));
+    EXPECT_EQ(0, ASCUtils::GetEncodeSoundChannelNum(static_cast<uint8_t>(ASC_CHANNEL_SINGLE)));
+    EXPECT_EQ(0, ASCUtils::GetEncodeSoundChannelNum(0xFF));
+    HILOGI("ASCUtilsGetEncodeSoundChannelNum_001 end");
+}
+
+/**
+ * @tc.name: ASCUtilsGetCustomizeDownChannelNum_001
+ * @tc.desc: 单播媒体双声道下行通道数固定为1
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, ASCUtilsGetCustomizeDownChannelNum_001, TestSize.Level1)
+{
+    HILOGI("ASCUtilsGetCustomizeDownChannelNum_001 enter");
+    const uint8_t chanD = static_cast<uint8_t>(ASC_CHANNEL_DOUBLE);
+    const uint8_t chanS = static_cast<uint8_t>(ASC_CHANNEL_SINGLE);
+    const uint8_t mediaCodec = static_cast<uint8_t>(ASC_CODEC_ID_L2HC);
+    const uint8_t voiceCodec = static_cast<uint8_t>(ASC_CODEC_ID_L2HC_VOICE);
+    // 媒体单播双声道固定1格
+    EXPECT_EQ(1, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_SINK_POINT, mediaCodec, chanD));
+    EXPECT_EQ(1, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_ALL_POINT, mediaCodec, chanD));
+    // 单声道媒体维持2格
+    EXPECT_EQ(2, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_SINK_POINT, mediaCodec, chanS));
+    EXPECT_EQ(2, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_ALL_POINT, mediaCodec, chanS));
+    // 通话组播不受双声道影响
+    EXPECT_EQ(1, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_SINK_POINT, voiceCodec, chanD));
+    EXPECT_EQ(1, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_ALL_POINT, voiceCodec, chanS));
+    // 源点位不需要编码
+    EXPECT_EQ(0, ASCUtils::GetCustomizeDownChannelNum(NLSTK_ACTM_SOURCE_POINT, mediaCodec, chanD));
+    HILOGI("ASCUtilsGetCustomizeDownChannelNum_001 end");
+}
+
+/**
+ * @tc.name: ChooseBps_002
+ * @tc.desc: 双声道交集为空时兜底必选320k双声道档
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, ChooseBps_002, TestSize.Level1)
+{
+    HILOGI("ChooseBps_002 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    std::vector<AscProp> properties {};
+    AscProp prop {};
+    prop.ability.codecNum = 1;
+    prop.ability.codec[0].codecId = static_cast<uint8_t>(ASC_CODEC_ID_L2HC);
+    // 仅bit0(非法档)，与任一Qos档位表交集为空
+    prop.ability.codec[0].param.l2hcParam.bps = 1;
+    properties.emplace_back(prop);
+    asc->SaveProperty(device, properties);
+    uint64_t bpsRange = 0;
+    ASCService::JudgeL2HCParamStru paramIn {};
+    paramIn.pointType = NLSTK_ACTM_SOURCE_POINT;
+    paramIn.codecId = static_cast<uint8_t>(ASC_CODEC_ID_L2HC);
+    paramIn.qos = NL_SLE_QOS_2;
+    uint64_t result = asc->ChooseBps(device, paramIn, static_cast<uint8_t>(ASC_CHANNEL_DOUBLE), bpsRange);
+    EXPECT_EQ(static_cast<uint64_t>(L2HC_BPS_D_320), bpsRange);
+    EXPECT_EQ(static_cast<uint64_t>(L2HC_BPS_D_320_BIT), result);
+    delete asc;
+    HILOGI("ChooseBps_002 end");
+}
+
+/**
+ * @tc.name: GetUsableSBps_001
+ * @tc.desc: 单声道特性: GetUsableSBps 各QoS档位的单声道位图（单设备/非vendor场景）
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, GetUsableSBps_001, TestSize.Level1)
+{
+    HILOGI("GetUsableSBps_001 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    AudioStreamType musicStream = AUDIO_STREAM_MUSIC;
+    // 单设备且非vendor设备：QOS1/8砍去4.6M档位
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600), asc->GetUsableSBps(device, NL_SLE_QOS_1, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600), asc->GetUsableSBps(device, NL_SLE_QOS_8, musicStream));
+    // QOS10 沿用双副门控，不含非vendor砍4.6M判断
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1), asc->GetUsableSBps(device, NL_SLE_QOS_10, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS2), asc->GetUsableSBps(device, NL_SLE_QOS_2, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS2), asc->GetUsableSBps(device, NL_SLE_QOS_9, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS4), asc->GetUsableSBps(device, NL_SLE_QOS_4, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS5), asc->GetUsableSBps(device, NL_SLE_QOS_5, musicStream));
+    // 非视频流/视频流分别走BPS_QOS7/BPS_QOS7_VIDEO
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS7), asc->GetUsableSBps(device, NL_SLE_QOS_7, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS7_VIDEO), asc->GetUsableSBps(device, NL_SLE_QOS_7, AUDIO_STREAM_VIDEO));
+    // 非音频Qos返回0
+    EXPECT_EQ(static_cast<uint64_t>(0), asc->GetUsableSBps(device, NL_SLE_QOS_3, musicStream));
+    delete asc;
+    HILOGI("GetUsableSBps_001 end");
+}
+
+/**
+ * @tc.name: GetUsableDBps_001
+ * @tc.desc: 双声道特性: GetUsableDBps_001 各QoS档位的单声道位图（单设备/非vendor场景）
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, GetUsableDBps_001, TestSize.Level1)
+{
+    HILOGI("GetUsableDBps_001 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    AudioStreamType musicStream = AUDIO_STREAM_MUSIC;
+    // 单设备且非vendor设备：QOS1/8砍去4.6M档位
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600_D), asc->GetUsableDBps(device, NL_SLE_QOS_1, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600_D), asc->GetUsableDBps(device, NL_SLE_QOS_8, musicStream));
+    // QOS10 沿用双副门控，不含非vendor砍4.6M判断
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_D), asc->GetUsableDBps(device, NL_SLE_QOS_10, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS2_D), asc->GetUsableDBps(device, NL_SLE_QOS_2, musicStream));
+    // 通话QOS9双声道使用专用BPS_QOS9_D
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS9_D), asc->GetUsableDBps(device, NL_SLE_QOS_9, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS4_D), asc->GetUsableDBps(device, NL_SLE_QOS_4, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS5_D), asc->GetUsableDBps(device, NL_SLE_QOS_5, musicStream));
+    // 非视频流/视频流分别走BPS_QOS7_D/BPS_QOS7_D_VIDEO
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS7_D), asc->GetUsableDBps(device, NL_SLE_QOS_7, musicStream));
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS7_D_VIDEO), asc->GetUsableDBps(device, NL_SLE_QOS_7, AUDIO_STREAM_VIDEO));
+    // 非音频Qos返回0
+    EXPECT_EQ(static_cast<uint64_t>(0), asc->GetUsableDBps(device, NL_SLE_QOS_3, musicStream));
+    delete asc;
+    HILOGI("GetUsableDBps_001 end");
+}
+
+/**
+ * @tc.name: GetDBpsStartIndex_001
+ * @tc.desc: 双声道特性: GetDBpsStartIndex_001(低码率保护按双声部位域判断)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, GetDBpsStartIndex_001, TestSize.Level1)
+{
+    HILOGI("GetDBpsStartIndex_001 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    uint8_t codecId = static_cast<uint8_t>(ASC_CODEC_ID_L2HC);
+    // 构造起播记录: 同设备/同Qos/同codec且在保护时间内
+    asc->formerPlayRecord_.addr = asc->GetReportAddr(device);
+    asc->formerPlayRecord_.qos = NL_SLE_QOS_1;
+    asc->formerPlayRecord_.codecId = codecId;
+    asc->formerPlayRecord_.timeStamp = time(nullptr);
+
+    // 上次停流为96k/192k双声道档(bit22/24<=D_192_BIT): 本次按192k双声道起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_96_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_D_192_BIT),
+        asc->GetDBpsStartIndex(device, L2HC_BPS_D_96, codecId, NL_SLE_QOS_1));
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_192_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_D_192_BIT),
+        asc->GetDBpsStartIndex(device, L2HC_BPS_D_192, codecId, NL_SLE_QOS_1));
+    // 上次停流为320k双声道档(bit26>D_192_BIT): 本次按320k双声道起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_320_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_D_320_BIT),
+        asc->GetDBpsStartIndex(device, L2HC_BPS_D_320, codecId, NL_SLE_QOS_1));
+
+    // 非低码率保护场景: 位图含320k双声道档则固定320k起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_4600_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_D_320_BIT),
+        asc->GetDBpsStartIndex(device, L2HC_BPS_D_320 | L2HC_BPS_D_192, codecId, NL_SLE_QOS_1));
+    // 否则取位图最高档
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_D_192_BIT),
+        asc->GetDBpsStartIndex(device, L2HC_BPS_D_96 | L2HC_BPS_D_192, codecId, NL_SLE_QOS_1));
+    delete asc;
+    HILOGI("GetDBpsStartIndex_001 end");
+}
+
+/**
+ * @tc.name: GetSBpsStartIndex_001
+ * @tc.desc: 双声道特性: GetDBpsStartIndex_001(低码率保护按双声部位域判断)
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, GetSBpsStartIndex_001, TestSize.Level1)
+{
+    HILOGI("GetSBpsStartIndex_001 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    uint8_t codecId = static_cast<uint8_t>(ASC_CODEC_ID_L2HC);
+    // 构造起播记录: 同设备/同Qos/同codec且在保护时间内
+    asc->formerPlayRecord_.addr = asc->GetReportAddr(device);
+    asc->formerPlayRecord_.qos = NL_SLE_QOS_1;
+    asc->formerPlayRecord_.codecId = codecId;
+    asc->formerPlayRecord_.timeStamp = time(nullptr);
+
+    // 上次停流为96k/160k单声道档: 本次按原档位起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_S_96_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_96_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_96, codecId, NL_SLE_QOS_1));
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_S_160_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_160_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_160, codecId, NL_SLE_QOS_1));
+    // 上次停流为双声道低码率档(bit22/24落在双声道低码率区间): 映射到96k/160k单声道起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_96_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_96_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_96, codecId, NL_SLE_QOS_1));
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_192_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_160_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_160, codecId, NL_SLE_QOS_1));
+
+    // 非低码率保护场景: 位图含320k/160k单声道档则固定该档起播
+    asc->formerPlayRecord_.autoRateBpsBit = static_cast<uint8_t>(L2HC_BPS_D_4600_BIT);
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_320_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_320 | L2HC_BPS_S_160, codecId, NL_SLE_QOS_1));
+    // 否则取位图最高档
+    EXPECT_EQ(static_cast<uint8_t>(L2HC_BPS_S_160_BIT),
+        asc->GetSBpsStartIndex(device, L2HC_BPS_S_160 | L2HC_BPS_S_96, codecId, NL_SLE_QOS_1));
+    delete asc;
+    HILOGI("GetSBpsStartIndex_001 end");
+}
+
+/**
+ * @tc.name: SelectCodecChannelPolicy_001
+ * @tc.desc: 双声道特性: 对端声明双声道能力时优先协商双声道，声明单声道时回退单声道
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, SelectCodecChannelPolicy_001, TestSize.Level1)
+{
+    HILOGI("SelectCodecChannelPolicy_001 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    std::vector<AscProp> properties {};
+    AscProp prop {};
+    prop.ability.codecNum = 1;
+    prop.ability.codec[0].codecId = ASC_L2HC_CODEC.codecId;
+    prop.ability.codec[0].companyId = ASC_L2HC_CODEC.companyId;
+    prop.ability.codec[0].vendorId = ASC_L2HC_CODEC.vendorId;
+    // 对端仅声明双声道能力， 与本地L2HC能力(单|双)交集为双声道
+    prop.ability.codec[0].param.l2hcParam.channel = ASC_CHANNEL_DOUBLE;
+    properties.emplace_back(prop);
+    asc->SaveProperty(device, properties);
+    AscCodecIdKey codec = ASC_L2HC_CODEC;
+    ASCService::JudgeL2HCParamStru paramIn {};
+    paramIn.qos = NL_SLE_QOS_1;
+    EXPECT_EQ(static_cast<uint8_t>(ASC_CHANNEL_DOUBLE), asc->SelectCodecChannelPolicy(device, codec, paramIn));
+
+    // 对端仅声明单声道能力: 交集回退单声道
+    prop.ability.codec[0].param.l2hcParam.channel = ASC_CHANNEL_SINGLE;
+    properties.clear();
+    properties.emplace_back(prop);
+    asc->SaveProperty(device, properties);
+    EXPECT_EQ(static_cast<uint8_t>(ASC_CHANNEL_SINGLE), asc->SelectCodecChannelPolicy(device, codec, paramIn));
+
+    // 对端未保存任何属性: 交集为0, 兜底单声道
+    asc->SaveProperty(device, std::vector<AscProp> {});
+    EXPECT_EQ(static_cast<uint8_t>(ASC_CHANNEL_SINGLE), asc->SelectCodecChannelPolicy(device, codec, paramIn));
+    delete asc;
+    HILOGI("SelectCodecChannelPolicy_001 end");
+}
+
 namespace {
 // 裸进程下 SleServiceManager 的建链不会随启动执行；用例内补齐进程内适配器
 // （只创建 mock 适配器对象，不触碰协议栈），注册随首次用例执行生效。

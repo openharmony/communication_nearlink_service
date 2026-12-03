@@ -178,29 +178,38 @@ constexpr uint64_t L2HC_BPS_S_2300_BIT            = 13;
 // bit14~bit19：RFU
 // bit20：双声道 RFU
 // bit21：双声道 RFU
-// bit22：双声道 RFU
+// bit22：双声道96kbps
+constexpr uint64_t L2HC_BPS_D_96                  = 0x0000000000400000;
+constexpr uint64_t L2HC_BPS_D_96_BIT              = 22;
 // bit23：双声道128kbps
 constexpr uint64_t L2HC_BPS_D_128                 = 0x0000000000800000;
 // bit24：双声道192kbps
 constexpr uint64_t L2HC_BPS_D_192                 = 0x0000000001000000;
+constexpr uint64_t L2HC_BPS_D_192_BIT             = 24;
 // bit25：双声道256kbps
 constexpr uint64_t L2HC_BPS_D_256                 = 0x0000000002000000;
 // bit26：双声道320kbps
 constexpr uint64_t L2HC_BPS_D_320                 = 0x0000000004000000;
+constexpr uint64_t L2HC_BPS_D_320_BIT             = 26;
 // bit27：双声道480kbps
 constexpr uint64_t L2HC_BPS_D_480                 = 0x0000000008000000;
 // bit28：双声道640kbps
 constexpr uint64_t L2HC_BPS_D_640                 = 0x0000000010000000;
+constexpr uint64_t L2HC_BPS_D_640_BIT             = 28;
 // bit29：双声道960kbps
 constexpr uint64_t L2HC_BPS_D_960                 = 0x0000000020000000;
+constexpr uint64_t L2HC_BPS_D_960_BIT             = 29;
 // bit30：双声道1500kbps
 constexpr uint64_t L2HC_BPS_D_1500                = 0x0000000040000000;
+constexpr uint64_t L2HC_BPS_D_1500_BIT            = 30;
 // bit31：双声道1920kbps
 constexpr uint64_t L2HC_BPS_D_1920                = 0x0000000080000000;
 // bit32：双声道2300kbps
 constexpr uint64_t L2HC_BPS_D_2300                = 0x0000000100000000;
+constexpr uint64_t L2HC_BPS_D_2300_BIT            = 32;
 // bit33：双声道4600kbps
 constexpr uint64_t L2HC_BPS_D_4600                = 0x0000000200000000;
+constexpr uint64_t L2HC_BPS_D_4600_BIT            = 33;
 // bit34~bit39：RFU
 
 constexpr uint64_t BPS_32                         = 32;
@@ -209,13 +218,17 @@ constexpr uint64_t BPS_64                         = 64;
 constexpr uint64_t BPS_96                         = 96;
 constexpr uint64_t BPS_128                        = 128;
 constexpr uint64_t BPS_160                        = 160;
+constexpr uint64_t BPS_192                        = 192;
 constexpr uint64_t BPS_240                        = 240;
 constexpr uint64_t BPS_320                        = 320;
 constexpr uint64_t BPS_480                        = 480;
+constexpr uint64_t BPS_640                        = 640;
 constexpr uint64_t BPS_750                        = 750;
 constexpr uint64_t BPS_960                        = 960;
 constexpr uint64_t BPS_1150                       = 1150;
+constexpr uint64_t BPS_1500                       = 1500;
 constexpr uint64_t BPS_2300                       = 2300;
+constexpr uint64_t BPS_4600                       = 4600;
 
 // QOS支持的码率位图
 // 4600/2300/1500/960/640/320/192/96kbps codec_2 L2HC
@@ -246,6 +259,23 @@ constexpr uint64_t BPS_QOS6             = (L2HC_VOICE_BPS_S_64 | L2HC_VOICE_BPS_
 constexpr uint64_t BPS_QOS7_VIDEO       = (L2HC_BPS_S_750 | L2HC_BPS_S_480 | L2HC_BPS_S_320 | L2HC_BPS_S_160 | \
     L2HC_BPS_S_96 | L2HC_BPS_S_48);
 constexpr uint64_t BPS_QOS7             = (L2HC_BPS_S_160 | L2HC_BPS_S_96 | L2HC_BPS_S_48);
+
+// 双声道QOS支持的码率位图(与单声道同名常量对照，档位与各业务双声道档位表一致)
+constexpr uint64_t BPS_QOS1_D           = (L2HC_BPS_D_4600 | L2HC_BPS_D_2300 | L2HC_BPS_D_1500 | \
+    L2HC_BPS_D_640 | L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
+// 不含4.6M/2.3M
+constexpr uint64_t BPS_QOS1_NO_2300_D   = (L2HC_BPS_D_1500 | L2HC_BPS_D_640 | L2HC_BPS_D_320 | \
+    L2HC_BPS_D_192 | L2HC_BPS_D_96);
+// 不含4.6M
+constexpr uint64_t BPS_QOS1_NO_4600_D   = (L2HC_BPS_D_2300 | L2HC_BPS_D_1500 | L2HC_BPS_D_640 | \
+    L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS2_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS4_D           = (L2HC_BPS_D_640 | L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS5_D           = (L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS7_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS7_D_VIDEO     = (L2HC_BPS_D_1500 | L2HC_BPS_D_960 | L2HC_BPS_D_640 | L2HC_BPS_D_320 | \
+    L2HC_BPS_D_192 | L2HC_BPS_D_96);
+constexpr uint64_t BPS_QOS9_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
 
 // 码率位图位宽
 constexpr uint64_t BPS_BITMAP_WIDTH     = 64;

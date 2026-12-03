@@ -88,7 +88,7 @@ void QOSM_NotifyConnCbk(QOSM_ICGInfo *icgInfo, QOSM_ConnectionState state, uint3
     connParam.link = link;
     if (icgInfo->qosParam != NULL) {
         connParam.bitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, icgInfo->qosParam->downwardBitrate,
-            icgInfo->linkCnt);
+            icgInfo->linkCnt, icgInfo->isDoubleChannel);
     }
     QOSM_LOGE("notify qos id %hhu conn cbk, state: %u, result: %u, bitrate: %u",
         icgInfo->qosId, state, result, connParam.bitrate);
@@ -117,7 +117,7 @@ static uint8_t QOSM_GetAvailableBitratesList(const QOSM_ICGInfo *icgInfo, uint16
     for (int i = icgInfo->totalLevelCnt - 1; i >= 0; i--) {
         if (icgInfo->level[i].isAvailable && count < QOSM_AUTORATE_MAX_SUPPORTED_BITRATE_CNT) {
             availableBitrates[count] = QOSM_GetOriginalBitrate(icgInfo->icbType,
-                icgInfo->level[i].qosParam->downwardBitrate, icgInfo->linkCnt);
+                icgInfo->level[i].qosParam->downwardBitrate, icgInfo->linkCnt, icgInfo->isDoubleChannel);
             count++;
         }
     }
@@ -134,9 +134,10 @@ void QOSM_NotifyReportedBitrateChangedCb(const QOSM_ICGInfo *icgInfo, uint16_t r
     param.direction = reportedDirection;
     param.labelId = labelId; // need by DSP to control chip when LEVEL_DOWN
     param.downwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, qosParam->downwardBitrate,
-        icgInfo->linkCnt);
+        icgInfo->linkCnt, icgInfo->isDoubleChannel);
     param.upwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, qosParam->upwardBitrate,
-        icgInfo->linkCnt);
+        icgInfo->linkCnt, icgInfo->isDoubleChannel);
+    param.channelMode = icgInfo->isDoubleChannel ? QOSM_CHANNEL_MODE_DOUBLE : QOSM_CHANNEL_MODE_SINGLE;
     param.qosIndex = icgInfo->qosIndex;
     param.qosLevel = qosParam->qosLevel;
     param.dutyCycle = qosParam->dutyCycle;
@@ -166,15 +167,15 @@ void QOSM_SendAutoRateMsg(const QOSM_ICGInfo *icgInfo, uint16_t direction, uint8
     if ((icgInfo->updateStatus & UPDATE_BY_CALL) != 0) {
         QOSM_CHECK_RETURN(icgInfo->updatedQosParam, "updatedQosParam is null");
         param.downwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, icgInfo->updatedQosParam->downwardBitrate,
-            icgInfo->linkCnt);
+            icgInfo->linkCnt, icgInfo->isDoubleChannel);
         param.upwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, icgInfo->updatedQosParam->upwardBitrate,
-            icgInfo->linkCnt);
+            icgInfo->linkCnt, icgInfo->isDoubleChannel);
     } else if ((icgInfo->updateStatus & UPDATE_BY_REPORT) != 0) {
         QOSM_CHECK_RETURN(icgInfo->reportedQosParam, "updatedQosParam is null");
         param.downwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, icgInfo->reportedQosParam->downwardBitrate,
-            icgInfo->linkCnt);
+            icgInfo->linkCnt, icgInfo->isDoubleChannel);
         param.upwardBitrate = QOSM_GetOriginalBitrate(icgInfo->icbType, icgInfo->reportedQosParam->upwardBitrate,
-            icgInfo->linkCnt);
+            icgInfo->linkCnt, icgInfo->isDoubleChannel);
     } else {
         QOSM_LOGE("not change bitrate, no need to send msg");
         return;

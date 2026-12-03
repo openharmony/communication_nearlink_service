@@ -182,19 +182,22 @@ bool QOSM_IsDutyCycleFixed(void);
  * @param  [in]  < qosIndex > qos索引
  * @param  [in]  < bitrate > 单设备码率
  * @param  [in]  < linkCnt > 设备链路数
+ * @param  [in]  < isDoubleChannel > 是否是单声道
  * @return 成功返回QOSM_StartParam，失败返回NULL
  */
-QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt);
+QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt,
+    bool isDoubleChannel);
 
 /**
  * @brief  通过qos索引和qos档位，获取qos参数
  * @param  [in]  < qosIndex > qos索引
  * @param  [in]  < qosLevelIndex > qos档位索引
+ * @param  [in]  < isDoubleChannel > 是否是单声道
  * @return 成功返回QOSM_LinkParam，失败返回NULL
  */
-QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex);
+QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex, bool isDoubleChannel);
 
-uint16_t QOSM_GetOriginalBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt);
+uint16_t QOSM_GetOriginalBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt, bool isDoubleChannel);
 
 /**
  * @brief  通过qos索引，获取ICB类型
@@ -207,17 +210,19 @@ CM_ICBType QOSM_GetICBTypeByIndex(QOSM_QosIndex qosIndex);
  * @brief  通过qos索引，获取ICB G2T参数
  * @param  [in]  < qosIndex > qos索引
  * @param  [out]  < param > ICG G2T参数
+ * @param  [in]  < isDoubleChannel > 是否是单声道
  * @return QOSM_SUCCESS: 成功, OTHER: 失败
  */
-uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param);
+uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel);
 
 /**
  * @brief  通过qos索引，获取ICB T2G参数
  * @param  [in]  < qosIndex > qos索引
  * @param  [out]  < param > ICG T2G参数
+ * @param  [in]  < isDoubleChannel > 是否是单声道
  * @return QOSM_SUCCESS: 成功, OTHER: 失败
  */
-uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param);
+uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel);
 
 const struct QOSM_AutoRateThreshold *QOSM_GetAutorateThreshold(uint32_t qosIndex, uint16_t bitrate);
 

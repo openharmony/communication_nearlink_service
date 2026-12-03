@@ -488,6 +488,34 @@ void TestSetAudioAutorateParam(uint8_t qosId, uint8_t startLevel)
     QOSM_ICGMgrSetAutorateParam(&param);
 }
 
+void TestSetAudioAutoRateParamDouble(uint8_t qosId, uint8_t startLevel)
+{
+    g_levelCnt = 8;
+    uint8_t linkCnt = 2;
+    QOSM_ICGMgrParam param = {};
+    param.autorateParam.qosId = qosId;
+    param.autorateParam.qosIndex = QOSM_QOSINDEX_AUDIO;
+    // 双声道立体声: 码率为流码率(单链承载), 不按链路均分
+    param.autorateParam.isDoubleChannel = true;
+    param.autorateParam.supportedBitrate[0] = 192;
+    param.autorateParam.supportedBitrate[1] = 320;
+    param.autorateParam.supportedBitrate[2] = 640;
+    param.autorateParam.supportedBitrate[3] = 1500;
+    param.autorateParam.supportedBitrate[4] = 2300;
+    param.autorateParam.supportedBitrate[5] = 4600;
+    param.autorateParam.supportedBitrateCnt = 6;
+    param.autorateParam.bitrate = 320;
+    param.autorateParam.linkCnt = linkCnt;
+    param.autorateParam.lcidCnt = 2;
+    param.autorateParam.lcid[0] = g_lcid1;
+    param.autorateParam.lcid[1] = g_lcid2;
+    param.startParam.startLevel = static_cast<QOSM_QosLevel>(startLevel);
+    param.startParam.startBand = QOS_BAND_2D4;
+    param.startParam.startDutyCycle = QOS_DUTY_CYCLE_100P;
+    param.startParam.levelCnt = g_levelCnt;
+    QOSM_ICGMgrSetAutorateParam(&param);
+}
+
 void TestSetCallParam(uint8_t qosId)
 {
     g_levelCnt = 2;
@@ -769,6 +797,19 @@ void TestConnectIcg(uint8_t qosId)
     g_bitrateCbkCnt = 0;
 }
 
+void TestConnectIcgDouble(uint8_t qosId)
+{
+    TestSetAudioAutoRateParamDouble(qosId, QOS_LEVEL_3);
+    TestAddParamCbk(qosId, CM_ICB_STATE_IOG_CREATED, CM_ICB_SUCCESS, 2);
+    TestAddConnection(qosId);
+    TestLabelReportCbk(qosId, g_lcid1, g_connHandle1, true, false);
+    TestLabelReportCbk(qosId, g_lcid2, g_connHandle2, true, false);
+    TestEstablishedCbk(qosId, g_lcid1, g_connHandle1, true);
+    TestEstablishedCbk(qosId, g_lcid2, g_connHandle2, true);
+    QOSM_AutorateSetDspOn(true);
+    g_bitrateCbkCnt = 0;
+}
+
 void TestConnectIcgAtLevel(uint8_t qosId, uint8_t startLevel)
 {
     TestSetAudioAutorateParam(qosId, startLevel);
@@ -800,7 +841,7 @@ void TestApplyConfig(int32_t autorateEnable, int32_t dutyCycleFixed)
 {
     g_autorateProp = autorateEnable;
     g_dutyCycleProp = dutyCycleFixed;
-    (void)QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, QOSM_MAX_BITRATE / 2, 2);
+    (void)QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, QOSM_MAX_BITRATE / 2, 2, false);
 }
 
 void TestRegisterCallback(void)

@@ -52,6 +52,10 @@
 #define MULTI_CHANNEL_TYPE 0x01
 #define MULTI_CHANNEL_LEN 8
 
+/* 多声道系统音频通道系统A通道位图 */
+#define MULTI_CHANNEL_M_POSITIVE_30 0x08
+#define MULTI_CHANNEL_M_NEGATIVE_30 0x10
+
 #define MAX_POINT_NUM 2
 
 #define QOSM_LINK_NUM 2
@@ -118,6 +122,10 @@ static void ConfigL2HCParam(uint8_t *data, NLSTK_ActmCodecConfig_S *param)
     *data++ = sizeof(uint8_t) + MULTI_CHANNEL_LEN;
     *data++ = MULTI_CHANNEL_TYPE;
     (void)memset_s(data, MULTI_CHANNEL_LEN, 0, MULTI_CHANNEL_LEN);
+    if (param->l2hc.channelConf == L2HC_CHANNEL_DOUBLE) {
+        uint64_t channelBitmap = MULTI_CHANNEL_M_POSITIVE_30 | MULTI_CHANNEL_M_NEGATIVE_30;
+        (void)memcpy_s(data, MULTI_CHANNEL_LEN, &channelBitmap, sizeof(uint64_t));
+    }
     data += MULTI_CHANNEL_LEN;
 
     *data++ = L2HC_TYPE_FRAME;
@@ -130,7 +138,7 @@ static void ConfigL2HCParam(uint8_t *data, NLSTK_ActmCodecConfig_S *param)
 }
 
 static uint8_t ConfigChannelReq(uint8_t *data, NLSTK_ActmChannelConfig_S *channel, ActmRemoteDevice_S *device,
-    ActmAccessPoint_S *point)
+    ActmAccessPoint_S *point, bool isDoubleChannel)
 {
     *data++ = CONFIG_TYPE_CHANNEL;
     *data++ = channel->comm;
@@ -149,9 +157,9 @@ static uint8_t ConfigChannelReq(uint8_t *data, NLSTK_ActmChannelConfig_S *channe
 
     QOSM_ICBParam param = {0};
     if (point->type == NLSTK_ACTM_SOURCE_POINT) {
-        QOSM_AutoRateGetICGT2GParam(channel->qosId, &param);
+        QOSM_AutoRateGetICGT2GParam((QOSM_QosIndex)channel->qosId, &param, isDoubleChannel);
     } else {
-        QOSM_AutoRateGetICGG2TParam(channel->qosId, &param);
+        QOSM_AutoRateGetICGG2TParam((QOSM_QosIndex)channel->qosId, &param, isDoubleChannel);
     }
     *data++ = 0; // 业务适配方式
     (void)memcpy_s(data, SDU_INTERVAL_LENGTH, &param.sduInterval, SDU_INTERVAL_LENGTH); // SDU间隔
@@ -202,7 +210,8 @@ void ActmConfigPoint(ActmRemoteDevice_S *device, ActmStream_S *stream, ActmAcces
     data += PARAM_TYPE_LEN + CODEC_ID_LEN + CODEC_PARAM_LENGTH_LEN + CODEC_L2HC_CONFIG_LEN;
     dataLen += PARAM_TYPE_LEN + CODEC_ID_LEN + CODEC_PARAM_LENGTH_LEN + CODEC_L2HC_CONFIG_LEN;
 
-    uint8_t channelLen = ConfigChannelReq(data, &config->channel, device, point);
+    uint8_t channelLen = ConfigChannelReq(data, &config->channel, device, point,
+        config->codec.l2hc.channelConf == L2HC_CHANNEL_DOUBLE);
     data += channelLen;
     dataLen += channelLen;
 

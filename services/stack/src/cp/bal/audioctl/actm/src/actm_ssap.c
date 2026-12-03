@@ -409,11 +409,11 @@ static uint32_t ParseCodecType(NLSTK_ActmCodecParam_S *codec, uint8_t *buf, uint
             (void)memcpy_s(&codec->l2hc.depth, paramLen, buf, paramLen);
             break;
         case L2HC_TYPE_CHANNEL:
-            NLSTK_CHECK_RETURN(paramLen == sizeof(uint8_t), NLSTK_ERRCODE_FAIL, "[ACTM] channel len error");
+            NLSTK_CHECK_RETURN(paramLen == sizeof(uint16_t), NLSTK_ERRCODE_FAIL, "[ACTM] channel len error");
             (void)memcpy_s(&codec->l2hc.channel, paramLen, buf, paramLen);
             break;
         case L2HC_TYPE_FRAME:
-            NLSTK_CHECK_RETURN(paramLen == sizeof(uint16_t), NLSTK_ERRCODE_FAIL, "[ACTM] frame len error");
+            NLSTK_CHECK_RETURN(paramLen == sizeof(uint8_t), NLSTK_ERRCODE_FAIL, "[ACTM] frame len error");
             (void)memcpy_s(&codec->l2hc.frame, paramLen, buf, paramLen);
             break;
         case L2HC_TYPE_BPS:
@@ -447,7 +447,8 @@ static uint16_t ParseCodec(NLSTK_ActmCodecParam_S *codec, uint8_t *buf, uint16_t
         len += CODEC_PARAM_TYPE_AND_PARAM_LENGTH_LEN;
         buf += CODEC_PARAM_TYPE_AND_PARAM_LENGTH_LEN;
         NLSTK_CHECK_RETURN(codecLen > len && codecLen - len >= paramLen, 0, "[ACTM] parse codec no enough len");
-        ParseCodecType(codec, buf, type, paramLen);
+        NLSTK_CHECK_RETURN(ParseCodecType(codec, buf, type, paramLen) == NLSTK_ERRCODE_SUCCESS, 0,
+            "[ACTM] parse codec type error");
         len += paramLen;
         buf += paramLen;
     }

@@ -66,22 +66,30 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseIsAutoratEnabled)
     EXPECT_EQ(ret, true);
 }
 
-TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetStartParamByIndex)
+TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetStartParamByIndex_Normal)
 {
     QOSM_UpdateDutyCycle(QOS_DUTY_CYCLE_100P);
-    QOSM_StartParam *param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 160, 2);
+    QOSM_StartParam *param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 160, 2, false);
     EXPECT_NE(param, nullptr);
     EXPECT_EQ(param->startLevel, QOS_LEVEL_3);
     EXPECT_EQ(param->levelCnt, 8);
+}
 
+TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetStartParamByIndex_IllegalBitrate)
+{
+    QOSM_UpdateDutyCycle(QOS_DUTY_CYCLE_100P);
     // pass illegal bitrate, will return default start param
-    param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 100, 2);
+    QOSM_StartParam *param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 100, 2, false);
     EXPECT_NE(param, nullptr);
     EXPECT_EQ(param->startLevel, QOS_LEVEL_2);
     EXPECT_EQ(param->levelCnt, 8);
+}
 
+TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetStartParamByIndex_IllegalIndex)
+{
+    QOSM_UpdateDutyCycle(QOS_DUTY_CYCLE_100P);
     // pass illegal qosIndex, will return nullptr
-    param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_MAX, 100, 2);
+    QOSM_StartParam *param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_MAX, 100, 2, false);
     EXPECT_EQ(param, nullptr);
 }
 
@@ -98,7 +106,7 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetQosParamByIndex)
     //     3 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
     //     16 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
     // }
-    QOSM_LinkParam *param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_AUDIO, 0);
+    QOSM_LinkParam *param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_AUDIO, 0, false);
     EXPECT_NE(param, nullptr);
     EXPECT_EQ(param->dutyCycle, QOS_DUTY_CYCLE_ANY);
     EXPECT_EQ(param->qosLevel, QOS_LEVEL_7);
@@ -107,11 +115,11 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetQosParamByIndex)
     EXPECT_EQ(param->downwardBitrate, 4600);
 
     // pass illegal qosLevelIndex, will return nullptr
-    param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_AUDIO, 8);
+    param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_AUDIO, 8, false);
     EXPECT_EQ(param, nullptr);
 
     // pass illegal qosIndex, will return nullptr
-    param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_MAX, 0);
+    param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_MAX, 0, false);
     EXPECT_EQ(param, nullptr);
 }
 
@@ -127,7 +135,7 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetICBTypeByIndex)
 TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetICBG2TParamByIndex)
 {
     QOSM_ICBParam param = {};
-    uint32_t ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_AUDIO, &param);
+    uint32_t ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_AUDIO, &param, false);
     EXPECT_EQ(ret, QOSM_SUCCESS);
     EXPECT_EQ(param.sduInterval, 10000);
     EXPECT_EQ(param.sca, 0);
@@ -145,14 +153,14 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetICBG2TParamByIndex)
     EXPECT_EQ(param.frame, 1);
     
     // illegal qos index
-    ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_MAX, &param);
+    ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_MAX, &param, false);
     EXPECT_NE(ret, QOSM_SUCCESS);
 }
 
 TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetICBT2GParamByIndex)
 {
     QOSM_ICBParam param = {};
-    uint32_t ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_AUDIO, &param);
+    uint32_t ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_AUDIO, &param, false);
     EXPECT_EQ(ret, QOSM_SUCCESS);
     EXPECT_EQ(param.sduInterval, 10000);
     EXPECT_EQ(param.sca, 0);
@@ -170,7 +178,7 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetICBT2GParamByIndex)
     EXPECT_EQ(param.frame, 0);
     
     // illegal qos index
-    ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_MAX, &param);
+    ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_MAX, &param, false);
     EXPECT_NE(ret, QOSM_SUCCESS);
 }
 
@@ -208,4 +216,112 @@ TEST_F(UT_QOSM_TABLE_MGR_TEST, TestCaseGetAutorateThreshold)
     // illegal bitrate
     threshold = QOSM_GetAutorateThreshold(QOSM_QOSINDEX_AUDIO, 100);
     EXPECT_EQ(threshold, nullptr);
+}
+
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetStartParamByIndexDoubleChannel)
+{
+    // 单声道：750 * 2 链路 = 1500，即单声道1500档位
+    QOSM_StartParam *single = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 750, 2, false);
+    // 双声道：1500为流码率，单链路承载，即双声道1500档位
+    QOSM_StartParam *stereo = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 1500, 1, true);
+    ASSERT_NE(single, nullptr);
+    ASSERT_NE(stereo, nullptr);
+    EXPECT_EQ(single->startLevel, stereo->startLevel);
+}
+
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetQosParamByIndexDoubleChannelSdu)
+{
+    QOSM_LinkParam *param = QOSM_GetQosParamByIndex(QOSM_QOSINDEX_AUDIO, 0, true);
+    ASSERT_NE(param, nullptr);
+    EXPECT_EQ(param->downwardBitrate, 4600);
+    // 双声道下行链路的SDU = 流码率 * 10ms(单声道同值域的2倍)，即5750
+    // 表内该档取值已含1字节帧头，经QOS_MAKE_SDU_LEN再补1字节，实际下发5752
+    EXPECT_EQ(param->maxSduG2T, 4600 * 10 / 8 + 2);
+}
+
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetOriginalBitrateDoubleChannel)
+{
+    // 双声道不需要除链路数
+    EXPECT_EQ(QOSM_GetOriginalBitrate(CM_IOB, 4600, 2, true), 4600);
+    // 单声道仍然按照链路数换算
+    EXPECT_EQ(QOSM_GetOriginalBitrate(CM_IOB, 4600, 2, false), 2300);
+    // IMB业务不按链路数换算，直接透传原码率
+    EXPECT_EQ(QOSM_GetOriginalBitrate(CM_IMB, 64, 2, false), 64);
+    EXPECT_EQ(QOSM_GetOriginalBitrate(CM_IMB, 32, 2, true), 32);
+}
+
+// 各业务双声道表按(isDoubleChannel=true)独立寻址，档位个数不受单声道表影响
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetQosParamByIndexStereoTables)
+{
+    struct StereoTableExpect {
+        QOSM_QosIndex qosIndex;
+        uint8_t levelCnt;
+        uint16_t topBitrate;
+        uint16_t bottomBitrate;
+    } expects[] = {
+        { QOSM_QOSINDEX_AUDIO, 8, 4600, 96},
+        { QOSM_QOSINDEX_LOW_LATENCY, 5, 320, 96},
+        { QOSM_QOSINDEX_SPATIAL_AUDIO, 7, 640, 96},
+        { QOSM_QOSINDEX_OTHERS, 8, 1500, 96},
+        { QOSM_QOSINDEX_KARAOKE, 5, 320, 96},
+        { QOSM_QOSINDEX_HD_RECORDING, 2, 192, 96},
+    };
+    for (size_t i = 0; i < sizeof(expects) / sizeof(expects[0]); i++) {
+        // 最高档存在且码率为流码率
+        QOSM_LinkParam *top = QOSM_GetQosParamByIndex(expects[i].qosIndex, 0, true);
+        ASSERT_NE(top, nullptr);
+        EXPECT_EQ(top->downwardBitrate, expects[i].topBitrate);
+        // 最低档存在
+        QOSM_LinkParam *bottom = QOSM_GetQosParamByIndex(expects[i].qosIndex, expects[i].levelCnt - 1, true);
+        ASSERT_NE(bottom, nullptr);
+        EXPECT_EQ(bottom->downwardBitrate, expects[i].bottomBitrate);
+        // 越界档位返回空
+        EXPECT_EQ(QOSM_GetQosParamByIndex(expects[i].qosIndex, expects[i].levelCnt, true), nullptr);
+    }
+
+    // 通话/语音助手业务无双声道表，双声道取表返回空
+    EXPECT_EQ(QOSM_GetQosParamByIndex(QOSM_QOSINDEX_CALL, 0, true), nullptr);
+    EXPECT_EQ(QOSM_GetQosParamByIndex(QOSM_QOSINDEX_VOICE_ASSISTANT, 0, true), nullptr);
+}
+
+// 双声道起始档按流码率匹配档位，levelCnt取双声道表长度
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetStartParamByIndexStereoTables)
+{
+    QOSM_UpdateDutyCycle(QOS_DUTY_CYCLE_100P);
+    QOSM_StartParam *param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 4600, 1, true);
+    ASSERT_NE(param, nullptr);
+    EXPECT_EQ(param->startLevel, QOS_LEVEL_7);
+    EXPECT_EQ(param->levelCnt, 8);
+
+    param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_AUDIO, 1500, 1, true);
+    ASSERT_NE(param, nullptr);
+    EXPECT_EQ(param->levelCnt, 8);
+
+    // 通话业务无双声道起始参数
+    param = QOSM_GetStartParamByIndex(QOSM_QOSINDEX_CALL, 64, 1, true);
+    EXPECT_EQ(param, nullptr);
+}
+
+// 双声道ICB参数取双声道表首行，OTHERS业务sduInterval为20ms
+TEST_F(UT_QOSM_TABLE_MGR_TEST, GetICBParamByIndexStereo)
+{
+    QOSM_ICBParam param = {};
+    uint32_t ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_OTHERS, &param, true);
+    EXPECT_EQ(ret, QOSM_SUCCESS);
+    EXPECT_EQ(param.sduInterval, 20000);
+    EXPECT_EQ(param.maxLatency, 220);
+
+    ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_AUDIO, &param, true);
+    EXPECT_EQ(ret, QOSM_SUCCESS);
+    EXPECT_EQ(param.sduInterval, 10000);
+
+    ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_OTHERS, &param, true);
+    EXPECT_EQ(ret, QOSM_SUCCESS);
+    EXPECT_EQ(param.sduInterval, 20000);
+
+    // 通话业务无双声道表，取ICB参数失败
+    ret = QOSM_GetICBG2TParamByIndex(QOSM_QOSINDEX_CALL, &param, true);
+    EXPECT_NE(ret, QOSM_SUCCESS);
+    ret = QOSM_GetICBT2GParamByIndex(QOSM_QOSINDEX_VOICE_ASSISTANT, &param, true);
+    EXPECT_NE(ret, QOSM_SUCCESS);
 }

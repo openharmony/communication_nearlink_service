@@ -144,12 +144,13 @@ bool QOSM_Is5GFreqBand(void)
     return g_is5G;
 }
 
-QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt)
+QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt,
+    bool isDoubleChannel)
 {
     return &g_startParam;
 }
 
-QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex)
+QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex, bool isDoubleChannel)
 {
     return &g_linkParam;
 }
@@ -159,12 +160,12 @@ CM_ICBType QOSM_GetICBTypeByIndex(QOSM_QosIndex qosIndex)
     return g_icbType;
 }
 
-uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     return g_stubRet;
 }
 
-uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     return g_stubRet;
 }
@@ -369,11 +370,11 @@ TEST_F(UT_QOSM_AUTORATE_TEST, QOSM_AutoRateSetCoexistSuggestion)
 TEST_F(UT_QOSM_AUTORATE_TEST, QOSM_AutoRateGetICGG2TParam)
 {
     QOSM_ICBParam param = {0};
-    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_AUDIO, &param), QOSM_SUCCESS);
+    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_AUDIO, &param, false), QOSM_SUCCESS);
 }
 
 TEST_F(UT_QOSM_AUTORATE_TEST, QOSM_AutoRateGetICGT2GParam)
 {
     QOSM_ICBParam param = {0};
-    EXPECT_EQ(QOSM_AutoRateGetICGT2GParam(QOSM_QOSINDEX_AUDIO, &param), QOSM_SUCCESS);
+    EXPECT_EQ(QOSM_AutoRateGetICGT2GParam(QOSM_QOSINDEX_AUDIO, &param, false), QOSM_SUCCESS);
 }

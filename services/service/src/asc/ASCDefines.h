@@ -298,8 +298,8 @@ typedef struct {
     uint8_t version;                    // version
     uint16_t rate;                      // 采样率
     uint8_t depth;                      // 采样深度
-    uint8_t channel;                    // 音频通道类型
-    uint16_t frame;                     // 帧长模式
+    uint16_t channel;                   // 音频通道类型
+    uint8_t frame;                      // 帧长模式
     uint64_t bps;                       // 编码速率
 } AscL2HCParam;
 
@@ -343,6 +343,7 @@ typedef struct {
     uint8_t labelId;
     uint16_t downBitrate;
     uint16_t upBitrate;
+    uint8_t channelMode;
     uint8_t qosIndex;
     uint8_t qosLevel;
     uint8_t dutyCycle;

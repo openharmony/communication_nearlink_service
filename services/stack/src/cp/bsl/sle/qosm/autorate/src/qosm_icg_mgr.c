@@ -172,6 +172,7 @@ static void QOSM_SetQosICGInfo(QOSM_ICGInfo *icgInfo, const QOSM_ICGMgrParam *pa
     icgInfo->icgId = icgInfo->qosId; // 由于全局只有一个调用方，所以qosId充当icgId
     icgInfo->icbType = QOSM_GetICBTypeByIndex(param->autorateParam.qosIndex);
     icgInfo->qosIndex = param->autorateParam.qosIndex;
+    icgInfo->isDoubleChannel = param->autorateParam.isDoubleChannel;
     icgInfo->levelCnt = 0;
     icgInfo->isAutorate = isAutorate;
     icgInfo->isResetParam = isResetParam;
@@ -196,24 +197,14 @@ static void QOSM_SetQosICGInfo(QOSM_ICGInfo *icgInfo, const QOSM_ICGMgrParam *pa
         param->autorateParam.supportedBitrateCnt);
 }
 
-static QOSM_ICGInfo *QOSM_CreateQosICGInfo(const QOSM_ICGMgrParam *param, bool isAutorate, bool isResetParam)
+static bool QOSM_InitIcgLevels(QOSM_ICGInfo *icgInfo, const QOSM_ICGMgrParam* param, bool isAutorate)
 {
-    QOSM_CHECK_RETURN_RET(param->startParam.levelCnt != 0 && param->startParam.levelCnt <= QOSM_AUTORATE_MAX_LEVEL_CNT,
-        NULL, "level cnt is illegal");
-    QOSM_CHECK_RETURN_RET(param->autorateParam.linkCnt != 0 &&
-        param->autorateParam.linkCnt <= QOSM_AUTORATE_MAX_LINK_CNT, NULL, "link cnt is illegal");
-
-    QOSM_ICGInfo *icgInfo = QOSM_NewQosICGInfo(param);
-    QOSM_CHECK_RETURN_RET(icgInfo != NULL, NULL, "malloc icg info failed");
-
-    QOSM_SetQosICGInfo(icgInfo, param, isAutorate, isResetParam);
-
     for (uint8_t i = 0, labelId = 0; i < param->startParam.levelCnt; i++) {
-        icgInfo->level[i].qosParam = QOSM_GetQosParamByIndex(param->autorateParam.qosIndex, i);
+        icgInfo->level[i].qosParam = QOSM_GetQosParamByIndex(param->autorateParam.qosIndex, i,
+            param->autorateParam.isDoubleChannel);
         if (icgInfo->level[i].qosParam == NULL) {
-            QOSM_DestroyQosICGInfo(icgInfo);
             QOSM_LOGE("qos param is null, qos index: %u, qos level index: %u", param->autorateParam.qosIndex, i);
-            return NULL;
+            return false;
         }
 
         QOSM_SetLevelSupported(icgInfo, &icgInfo->level[i], param->autorateParam.supportedBitrateCnt,
@@ -238,13 +229,11 @@ static QOSM_ICGInfo *QOSM_CreateQosICGInfo(const QOSM_ICGMgrParam *param, bool i
             icgInfo->qosParam = icgInfo->level[i].qosParam;
         }
     }
+    return true;
+}
 
-    if (icgInfo->qosParam == NULL) {
-        QOSM_DestroyQosICGInfo(icgInfo);
-        QOSM_LOGE("not found start qos param, qosId %hhu, qos index %u", param->autorateParam.qosId,
-            param->autorateParam.qosIndex);
-        return NULL;
-    }
+static void QOSM_InitIcgLinks(QOSM_ICGInfo *icgInfo, const QOSM_ICGMgrParam *param)
+{
     for (uint8_t i = 0, icbId = 0; i < param->autorateParam.linkCnt; i++) {
         icgInfo->link[i].icbId = icbId++;
         icgInfo->link[i].freqBand = QOSM_DEFAULT_BAND;
@@ -253,6 +242,34 @@ static QOSM_ICGInfo *QOSM_CreateQosICGInfo(const QOSM_ICGMgrParam *param, bool i
         icgInfo->link[i].retryConnectTimerId = QOSM_INVALID_TIMER_HANDLE;
         icgInfo->link[i].addConnectionTimerId = QOSM_INVALID_TIMER_HANDLE;
     }
+}
+
+static QOSM_ICGInfo *QOSM_CreateQosICGInfo(const QOSM_ICGMgrParam *param, bool isAutorate, bool isResetParam)
+{
+    QOSM_CHECK_RETURN_RET(param->startParam.levelCnt != 0 && param->startParam.levelCnt <= QOSM_AUTORATE_MAX_LEVEL_CNT,
+        NULL, "level cnt is illegal");
+    QOSM_CHECK_RETURN_RET(param->autorateParam.linkCnt != 0 &&
+        param->autorateParam.linkCnt <= QOSM_AUTORATE_MAX_LINK_CNT, NULL, "link cnt is illegal");
+
+    QOSM_ICGInfo *icgInfo = QOSM_NewQosICGInfo(param);
+    QOSM_CHECK_RETURN_RET(icgInfo != NULL, NULL, "malloc icg info failed");
+
+    QOSM_SetQosICGInfo(icgInfo, param, isAutorate, isResetParam);
+
+    if (!QOSM_InitIcgLevels(icgInfo, param, isAutorate)) {
+        QOSM_DestroyQosICGInfo(icgInfo);
+        return NULL;
+    }
+
+    if (icgInfo->qosParam == NULL) {
+        QOSM_DestroyQosICGInfo(icgInfo);
+        QOSM_LOGE("not found start qos param, qosId %hhu, qos index %u", param->autorateParam.qosId,
+            param->autorateParam.qosIndex);
+        return NULL;
+    }
+
+    QOSM_InitIcgLinks(icgInfo, param);
+
     QOSM_LOGI("qosId %hhu, using level cnt: %hhu", icgInfo->qosId, icgInfo->levelCnt);
 
     SDF_DListEntryInit(&icgInfo->entry);

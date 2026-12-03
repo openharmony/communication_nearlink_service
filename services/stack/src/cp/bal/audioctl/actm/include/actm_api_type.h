@@ -170,6 +170,7 @@ typedef struct {
     uint8_t labelId;
     uint16_t downBitrate;
     uint16_t upBitrate;
+    uint8_t channelMode;
     uint8_t qosIndex;
     uint8_t qosLevel;
     uint8_t dutyCycle;

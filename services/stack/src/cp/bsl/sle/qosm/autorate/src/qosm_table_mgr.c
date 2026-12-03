@@ -23,7 +23,13 @@
 #include "securec.h"
 
 #define QOS_AUDIO_SIZE (sizeof(g_qosAudio) / sizeof(QOSM_LinkParam))
+#define QOS_AUDIO_STEREO_SIZE (sizeof(g_qosAudioStereo) / sizeof(QOSM_LinkParam))
 #define QOS_LOW_LATENCY_SIZE (sizeof(g_qosLowLatency) / sizeof(QOSM_LinkParam))
+#define QOS_LOW_LATENCY_STEREO_SIZE (sizeof(g_qosLowLatencyStereo) / sizeof(QOSM_LinkParam))
+#define QOS_SPATIAL_AUDIO_STEREO_SIZE (sizeof(g_qosSpatialAudioStereo) / sizeof(QOSM_LinkParam))
+#define QOS_OTHERS_STEREO_SIZE (sizeof(g_qosOthersStereo) / sizeof(QOSM_LinkParam))
+#define QOS_KARAOKE_STEREO_SIZE (sizeof(g_qosKaraokeStereo) / sizeof(QOSM_LinkParam))
+#define QOS_HD_RECORDING_STEREO_SIZE (sizeof(g_qosHdRecordingStereo) / sizeof(QOSM_LinkParam))
 #define QOS_CALL_SIZE (sizeof(g_qosCall) / sizeof(QOSM_LinkParam))
 #define QOS_SPATIAL_AUDIO_SIZE (sizeof(g_qosSpatialAudio) / sizeof(QOSM_LinkParam))
 #define QOS_HD_RECORDING_SIZE (sizeof(g_qosHdRecording) / sizeof(QOSM_LinkParam))
@@ -40,12 +46,14 @@
 
 typedef struct {
     QOSM_QosIndex qosIndex;
+    bool isDoubleChannel;
     uint8_t qosCnt;
     QOSM_LinkParam *qos;
 } QOSM_QosIndexTable;
 
 typedef struct {
     QOSM_QosIndex qosIndex;
+    bool isDoubleChannel;
     QOSM_StartParam startParam;
 } QOSM_QosIndexStartParam;
 
@@ -137,6 +145,378 @@ static QOSM_LinkParam g_qosAudio[] = {
         QOS_MAKE_SDU_LEN(60) /* maxPduG2T */, 0 /* maxPduT2G */,
         6 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
         6 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+static QOSM_LinkParam g_qosAudioStereo[] = {
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_7 /* qosLevel */, QOS_LEVEL_7 /* upQosLevel */,
+        QOS_LEVEL_4 /* downQosLevel */, 4600 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        43 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(5751) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(5751) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        16 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_6 /* qosLevel */, QOS_LEVEL_7 /* upQosLevel */,
+        QOS_LEVEL_4 /* downQosLevel */, 2300 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        43 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(2876) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(2876) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_5 /* qosLevel */, QOS_LEVEL_6 /* upQosLevel */,
+        QOS_LEVEL_4 /* downQosLevel */, 1500 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        57 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(1876) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(1876) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_4 /* qosLevel */, QOS_LEVEL_5 /* upQosLevel */,
+        QOS_LEVEL_3 /* downQosLevel */, 640 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        57 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(800) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(800) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_3 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        57 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        5 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_2 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        57 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        5 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_2 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        72 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        6 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_1 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        300 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 15 /* ftG2T */, 1 /* ftT2G */,
+        72 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(120) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(120) /* maxPduG2T */, 0 /* maxPduT2G */,
+        8 /* nse */, 2 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+/*
+ * 各业务双声道表(单链形态)：行值=流码率，maxSdu=行值×sduInterval÷8(单声道同值行2倍)；
+ * 其余参数照抄本业务单声道表同码率行(双行取100P)，仅级位链按各表重排
+ */
+static QOSM_LinkParam g_qosLowLatencyStereo[] = {
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_4 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 3 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_3 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 3 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_2 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 3 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 3 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_1 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 3 /* ftG2T */, 1 /* ftT2G */,
+        11 /* rtnG2T */, 3 /* rtnT2G */, QOS_MAKE_SDU_LEN(120) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(120) /* maxPduG2T */, 0 /* maxPduT2G */,
+        5 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        0 /* mcsG2T */, 0 /* mcsT2G */, 0 /* pilotG2T */, 0 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+static QOSM_LinkParam g_qosSpatialAudioStereo[] = {
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_6 /* qosLevel */, QOS_LEVEL_6 /* upQosLevel */,
+        QOS_LEVEL_4 /* downQosLevel */, 640 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(1600) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(1600) /* maxPduG2T */, 26 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        7 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_5 /* qosLevel */, QOS_LEVEL_5 /* upQosLevel */,
+        QOS_LEVEL_3 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(800) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(800) /* maxPduG2T */, 26 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_4 /* qosLevel */, QOS_LEVEL_6 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(800) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(800) /* maxPduG2T */, 26 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        0 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_3 /* qosLevel */, QOS_LEVEL_5 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(480) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(480) /* maxPduG2T */, 26 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_2 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(480) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(480) /* maxPduG2T */, 26 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 26 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_2 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        60 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 5 /* ftG2T */, 1 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 26 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 26 /* maxPduT2G */,
+        5 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+static QOSM_LinkParam g_qosOthersStereo[] = {
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_7 /* qosLevel */, QOS_LEVEL_7 /* upQosLevel */,
+        QOS_LEVEL_5 /* downQosLevel */, 1500 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        1 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(3751) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(3751) /* maxPduG2T */, 0 /* maxPduT2G */,
+        2 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        7 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_6 /* qosLevel */, QOS_LEVEL_7 /* upQosLevel */,
+        QOS_LEVEL_5 /* downQosLevel */, 960 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        2 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(2400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(2400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_5 /* qosLevel */, QOS_LEVEL_6 /* upQosLevel */,
+        QOS_LEVEL_3 /* downQosLevel */, 640 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        1 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(1600) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(1600) /* maxPduG2T */, 0 /* maxPduT2G */,
+        2 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_4 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        3 /* rtnG2T */, 3 /* rtnT2G */, QOS_MAKE_SDU_LEN(800) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(800) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_3 /* qosLevel */, QOS_LEVEL_5 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        1 /* rtnG2T */, 1 /* rtnT2G */, QOS_MAKE_SDU_LEN(800) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(800) /* maxPduG2T */, 0 /* maxPduT2G */,
+        2 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_2 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        4 /* rtnG2T */, 4 /* rtnT2G */, QOS_MAKE_SDU_LEN(480) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(480) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        2 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(480) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(480) /* maxPduG2T */, 0 /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_0 /* upQosLevel, not used */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 20 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 1 /* ftT2G */,
+        4 /* rtnG2T */, 4 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        6 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 6 /* mcsT2G */, 3 /* pilotG2T */, 3 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+static QOSM_LinkParam g_qosKaraokeStereo[] = {
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_4 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 2 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 2 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_3 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_1 /* downQosLevel */, 320 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 2 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(400) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(400) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_50P /* dutyCycle */, QOS_LEVEL_2 /* qosLevel */, QOS_LEVEL_4 /* upQosLevel */,
+        QOS_LEVEL_2 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 2 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 1 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_100P /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_3 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 2 /* ftG2T */, 1 /* ftT2G */,
+        8 /* rtnG2T */, 2 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, 0 /* maxPduT2G */,
+        4 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        6 /* mcsG2T */, 0 /* mcsT2G */, 2 /* pilotG2T */, 3 /* pilotT2G */, 1 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_1 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 0 /* upwardBitrate */,
+        10000 /* sduIntervalG2T */, 10000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        30 /* maxLatencyG2T */, 10 /* maxLatencyT2G */, 40 /* icbInterval */, 2 /* ftG2T */, 1 /* ftT2G */,
+        11 /* rtnG2T */, 3 /* rtnT2G */, QOS_MAKE_SDU_LEN(120) /* maxSduG2T */, 0 /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(120) /* maxPduG2T */, 0 /* maxPduT2G */,
+        5 /* nse */, 1 /* bnG2T */, 0 /* bnT2G */, 0 /* phyG2T */, 0 /* phyT2G */,
+        0 /* mcsG2T */, 0 /* mcsT2G */, 0 /* pilotG2T */, 0 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+};
+
+static QOSM_LinkParam g_qosHdRecordingStereo[] = {
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_1 /* qosLevel */, QOS_LEVEL_1 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 192 /* downwardBitrate */, 192 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 80 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 4 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(480) /* maxSduG2T */, QOS_MAKE_SDU_LEN(245) /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(480) /* maxPduG2T */, QOS_MAKE_SDU_LEN(245) /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 1 /* phyG2T */, 1 /* phyT2G */,
+        0 /* mcsG2T */, 0 /* mcsT2G */, 0 /* pilotG2T */, 0 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
+    },
+    {
+        QOS_DUTY_CYCLE_ANY /* dutyCycle */, QOS_LEVEL_0 /* qosLevel */, QOS_LEVEL_1 /* upQosLevel */,
+        QOS_LEVEL_0 /* downQosLevel */, 96 /* downwardBitrate */, 192 /* upwardBitrate */,
+        20000 /* sduIntervalG2T */, 20000 /* sduIntervalT2G */, 0 /* sca */, 1 /* packing */, 0 /* framing */,
+        220 /* maxLatencyG2T */, 80 /* maxLatencyT2G */, 80 /* icbInterval */, 11 /* ftG2T */, 4 /* ftT2G */,
+        0 /* rtnG2T */, 0 /* rtnT2G */, QOS_MAKE_SDU_LEN(240) /* maxSduG2T */, QOS_MAKE_SDU_LEN(245) /* maxSduT2G */,
+        QOS_MAKE_SDU_LEN(240) /* maxPduG2T */, QOS_MAKE_SDU_LEN(245) /* maxPduT2G */,
+        3 /* nse */, 1 /* bnG2T */, 1 /* bnT2G */, 0 /* phyG2T */, 1 /* phyT2G */,
+        0 /* mcsG2T */, 0 /* mcsT2G */, 0 /* pilotG2T */, 0 /* pilotT2G */, 0 /* frameG2T */, 0 /* frameT2G */
     },
 };
 
@@ -534,28 +914,46 @@ static QOSM_LinkParam g_qosOthers[] = {
 
 static QOSM_QosIndexTable g_qosIndexTable[] = {
     {
-        QOSM_QOSINDEX_AUDIO, QOS_AUDIO_SIZE, g_qosAudio
+        QOSM_QOSINDEX_AUDIO, false, QOS_AUDIO_SIZE, g_qosAudio
     },
     {
-        QOSM_QOSINDEX_LOW_LATENCY, QOS_LOW_LATENCY_SIZE, g_qosLowLatency
+        QOSM_QOSINDEX_AUDIO, true, QOS_AUDIO_STEREO_SIZE, g_qosAudioStereo
     },
     {
-        QOSM_QOSINDEX_CALL, QOS_CALL_SIZE, g_qosCall
+        QOSM_QOSINDEX_LOW_LATENCY, false, QOS_LOW_LATENCY_SIZE, g_qosLowLatency
     },
     {
-        QOSM_QOSINDEX_SPATIAL_AUDIO, QOS_SPATIAL_AUDIO_SIZE, g_qosSpatialAudio
+        QOSM_QOSINDEX_LOW_LATENCY, true, QOS_LOW_LATENCY_STEREO_SIZE, g_qosLowLatencyStereo
     },
     {
-        QOSM_QOSINDEX_HD_RECORDING, QOS_HD_RECORDING_SIZE, g_qosHdRecording
+        QOSM_QOSINDEX_CALL, false, QOS_CALL_SIZE, g_qosCall
     },
     {
-        QOSM_QOSINDEX_KARAOKE, QOS_KARAOKE_SIZE, g_qosKaraoke 
+        QOSM_QOSINDEX_SPATIAL_AUDIO, false, QOS_SPATIAL_AUDIO_SIZE, g_qosSpatialAudio
     },
     {
-        QOSM_QOSINDEX_VOICE_ASSISTANT, QOS_VOICE_ASSISTANT_SIZE, g_qosVoiceAssistant
+        QOSM_QOSINDEX_SPATIAL_AUDIO, true, QOS_SPATIAL_AUDIO_STEREO_SIZE, g_qosSpatialAudioStereo
     },
     {
-        QOSM_QOSINDEX_OTHERS, QOS_OTHERS_SIZE, g_qosOthers
+        QOSM_QOSINDEX_HD_RECORDING, false, QOS_HD_RECORDING_SIZE, g_qosHdRecording
+    },
+    {
+        QOSM_QOSINDEX_HD_RECORDING, true, QOS_HD_RECORDING_STEREO_SIZE, g_qosHdRecordingStereo
+    },
+    {
+        QOSM_QOSINDEX_KARAOKE, false, QOS_KARAOKE_SIZE, g_qosKaraoke
+    },
+    {
+        QOSM_QOSINDEX_KARAOKE, true, QOS_KARAOKE_STEREO_SIZE, g_qosKaraokeStereo
+    },
+    {
+        QOSM_QOSINDEX_VOICE_ASSISTANT, false, QOS_VOICE_ASSISTANT_SIZE, g_qosVoiceAssistant
+    },
+    {
+        QOSM_QOSINDEX_OTHERS, false, QOS_OTHERS_SIZE, g_qosOthers
+    },
+    {
+        QOSM_QOSINDEX_OTHERS, true, QOS_OTHERS_STEREO_SIZE, g_qosOthersStereo
     },
 };
 
@@ -563,59 +961,101 @@ static uint32_t g_linkParamTableSize = (sizeof(g_qosIndexTable) / sizeof(QOSM_Qo
 
 static QOSM_QosIndexStartParam g_qosStartParam[] = {
     {
-        QOSM_QOSINDEX_AUDIO,
+        QOSM_QOSINDEX_AUDIO, false,
         {
             QOS_LEVEL_2 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_AUDIO_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_LOW_LATENCY,
+        QOSM_QOSINDEX_AUDIO, true,
+        {
+            QOS_LEVEL_2 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_AUDIO_STEREO_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_LOW_LATENCY, false,
         {
             QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_LOW_LATENCY_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_CALL,
+        QOSM_QOSINDEX_LOW_LATENCY, true,
+        {
+            QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_LOW_LATENCY_STEREO_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_CALL, false,
         {
             QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_CALL_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_SPATIAL_AUDIO,
+        QOSM_QOSINDEX_SPATIAL_AUDIO, false,
         {
             QOS_LEVEL_0 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_SPATIAL_AUDIO_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_HD_RECORDING,
+        QOSM_QOSINDEX_SPATIAL_AUDIO, true,
+        {
+            QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_SPATIAL_AUDIO_STEREO_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_HD_RECORDING, false,
         {
             QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_HD_RECORDING_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_VOICE_ASSISTANT,
+        QOSM_QOSINDEX_HD_RECORDING, true,
+        {
+            QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_HD_RECORDING_STEREO_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_VOICE_ASSISTANT, false,
         {
             QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_VOICE_ASSISTANT_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_KARAOKE,
+        QOSM_QOSINDEX_KARAOKE, false,
         {
             QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_KARAOKE_SIZE /* levelCnt */
         }
     },
     {
-        QOSM_QOSINDEX_OTHERS,
+        QOSM_QOSINDEX_KARAOKE, true,
+        {
+            QOS_LEVEL_1 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_KARAOKE_STEREO_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_OTHERS, false,
         {
             QOS_LEVEL_3 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
             QOS_OTHERS_SIZE /* levelCnt */
+        }
+    },
+    {
+        QOSM_QOSINDEX_OTHERS, true,
+        {
+            QOS_LEVEL_2 /* startLevel */, QOS_BAND_2D4 /* startBand */, QOS_DUTY_CYCLE_100P /* startDutyCycle */,
+            QOS_OTHERS_STEREO_SIZE /* levelCnt */
         }
     },
 };
@@ -648,6 +1088,8 @@ static QOSM_QosIndexStartLevel g_qosStartLevel[] = {
         QOSM_QOSINDEX_OTHERS /* qosIndex */, QOS_LEVEL_3 /* qosLevel */
     },
 };
+
+static uint32_t g_qosStartLevelSize = (sizeof(g_qosStartLevel) / sizeof(QOSM_QosIndexStartLevel));
 
 static atomic_bool g_isAutoRateEnabled = true;
 
@@ -683,10 +1125,10 @@ bool QOSM_IsDutyCycleFixed(void)
     return atomic_load(&g_fixedDutyCycle) != QOSM_DUTYCYCLE_NOT_FIXED;
 }
 
-static int16_t QOSM_GetTargetStartQosLevel(QOSM_QosIndex qosIndex, int32_t downwardBitrate)
+static int16_t QOSM_GetTargetStartQosLevel(QOSM_QosIndex qosIndex, int32_t downwardBitrate, bool isDoubleChannel)
 {
     for (uint32_t i = 0; i < g_linkParamTableSize; i++) {
-        if (g_qosIndexTable[i].qosIndex != qosIndex) {
+        if (g_qosIndexTable[i].qosIndex != qosIndex || g_qosIndexTable[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         for (uint32_t j = 0; j < g_qosIndexTable[i].qosCnt; j++) {
@@ -703,10 +1145,11 @@ static int16_t QOSM_GetTargetStartQosLevel(QOSM_QosIndex qosIndex, int32_t downw
     return -1;
 }
 
-static QOSM_QosLevel QOSM_GetStartParamDefault(QOSM_QosIndex qosIndex, uint16_t downwardBitrate)
+static QOSM_QosLevel QOSM_GetStartParamDefault(QOSM_QosIndex qosIndex, uint16_t downwardBitrate,
+    bool isDoubleChannel)
 {
     for (uint32_t i = 0; i < g_linkParamTableSize; i++) {
-        if (g_qosIndexTable[i].qosIndex != qosIndex) {
+        if (g_qosIndexTable[i].qosIndex != qosIndex || g_qosIndexTable[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         for (uint32_t j = 0; j < g_qosIndexTable[i].qosCnt; j++) {
@@ -721,14 +1164,20 @@ static QOSM_QosLevel QOSM_GetStartParamDefault(QOSM_QosIndex qosIndex, uint16_t 
             return g_qosIndexTable[i].qos[j].qosLevel;
         }
         // 不存在小于期望码率且满足占空比要求的参数组，返回默认值
-        return g_qosStartLevel[i].qosLevel;
+        for (uint32_t k = 0; k < g_qosStartLevelSize; k++) {
+            if (g_qosStartLevel[k].qosIndex == qosIndex) {
+                return g_qosStartLevel[k].qosLevel;
+            }
+        }
+        break;
     }
     // 异常保护，不可能来到这个分支
     QOSM_LOGE("get default start param error");
     return QOS_LEVEL_0;
 }
 
-QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt)
+QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitrate, uint8_t linkCnt,
+    bool isDoubleChannel)
 {
     bool isAutoRateEnabled = PropertyGetInt32("persist.config.nearlink.autorate", 1) != 0;
     atomic_store(&g_isAutoRateEnabled, isAutoRateEnabled);
@@ -738,18 +1187,21 @@ QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitr
         bitrate, linkCnt, isAutoRateEnabled, dutyCycle);
 
     int16_t targetQosLevel = -1;
-    int downwardBitrate = QOSM_GetICBTypeByIndex(qosIndex) == CM_IOB ? bitrate * linkCnt : bitrate;
-    targetQosLevel = QOSM_GetTargetStartQosLevel(qosIndex, downwardBitrate);
+    /* 双声道表码率为流码率(单链承载),档位匹配不乘链数 */
+    int downwardBitrate = isDoubleChannel ? bitrate :
+        (QOSM_GetICBTypeByIndex(qosIndex) == CM_IOB ? bitrate * linkCnt : bitrate);
+    targetQosLevel = QOSM_GetTargetStartQosLevel(qosIndex, downwardBitrate, isDoubleChannel);
 
     for (uint32_t i = 0; i < g_qosStartParamSize; i++) {
-        if (g_qosStartParam[i].qosIndex != qosIndex) {
+        if (g_qosStartParam[i].qosIndex != qosIndex || g_qosStartParam[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         if (targetQosLevel != -1) {
             g_qosStartParam[i].startParam.startLevel = targetQosLevel;
             QOSM_LOGI("start qos level: %u", g_qosStartParam[i].startParam.startLevel);
         } else {
-            g_qosStartParam[i].startParam.startLevel = QOSM_GetStartParamDefault(qosIndex, downwardBitrate);
+            g_qosStartParam[i].startParam.startLevel = QOSM_GetStartParamDefault(qosIndex, downwardBitrate,
+                isDoubleChannel);
             QOSM_LOGI("start qos level by default: %u", g_qosStartParam[i].startParam.startLevel);
         }
         return &g_qosStartParam[i].startParam;
@@ -758,10 +1210,10 @@ QOSM_StartParam *QOSM_GetStartParamByIndex(QOSM_QosIndex qosIndex, uint16_t bitr
     return NULL;
 }
 
-QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex)
+QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevelIndex, bool isDoubleChannel)
 {
     for (uint32_t i = 0; i < g_linkParamTableSize; i++) {
-        if (g_qosIndexTable[i].qosIndex != qosIndex) {
+        if (g_qosIndexTable[i].qosIndex != qosIndex || g_qosIndexTable[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         if (qosLevelIndex < g_qosIndexTable[i].qosCnt) {
@@ -773,12 +1225,13 @@ QOSM_LinkParam *QOSM_GetQosParamByIndex(QOSM_QosIndex qosIndex, uint8_t qosLevel
     return NULL;
 }
 
-uint16_t QOSM_GetOriginalBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt)
+uint16_t QOSM_GetOriginalBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt, bool isDoubleChannel)
 {
-    if (linkCnt == 0) {
+
+    if (linkCnt == 0 || (icbType == CM_IMB)) {
         return bitrate;
     }
-    return icbType == CM_IOB ? bitrate / linkCnt : bitrate;
+    return isDoubleChannel ? bitrate : bitrate / linkCnt;
 }
 
 CM_ICBType QOSM_GetICBTypeByIndex(QOSM_QosIndex qosIndex)
@@ -789,10 +1242,10 @@ CM_ICBType QOSM_GetICBTypeByIndex(QOSM_QosIndex qosIndex)
     return CM_IOB;
 }
 
-uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     for (uint32_t i = 0; i < g_linkParamTableSize; i++) {
-        if (g_qosIndexTable[i].qosIndex != qosIndex) {
+        if (g_qosIndexTable[i].qosIndex != qosIndex || g_qosIndexTable[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         param->sduInterval = g_qosIndexTable[i].qos[0].sduIntervalG2T;
@@ -819,10 +1272,10 @@ uint32_t QOSM_GetICBG2TParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param
     return QOSM_NOT_FOUND_ERR;
 }
 
-uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_GetICBT2GParamByIndex(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     for (uint32_t i = 0; i < g_linkParamTableSize; i++) {
-        if (g_qosIndexTable[i].qosIndex != qosIndex) {
+        if (g_qosIndexTable[i].qosIndex != qosIndex || g_qosIndexTable[i].isDoubleChannel != isDoubleChannel) {
             continue;
         }
         param->sduInterval = g_qosIndexTable[i].qos[0].sduIntervalT2G;

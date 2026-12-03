@@ -61,6 +61,9 @@ constexpr const uint16_t TIMER_FOR_RESTORE_VOLUME_IF_PAUSED_MS = 1000;
 namespace OHOS {
 namespace Nearlink {
 namespace {
+// 合作集成员数查询失败：区别于"未加入合作集"的 0
+constexpr int COSET_MEMBER_CNT_QUERY_FAILED = -1;
+
 // treat nullptr as empty for safe read-only check
 inline bool IsQueueEmpty(const std::queue<AudioStreamType>* q)
 {
@@ -765,6 +768,21 @@ int ASCService::GetConnectedCnt(const RawAddress& device)
     return connectedCnt;
 }
 
+int ASCService::GetCoSetMemberCnt(const RawAddress& device)
+{
+    int memberCnt = 0;
+    CdsmService* cdsm = CdsmService::GetService();
+    NL_CHECK_RETURN_RET(cdsm, memberCnt, "cdsmService nullptr.");
+    // 设备不在任何合作集时属于单设备场景，按 0 处理
+    if (!cdsm->CdsmCheckIsCooperationDevice(device)) {
+        return memberCnt;
+    }
+    std::vector<NearlinkCdsmInfo> cdsmList;
+    NlErrCode ret = cdsm->CdsmGetAllMemberInfo(device, cdsmList);
+    NL_CHECK_RETURN_RET(ret == NL_NO_ERROR, COSET_MEMBER_CNT_QUERY_FAILED, "CdsmGetAllMemberInfo error.");
+    return static_cast<int>(cdsmList.size());
+}
+
 bool ASCService::IsCoSetDeviceStarted(const RawAddress& device, RawAddress& coSetDevice)
 {
     if (IsCoSetDeviceExist(device, coSetDevice)) {
@@ -810,10 +828,10 @@ void ASCService::UpdateASCToDSPInfo(const RawAddress& device, const AscQosmInfo&
     ascToDspInfo.maxSdu = info.maxSdu;
     ascToDspInfo.buffNum = info.bufNum;
     ascToDspInfo.encodeCodecClan = ASCUtils::GetEncodeCodecClan(info.codecId);
-    ascToDspInfo.encodeChannelNum = ASCUtils::GetEncodeSoundChannelNum();
+    ascToDspInfo.encodeChannelNum = ASCUtils::GetEncodeSoundChannelNum(info.channelMode);
     Qos cos = QosM::GetInstance().GetCOS(device);
     uint8_t pointType = GetPointType(device, cos);
-    ascToDspInfo.downChannelNum = ASCUtils::GetCustomizeDownChannelNum(pointType, info.codecId);
+    ascToDspInfo.downChannelNum = ASCUtils::GetCustomizeDownChannelNum(pointType, info.codecId, info.channelMode);
     ascToDspInfo.decodeCodecClan = ASCUtils::GetDecodeCodecClan(device, ascToDspInfo, cos);
     ascToDspInfo.decodeChannelNum = ASCUtils::GetDecodeSoundChannelNum();
     ascToDspInfo.upChannelNum = ASCUtils::GetCustomizeUpChannelNum(pointType, cos);
@@ -1432,12 +1450,14 @@ uint64_t ASCService::GetSupportBps(const RawAddress &device, NLSTK_ActmPointType
     return NL_NO_ERROR;
 }
 
-uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos)
+uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos,
+    uint8_t channelConf)
 {
     // 测试用码率参数
     int param = OHOS::system::GetIntParameter("persist.config.nearlink.audiobps", -1);
-    if ((param >= 0) && IsL2HC(codecId) && ((resultBps & (1 << param)) != 0)) {
-        HILOGI("[ASCService]GetBpsBitIndex param %{public}d resultBps %{public}d codecId %{public}d",
+    if ((param >= 0 && static_cast<uint64_t>(param) < BPS_BITMAP_WIDTH) && IsL2HC(codecId) &&
+            ((resultBps & (1ULL << param)) != 0)) {
+        HILOGI("[ASCService]GetBpsBitIndex param %{public}d resultBps %{public}llu codecId %{public}d",
             param, resultBps, codecId);
 
         return param;
@@ -1450,8 +1470,8 @@ uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps,
         if (IsStarted(coStatus)) {
             uint16_t autoRateBps = 0;
             if (GetAutoRateBps(coSetDevice, autoRateBps)) {
-                SetAutoRateBps(device, autoRateBps);
-                return ASCUtils::GetBpsBitIndexByBps(autoRateBps);
+                SetAutoRateBps(device, autoRateBps, channelConf);
+                return ASCUtils::GetBpsBitIndexByBps(autoRateBps, channelConf);
             }
         }
     }
@@ -1461,14 +1481,45 @@ uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps,
         return L2HC_VOICE_BPS_S_64_BIT;
     }
 
+    if (channelConf == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) {
+        return GetDBpsStartIndex(device, resultBps, codecId, qos);
+    }
+    return GetSBpsStartIndex(device, resultBps, codecId, qos);
+}
+
+uint8_t ASCService::GetDBpsStartIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos)
+{
+    if (IsL2HC(codecId) && IsSameAsFormer(formerPlayRecord_, device, qos, codecId) &&
+            IsStartAtLowBps(formerPlayRecord_, qos)) {
+        // 保护时间内，若上一次停流时为320k，本次起播按320k，若为192k/96k，本次按192k起播；
+        if (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_D_192_BIT) {
+            return L2HC_BPS_D_192_BIT;
+        } else {
+            return L2HC_BPS_D_320_BIT;
+        }
+    }
+
+    if (IsL2HC(codecId) && ((resultBps & L2HC_BPS_D_320) != 0)) {
+        // 媒体固定320k
+        return L2HC_BPS_D_320_BIT;
+    }
+
+    return ScanHighestBpsBit(resultBps);
+}
+
+uint8_t ASCService::GetSBpsStartIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos)
+{
     if (IsL2HC(codecId) && IsSameAsFormer(formerPlayRecord_, device, qos, codecId) &&
             IsStartAtLowBps(formerPlayRecord_, qos)) {
         // 保护时间内，若上一次停流时为160k，本次起播按160k，若为96k/48k，本次按96k起播 bit4：单声道96kbps
+        if (formerPlayRecord_.autoRateBpsBit >= L2HC_BPS_D_96_BIT) {
+            return (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_D_96_BIT) ? L2HC_BPS_S_96_BIT :
+                L2HC_BPS_S_160_BIT;
+        }
         if (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_S_96_BIT) {
             return L2HC_BPS_S_96_BIT;
-        } else {
-            return L2HC_BPS_S_160_BIT;
         }
+        return L2HC_BPS_S_160_BIT;
     }
 
     if (IsL2HC(codecId) && ((resultBps & L2HC_BPS_S_320) != 0)) {
@@ -1481,9 +1532,14 @@ uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps,
         return L2HC_BPS_S_160_BIT;
     }
 
+    return ScanHighestBpsBit(resultBps);
+}
+
+uint8_t ASCService::ScanHighestBpsBit(uint64_t resultBps)
+{
     // 非通话取位图的最高bit索引
     uint8_t startIndex = BPS_DOUBLE_HIGH_BIT;
-    uint64_t tmp = 0x01LL << startIndex;
+    uint64_t tmp = 0x01ULL << startIndex;
 
     for (int i = startIndex; i >= 0; i--) {
         if (resultBps & tmp) {
@@ -1491,12 +1547,11 @@ uint8_t ASCService::GetBpsBitIndex(const RawAddress &device, uint64_t resultBps,
         }
         tmp = tmp >> 1;
     }
-
-    HILOGE("[ASCService]GetBpsBitIndex NO invalid ItemresultBps %{public}d codecId %{public}d", resultBps, codecId);
+    HILOGE("[ASCService]ScanHighestBpsBit NO invalid Item resultBps %{public}llu", resultBps);
     return 0;
 }
 
-bool ASCService::IsVidoeExist(const RawAddress &device, AudioStreamType streamType)
+bool ASCService::IsVideoExist(const RawAddress &device, AudioStreamType streamType)
 {
     if (streamType == AUDIO_STREAM_VIDEO) {
         return true;
@@ -1512,18 +1567,25 @@ bool ASCService::IsVidoeExist(const RawAddress &device, AudioStreamType streamTy
     return false;
 }
 
-uint64_t ASCService::ChooseBps(const RawAddress &device, JudgeL2HCParamStru paramIn, uint64_t& bpsRange)
+uint64_t ASCService::ChooseBps(const RawAddress &device, JudgeL2HCParamStru paramIn, uint8_t channelConf,
+    uint64_t& bpsRange)
 {
     // 耳机侧支持的编码速率
     uint64_t supportBps = GetSupportBps(device, paramIn.pointType, paramIn.codecId);
 
     // qos也要协商
     // 协议定义的Qos支持码率
-    uint64_t defineBps = GetDefineBps(device, paramIn);
+    uint64_t defineBps = GetDefineBps(device, paramIn, channelConf);
     bpsRange = (defineBps & supportBps);
+    // 码率交集为空时兜底必选档，避免bpsConf=0导致QOSM起播参数失败
+    if (bpsRange == 0) {
+        bpsRange = (channelConf == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) ? L2HC_BPS_D_320 : L2HC_BPS_S_320;
+        HILOGI("[ASCService]ChooseBps empty bpsRange, fallback mandatory bps, channelConf:%{public}d",
+            channelConf);
+    }
 
     // 起播编码速率索引，根据位图获取对应速率bit的索引
-    uint64_t resultBpsIndex = GetBpsBitIndex(device, bpsRange, paramIn.codecId, paramIn.qos);
+    uint64_t resultBpsIndex = GetBpsBitIndex(device, bpsRange, paramIn.codecId, paramIn.qos, channelConf);
 
     // 记录本次起播的信息，供下次判断是否需要低码率起播
     SetPlayRecord(GetReportAddr(device), paramIn.qos, paramIn.codecId, resultBpsIndex);
@@ -1543,60 +1605,98 @@ uint64_t ASCService::GetVoiceCallDefineBps(const RawAddress &device, NLSTK_ActmP
     return defineBps;
 }
 
-uint64_t ASCService::GetDefineBps(const RawAddress &device, const JudgeL2HCParamStru &paramIn)
+uint64_t ASCService::GetUsableSBps(const RawAddress &device, Qos qos, AudioStreamType streamType)
+{
+    bool isVendorDevice = SleRemoteDeviceAdapter::GetInstance()->IsVendorDevice(device);
+    switch (qos) {
+        case NL_SLE_QOS_1:
+        case NL_SLE_QOS_8: {
+            // 同时连接两副星闪耳机，不进2.3M/4.6M；非vendor设备，不支持4.6Mbps
+            uint64_t bps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300 : BPS_QOS1;
+            if (bps == BPS_QOS1 && !isVendorDevice) {
+                bps = BPS_QOS1_NO_4600;
+            }
+            return bps;
+        }
+        case NL_SLE_QOS_10:
+            // 同qos1双副门控(沿用原有行为:不含非vendor砍4.6M判断)
+            return (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300 : BPS_QOS1;
+        case NL_SLE_QOS_2:
+        case NL_SLE_QOS_9:
+            return BPS_QOS2;
+        case NL_SLE_QOS_4:
+            return BPS_QOS4;
+        case NL_SLE_QOS_5:
+            return BPS_QOS5;
+        case NL_SLE_QOS_7:
+            return IsVideoExist(device, streamType) ? BPS_QOS7_VIDEO : BPS_QOS7;
+        default:
+            HILOGE("[ASCService]GetUsableSBps Qos error %{public}d", qos);
+            return 0;
+    }
+}
+
+uint64_t ASCService::GetUsableDBps(const RawAddress &device, Qos qos, AudioStreamType streamType)
+{
+    bool isVendorDevice = SleRemoteDeviceAdapter::GetInstance()->IsVendorDevice(device);
+    switch (qos) {
+        case NL_SLE_QOS_1:
+        case NL_SLE_QOS_8: {
+            // 同时连接两副星闪耳机，不进2.3M/4.6M；非vendor设备，不支持4.6Mbps(与单声道门控对齐)
+            uint64_t bps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300_D : BPS_QOS1_D;
+            if (bps == BPS_QOS1_D && !isVendorDevice) {
+                bps = BPS_QOS1_NO_4600_D;
+            }
+            return bps;
+        }
+        case NL_SLE_QOS_10:
+            // 同qos1双副门控(与单声道同构,沿用原有行为:不含非vendor砍4.6M判断)
+            return (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300_D : BPS_QOS1_D;
+        case NL_SLE_QOS_2:
+            return BPS_QOS2_D;
+        case NL_SLE_QOS_4:
+            return BPS_QOS4_D;
+        case NL_SLE_QOS_5:
+            return BPS_QOS5_D;
+        case NL_SLE_QOS_7:
+            return IsVideoExist(device, streamType) ? BPS_QOS7_D_VIDEO : BPS_QOS7_D;
+        case NL_SLE_QOS_9:
+            return BPS_QOS9_D;
+        default:
+            HILOGE("[ASCService]GetUsableDBps Qos error %{public}d", qos);
+            return 0;
+    }
+}
+
+uint64_t ASCService::GetDefineBps(const RawAddress &device, const JudgeL2HCParamStru &paramIn, uint8_t channelConf)
 {
     uint64_t defineBps = 0;
-    bool isVendorDevice = SleRemoteDeviceAdapter::GetInstance()->IsVendorDevice(device);
 
-    switch (paramIn.qos) {
-        case NL_SLE_QOS_1:
-            // 同时连接两副星闪耳机，不进2.3M/4.6M
-            defineBps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300 : BPS_QOS1;
-            // 非vendor设备，不支持4.6Mbps
-            if (defineBps == BPS_QOS1 && !isVendorDevice) {
-                defineBps = BPS_QOS1_NO_4600;
-            }
-            break;
-        case NL_SLE_QOS_2:
-            defineBps = BPS_QOS2;
-            break;
-        case NL_SLE_QOS_3:
-            defineBps = GetVoiceCallDefineBps(device, paramIn.pointType);
-            break;
-        case NL_SLE_QOS_4:
-            defineBps = BPS_QOS4;
-            break;
-        case NL_SLE_QOS_5:
-            defineBps = BPS_QOS5;
-            break;
-        case NL_SLE_QOS_6:
-            defineBps = BPS_QOS6;
-            break;
-        case NL_SLE_QOS_7:
-            defineBps = IsVidoeExist(device, paramIn.streamType) ? BPS_QOS7_VIDEO : BPS_QOS7;
-            break;
-        case NL_SLE_QOS_8:
-            // 同qos1：同时连接两副星闪耳机，不进2.3M/4.6M
-            defineBps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300 : BPS_QOS1;
-            // 非vendor设备，不支持4.6Mbps
-            if (defineBps == BPS_QOS1 && !isVendorDevice) {
-                defineBps = BPS_QOS1_NO_4600;
-            }
-            break;
-        case NL_SLE_QOS_9:
-            defineBps = BPS_QOS2;
-            break;
-        case NL_SLE_QOS_10:
-            defineBps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300 : BPS_QOS1;
-            break;
-        default:
-            defineBps = 0;
-            HILOGE("[ASCService]ChooseBps Qos error %{public}s qos %{public}d",
-                GetEncryptAddr(device.GetAddress()).c_str(), paramIn.qos);
-            break;
+    // QOS_6档位当前无业务使用，保持改动前的固定码率，不随通话能力变化
+    if (paramIn.qos == NL_SLE_QOS_6) {
+        defineBps = BPS_QOS6;
+        HILOGI("[ASCService]GetDefineBps device: %{public}s, qos: %{public}d, bps: %{public}llu",
+            GetEncryptAddr(device.GetAddress()).c_str(), paramIn.qos, defineBps);
+        return defineBps;
     }
-    HILOGI("[ASCService]GetDefineBps device: %{public}s, isVendor: %{public}d, qos: %{public}d, bps: %{public}ld",
-        GetEncryptAddr(device.GetAddress()).c_str(), isVendorDevice, paramIn.qos, defineBps);
+
+    // 通话按访问点区分上下行档位
+    if (IsVoiceCallService(paramIn.qos)) {
+        defineBps = GetVoiceCallDefineBps(device, paramIn.pointType);
+        HILOGI("[ASCService]GetDefineBps device: %{public}s, qos: %{public}d, bps: %{public}llu",
+            GetEncryptAddr(device.GetAddress()).c_str(), paramIn.qos, defineBps);
+        return defineBps;
+    }
+
+    // 媒体按照单双声道映射不同的码率档位
+    if (channelConf == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) {
+        defineBps = GetUsableDBps(device, paramIn.qos, paramIn.streamType);
+    } else {
+        defineBps = GetUsableSBps(device, paramIn.qos, paramIn.streamType);
+    }
+
+    HILOGI("[ASCService]GetDefineBps device: %{public}s, qos: %{public}d, bps: %{public}llu",
+        GetEncryptAddr(device.GetAddress()).c_str(), paramIn.qos, defineBps);
     return defineBps;
 }
 
@@ -1668,9 +1768,12 @@ bool ASCService::IsStartAtLowBps(const ASCPlayRecord &formerPlayRecord, Qos qos)
     time_t timeStamp = time(nullptr);
     bool musicQos = (qos == NL_SLE_QOS_1 || qos == NL_SLE_QOS_4 || qos == NL_SLE_QOS_7 || qos == NL_SLE_QOS_8 ||
                     qos == NL_SLE_QOS_10);
+    // 单声道(bit0~13)与双声道(bit22~33)位域不重叠,低码率阈值各按本族低两档判断
+    bool isLowBps = (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_S_160_BIT) ||
+        ((formerPlayRecord_.autoRateBpsBit >= L2HC_BPS_D_96_BIT) &&
+        (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_D_320_BIT));
     return (musicQos && (timeStamp >= formerPlayRecord_.timeStamp) &&
-            (timeStamp <= formerPlayRecord_.timeStamp + ASC_FORMER_RECORD_VALID_SECOND) &&
-            (formerPlayRecord_.autoRateBpsBit <= L2HC_BPS_S_160_BIT));
+            (timeStamp <= formerPlayRecord_.timeStamp + ASC_FORMER_RECORD_VALID_SECOND) && isLowBps);
 }
 
 AscCodecIdKey ASCService::SelectPeerCodecIdInMedia(const RawAddress &device, uint8_t comm)
@@ -1826,9 +1929,9 @@ uint8_t ASCService::GetPeerCodecBitDepthCap(const RawAddress &device, AscCodecId
     return bitDepth;
 }
 
-uint8_t ASCService::GetPeerCodecChannelCap(const RawAddress &device, AscCodecIdKey inCodec)
+uint16_t ASCService::GetPeerCodecChannelCap(const RawAddress &device, AscCodecIdKey inCodec)
 {
-    uint8_t channel = 0;
+    uint16_t channel = 0;
     // 从保存的音频属性读取
     const std::vector<AscProp>& properties = GetPropertyList(device);
     for (const AscProp& prop : properties) {
@@ -1932,16 +2035,33 @@ uint8_t ASCService::SelectCodecBitDepthPolicy(const RawAddress &device, AscCodec
 
 uint8_t ASCService::SelectCodecChannelPolicy(const RawAddress &device, AscCodecIdKey codec, JudgeL2HCParamStru paramIn)
 {
-    uint8_t peerChannel = GetPeerCodecChannelCap(device, codec);
+    // 测试用声道参数：-1按能力协商；ASC_CHANNEL_SINGLE强制单声道；ASC_CHANNEL_DOUBLE强制双声道
+    int param = OHOS::system::GetIntParameter("persist.config.nearlink.audiochannel", -1);
+    if (IsMediaService(paramIn.qos) && (param > 0)) {
+        if ((param != static_cast<int>(ASC_CHANNEL_SINGLE)) && (param != static_cast<int>(ASC_CHANNEL_DOUBLE))) {
+            // 超出声道取值域的参数不生效，回退能力协商，避免截断回绕成合法声道
+            HILOGW("[ASCService] audiochannel param %{public}d invalid, fallback to negotiation", param);
+        } else {
+            HILOGI("[ASCService] audiochannel param %{public}d qos %{public}d", param, paramIn.qos);
+            return static_cast<uint8_t>(param);
+        }
+    }
+    uint16_t peerChannel = GetPeerCodecChannelCap(device, codec);
     uint8_t localChannel = GetLocalCodecChannelCap(codec);
-    uint8_t channel = (peerChannel & localChannel);
+    uint16_t channel = (peerChannel & localChannel);
     HILOGI("[ASCService] dev%{public}s, peerCh:%{public}d, localCh:%{public}d, ch:%{public}d",
         GetEncryptAddr(device.GetAddress()).c_str(), peerChannel, localChannel, channel);
-    // 当前默认优先单声道
-    if ((channel & (ASC_CHANNEL_SINGLE)) != 0) {
-        return static_cast<uint8_t>(ASC_CHANNEL_SINGLE);
+    if ((channel & (ASC_CHANNEL_DOUBLE)) != 0) {
+        // 仅一个设备时启用立体声：未加入合作集(0)与组内仅一个成员(1)均满足；
+        // 组内多设备无法保证同步播放，成员数查询失败时按不可靠处理回退单声道
+        int coSetMemberCnt = GetCoSetMemberCnt(device);
+        if ((coSetMemberCnt > 1) || (coSetMemberCnt == COSET_MEMBER_CNT_QUERY_FAILED)) {
+            HILOGI("[ASCService] coSet member cnt:%{public}d, fallback to single", coSetMemberCnt);
+            return static_cast<uint8_t>(ASC_CHANNEL_SINGLE);
+        }
+        return static_cast<uint8_t>(ASC_CHANNEL_DOUBLE);
     }
-    return static_cast<uint8_t>(ASC_CHANNEL_DOUBLE);
+    return static_cast<uint8_t>(ASC_CHANNEL_SINGLE);
 }
 
 uint8_t ASCService::SelectCodecSampleRatePolicyInDualRec(AscCodecIdKey codec, uint16_t peerSampleRate)
@@ -1998,7 +2118,7 @@ void ASCService::SetPeerCodecParamConfig(const RawAddress &device, AscCodecIdKey
     // 帧长模式
     l2hcParam.frameConf = ASC_L2HC_FRAME_10MS;
     // 起播码率/码率范围
-    l2hcParam.bpsConf = ChooseBps(device, paramIn, l2hcParam.bpsRange);
+    l2hcParam.bpsConf = ChooseBps(device, paramIn, l2hcParam.channelConf, l2hcParam.bpsRange);
     HILOGI("[ASCService]dev:%{public}s,codecId:%{public}d,companyId:%{public}d, version:%{public}d"
         "vendorId:%{public}d,rate:%{public}d,depth:%{public}d,channel:%{public}d,frame:%{public}d,bps:%{public}d",
         GetEncryptAddr(device.GetAddress()).c_str(), codec.codecId, codec.companyId, codec.vendorId, codec.version,
@@ -2813,7 +2933,7 @@ bool ASCService::GetAutoRateBps(const RawAddress &device, uint16_t& autoRateBps)
     return false;
 }
 
-void ASCService::SetAutoRateBps(const RawAddress &device, uint16_t autoRateBps)
+void ASCService::SetAutoRateBps(const RawAddress &device, uint16_t autoRateBps, uint8_t channelConf)
 {
     HILOGI("[ASCService]SetAutoRateBps in %{public}s autoRateBps %{public}d",
         GetEncryptAddr(device.GetAddress()).c_str(), autoRateBps);
@@ -2824,7 +2944,7 @@ void ASCService::SetAutoRateBps(const RawAddress &device, uint16_t autoRateBps)
         return;
     }
     if (device == formerPlayRecord_.addr && autoRateBps > 0) {
-        formerPlayRecord_.autoRateBpsBit = ASCUtils::GetBpsBitIndexByBps(autoRateBps);
+        formerPlayRecord_.autoRateBpsBit = ASCUtils::GetBpsBitIndexByBps(autoRateBps, channelConf);
         HILOGI("[ASCService]SetAutoRateBps to formerPlayRecord");
     }
 
@@ -4742,6 +4862,7 @@ static void StackBitrateCbk(NLSTK_ActmBitrateChange_S *bitrate)
     event.ascBitrate_.labelId = bitrate->labelId;
     event.ascBitrate_.downBitrate = bitrate->downBitrate;
     event.ascBitrate_.upBitrate = bitrate->upBitrate;
+    event.ascBitrate_.channelMode = bitrate->channelMode;
     event.ascBitrate_.qosIndex = bitrate->qosIndex;
     event.ascBitrate_.qosLevel = bitrate->qosLevel;
     event.ascBitrate_.dutyCycle = bitrate->dutyCycle;
@@ -5215,7 +5336,7 @@ void ASCService::UpdateLocalDspBitrate(const AscBitrateChange& ascBitrate)
         ASCState state = GetASCStatus(info.addr_);
         if (info.state_ == static_cast<uint8_t>(CdsmConnectState::CONNECTED) &&
             (IsStarted(state) || IsAddDataPathState(state))) {
-            SetAutoRateBps(info.addr_, ascBitrate.downBitrate);
+            SetAutoRateBps(info.addr_, ascBitrate.downBitrate, ascBitrate.channelMode);
         }
     }
     // 通话升码率，通知dsp则流程结束
