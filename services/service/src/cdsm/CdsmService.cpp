@@ -277,7 +277,7 @@ void CdsmService::StartUp()
     // 服务在通话期间启用时，从ASC补齐当前快照，避免等待下一次CallFlag变化。
     ASCService *ascService = ASCService::GetService();
     if (ascService != nullptr) {
-        isCalling_ = ascService->GetIsCallingFlag();
+        isCalling_ = ascService->IsCalling();
     }
     GetContext()->OnEnable(PROFILE_NAME_CDSM, true);
     isStarted_.store(true);

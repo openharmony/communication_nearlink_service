@@ -136,6 +136,19 @@ uint32_t CdsmAdvAdapterStart(CdsmCoopSet_S *set)
     return NLSTK_DevdStartAdv(&params);
 }
 
+uint32_t CdsmAdvAdapterDisable(uint8_t handle)
+{
+    NLSTK_DevdSetAdvEnable_S advEnable = {.advHandle = handle, .enable = 0};
+    CP_LOG_INFO("[CDSM] submit invite adv disable, handle: %u", handle);
+    return NLSTK_DevdEnableAdv(&advEnable);
+}
+
+uint32_t CdsmAdvAdapterRemove(uint8_t handle)
+{
+    CP_LOG_INFO("[CDSM] submit invite adv remove, handle: %u", handle);
+    return NLSTK_DevdRemoveAdv(&handle);
+}
+
 static void CdsmAdvAdapterEventTask(void *arg)
 {
     NLSTK_DevdAdvCbkParam_S *param = arg;
