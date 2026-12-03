@@ -52,6 +52,13 @@ int32_t ConvertMcpKeyToEvt(uint8_t key)
 }
 } // namespace
 
+/* 分流定向控制结果：kHandled=已定向处理 kSkipped=无需控制跳过 kFallback=回退原路径 */
+enum class TargetedControlResult {
+    kFallback,
+    kHandled,
+    kSkipped,
+};
+
 struct McpServerServiceManager::impl : public std::enable_shared_from_this<McpServerServiceManager::impl>{
 public:
     /* 初始化 */
@@ -60,8 +67,8 @@ public:
     void InitMediaListener();
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
-    /* 分流定向控制：仅分流态生效，非分流回退原路径。0=已定向处理 1=无需控制(跳过) -1=回退原路径 */
-    int32_t SendTargetedControlCommand(const RawAddress &device, uint8_t key);
+    /* 分流定向控制：仅分流态生效，非分流回退原路径。kHandled=已处理 kSkipped=跳过 kFallback=回退 */
+    TargetedControlResult SendTargetedControlCommand(const RawAddress &device, uint8_t key);
 
     /* AVSession相关回调处理 */
     void OnSessionRelease(const AVSession::AVSessionDescriptor &descriptor);
@@ -547,20 +554,21 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
     }
 }
 
-int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
+TargetedControlResult McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device,
+    uint8_t key)
 {
     auto cmdIter = mcpToAvCommandMap_.find(key);
     if (cmdIter == mcpToAvCommandMap_.end()) {
-        return -1; // 非媒体控制按键：维持现网行为
+        return TargetedControlResult::kFallback; // 非媒体控制按键：维持现网行为
     }
     if (getAscProfileFunc_ == nullptr) {
         HILOGW("[McpServer]getAscProfileFunc_ is null");
-        return -1;
+        return TargetedControlResult::kFallback;
     }
     ProfileASC *ascService = getAscProfileFunc_();
     if (ascService == nullptr) {
         HILOGW("[McpServer]Get ascService error!");
-        return -1;
+        return TargetedControlResult::kFallback;
     }
     const int32_t cmd = cmdIter->second;
     // 仅分流态定向：全部按键走 ForUid；非分流保持现网 SendSystemAVKeyEvent 语义
@@ -570,11 +578,11 @@ int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddre
     if (!ascService->GetDevicePlaybackInfo(device, playbackInfo)) {
         // 查询失败属基础设施故障，回退原路径
         HILOGI("[McpServer]query device playback info fail, fallback");
-        return -1;
+        return TargetedControlResult::kFallback;
     }
     if (!playbackInfo.isSplitCastMode) {
         // 非分流场景：保持现网路径
-        return -1;
+        return TargetedControlResult::kFallback;
     }
     // 停流键只停正在出声的应用；其余键优先控正在出声的应用，本设备无在播应用时才用暂停列表恢复
     const std::vector<int32_t> &uids = (isStopFlow || !playbackInfo.playingUids.empty())
@@ -582,7 +590,7 @@ int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddre
     if (uids.empty()) {
         // 停流键无可停对象（含分流目标在其他设备的场景）跳过而非回退；其它键回退保可用
         HILOGI("[McpServer]no target uid on this device, isStopFlow=%{public}d", isStopFlow ? 1 : 0);
-        return isStopFlow ? 1 : -1;
+        return isStopFlow ? TargetedControlResult::kSkipped : TargetedControlResult::kFallback;
     }
     AVSession::AVControlCommand command;
     command.SetCommand(cmd);
@@ -591,13 +599,13 @@ int32_t McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddre
         "uidSize=%{public}zu ret=%{public}d",
         cmd, playbackInfo.isSplitCastMode ? 1 : 0, uids.size(), ret);
     if (ret == AVSession::AVSESSION_SUCCESS) {
-        return 0;
+        return TargetedControlResult::kHandled;
     }
     if (ret == AVSession::ERR_SESSION_NOT_EXIST) {
         // 目标应用无前台会话：没有可控制对象，跳过而非误控其他设备上的TopSession
-        return 1;
+        return TargetedControlResult::kSkipped;
     }
-    return -1; // IPC/权限/频控等故障：回退原路径保底
+    return TargetedControlResult::kFallback; // IPC/权限/频控等故障：回退原路径保底
 }
 
 std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent(const RawAddress &device,
@@ -645,9 +653,10 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     }
     // 分流定向控制：仅分流态生效，非分流直接走下方原路径；
     // 已处理/无需控制即收尾，其余情形（非分流、故障）走下方原路径
-    int32_t targetedRet = SendTargetedControlCommand(device, key);
-    if (targetedRet >= 0) {
-        HILOGI("[McpServer]targeted control ret=%{public}d (0=handled, 1=skip)", targetedRet);
+    TargetedControlResult targetedRet = SendTargetedControlCommand(device, key);
+    if (targetedRet != TargetedControlResult::kFallback) {
+        HILOGI("[McpServer]targeted control %{public}s",
+            targetedRet == TargetedControlResult::kHandled ? "handled" : "skip");
         WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
