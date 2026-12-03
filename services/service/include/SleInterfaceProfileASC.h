@@ -95,9 +95,9 @@ public:
     virtual void OnDeleteSleVirtualAudioDevice(const NearlinkRawAddress &device);
 };
 
-/* 设备播放快照：一次音频框架快照内的流状态、设备分布与本设备在播应用 */
+/* 设备播放快照：一次音频框架快照内本设备相关流的在播/活跃应用与分流标记 */
 struct SleDevicePlaybackInfo {
-    bool isSplitCastMode = false;      // 本设备活跃流由音频框架分流路由承载（分流态）
+    bool isSplitCastMode = false;      // 本设备存在活跃流且至少一条带音频框架分流标记（分流态）
     std::vector<int32_t> playingUids;  // 本设备 RENDERER_RUNNING 流 uid（去重升序）
     std::vector<int32_t> activeUids;   // 本设备 RUNNING/PAUSED 流 uid（去重升序）
 };
@@ -187,8 +187,9 @@ public:
 
     /**
      * @brief 查询该星闪设备上的播放快照（音频框架实时快照，一次拉取）。
-     *        分流态按"本设备有活跃流且同时存在其它输出设备的活跃流"推导。
-     * @param info 输出：分流标志、本设备在播/活跃应用uid列表
+     *        分流态按"本设备存在 RUNNING/PAUSED 活跃流，且至少一条活跃流带音频框架下发的
+     *        outputDeviceInfo.isSplitDevice_ 分流标记"判定。
+     * @param info 输出：分流标志、本设备在播(RUNNING)/活跃(RUNNING∪PAUSED)应用uid列表
      * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无活跃流）
      */
     virtual bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) = 0;
