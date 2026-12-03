@@ -16,7 +16,9 @@
 #include "SleRemoteDeviceAdapter.h"
 #include "IRemoteDeviceQuery.h"
 #include "log.h"
+#include <map>
 #include <set>
+#include <string>
 
 namespace OHOS {
 namespace Nearlink {
@@ -24,6 +26,20 @@ namespace {
     std::set<std::string> g_mockVendorAudioAddr;
     std::set<std::string> g_mockVendorBusinessTypeAddr;
     int g_mockSetPeerDeviceTypeCount = 0;
+    // 按（地址, 能力索引）注入对端厂商能力；默认空表与真实现"无对端能力"行为一致
+    std::map<std::string, bool> g_mockManuAbilityMap;
+}
+
+void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled)
+{
+    HILOGI("[SleRemoteDeviceAdapter Mocker] SetMockManuAbility addr:%{public}s index:%{public}u enabled:%{public}d",
+        addr.c_str(), index, enabled);
+    g_mockManuAbilityMap[addr + "#" + std::to_string(index)] = enabled;
+}
+
+void ClearMockManuAbility()
+{
+    g_mockManuAbilityMap.clear();
 }
 
 void SetMockVendorAudioDevice(const std::string &addr)
@@ -325,8 +341,10 @@ void SleRemoteDeviceAdapter::UpdateDeviceManufacturerAbility(
 
 bool SleRemoteDeviceAdapter::GetManufacturerAbility(const RawAddress &rawAddr, uint8_t ability)
 {
-    HILOGI("[SleRemoteDeviceAdapter Mocker] GetManufacturerAbility addr:%{public}s", rawAddr.GetAddress().c_str());
-    return false;
+    HILOGI("[SleRemoteDeviceAdapter Mocker] GetManufacturerAbility addr:%{public}s ability:%{public}u",
+        rawAddr.GetAddress().c_str(), ability);
+    auto it = g_mockManuAbilityMap.find(rawAddr.GetAddress() + "#" + std::to_string(ability));
+    return (it != g_mockManuAbilityMap.end()) && it->second;
 }
 
 int SleRemoteDeviceAdapter::GetNotPairNoneCnt(const RawAddress &device)

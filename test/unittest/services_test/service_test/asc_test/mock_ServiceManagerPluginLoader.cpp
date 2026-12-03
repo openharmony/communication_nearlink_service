@@ -25,6 +25,15 @@
 
 namespace OHOS {
 namespace Nearlink {
+namespace {
+    // 长距通话链用例经 SetMockLocalFrameFourAbility 打开；默认 false 保持既有套件行为
+    bool g_mockLocalFrameFourAbility = false;
+}
+
+void SetMockLocalFrameFourAbility(bool isSupport)
+{
+    g_mockLocalFrameFourAbility = isSupport;
+}
 
 __attribute__((visibility("hidden")))
 ServiceManagerPluginLoader::ServiceManagerPluginLoader()
@@ -153,7 +162,9 @@ void ServiceManagerPluginLoader::RegisterCallbackExt(RegisterCallbackModule modu
 {}
 
 void ServiceManagerPluginLoader::GetLocalVocieCallFrameFourAbility(bool &isSupport)
-{}
+{
+    isSupport = g_mockLocalFrameFourAbility;
+}
 
 void ServiceManagerPluginLoader::SetConnFrameType4Subrate(const RawAddress &device)
 {}
