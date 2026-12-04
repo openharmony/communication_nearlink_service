@@ -122,7 +122,13 @@ public:
 
     virtual void TwsDisableWearDetection(const RawAddress &devAddr) = 0;
 
+    /* 清除单耳佩戴学习结果（解除配对时调用） */
+    virtual void TwsClearSingleWearLearn(const RawAddress &devAddr) = 0;
+
     virtual bool TwsIsDeviceWearing(const RawAddress &devAddr) = 0;
+
+    /* 查询是否已学为单耳佩戴模式 */
+    virtual bool TwsIsSingleEarMode(const RawAddress &devAddr) = 0;
 
     virtual int TwsGetWearDetectionState(const RawAddress &devAddr) = 0;
 

@@ -120,9 +120,27 @@ void TwsService::TwsEnableWearDetection(const RawAddress &devAddr)
 void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
 {}
 
+void TwsService::TwsClearSingleWearLearn(const RawAddress &devAddr)
+{}
+
 bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
 {
     return true;
+}
+
+namespace {
+bool g_mockSingleEarMode = false;
+}
+
+void SetMockTwsSingleEarMode(bool enabled)
+{
+    HILOGI("[TwsService Mocker]:single ear mode = %{public}d", enabled);
+    g_mockSingleEarMode = enabled;
+}
+
+bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
+{
+    return g_mockSingleEarMode;
 }
 
 int TwsService::TwsGetWearDetectionState(const RawAddress &devAddr)

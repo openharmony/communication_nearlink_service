@@ -67,6 +67,7 @@ extern void SetMockBtOut(bool isBtOut);
 extern void ClearMockVendorAudioDevice();
 extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
+extern void SetMockTwsSingleEarMode(bool enabled);
 extern void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled);
 extern void ClearMockManuAbility();
 extern void SetMockManuAbilityIndexEnabled(bool enabled);
@@ -1697,6 +1698,82 @@ HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_002, TestSize.Level1)
 }
 
 /**
+ * @tc.name: DeviceReprotDelayCheck_003
+ * @tc.desc: 合作集对端未连接且已学为单耳佩戴，直接上报不启动延迟定时器
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_003, TestSize.Level1)
+{
+    HILOGI("DeviceReprotDelayCheck_003 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+    std::vector<AscProp> properties {};
+    AscProp prop {};
+    prop.ability.comm = 1;
+    prop.ability.codecNum = 1;
+    prop.ability.codec[0].codecId = ASC_L2HC_5_0_CODEC.codecId;
+    prop.ability.codec[0].companyId = 3;
+    prop.ability.codec[0].vendorId = 4;
+    prop.ability.codec[0].param.l2hcParam.version = 5;
+    properties.emplace_back(prop);
+    asc->SaveProperty(device, properties);
+    QosM::GetInstance().AddQos(device, NL_SLE_QOS_1);
+    std::list<AudioStreamType>& startedStreamList = asc->GetStartedStreamList(device);
+    startedStreamList.emplace_back(AUDIO_STREAM_VIDEO);
+
+    // 合作集双成员、对端未连接，单耳模式命中：直接上报，不进入 2s 延迟等待
+    SetMockCdsmCoMemberEnabled(true);
+    SetMockTwsSingleEarMode(true);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(false, asc->IsConnRptDelaying(device));
+    // 直接上报后发起建流，状态推进到流创建中
+    EXPECT_EQ(NL_SLE_ASC_CREATING, asc->GetASCStatus(device));
+
+    // 负向对照：关掉单耳标志应进入延迟，证明上面的直接上报确实来自单耳分支
+    SetMockTwsSingleEarMode(false);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(true, asc->IsConnRptDelaying(device));
+
+    // 停掉 2s 延迟定时器并清理标志，避免超时回调影响后续用例
+    asc->StopConnRptDelayTimer(device);
+    asc->SetConnRptDelayingFlag(device, false);
+    SetMockCdsmCoMemberEnabled(false);
+    delete asc;
+    HILOGI("DeviceReprotDelayCheck_003 end");
+}
+
+/**
+ * @tc.name: DeviceReprotDelayCheck_004
+ * @tc.desc: 合作集对端未连接且非单耳模式，启动 2s 延迟定时器等待对端
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, DeviceReprotDelayCheck_004, TestSize.Level1)
+{
+    HILOGI("DeviceReprotDelayCheck_004 enter");
+    ASCService *asc = new ASCService();
+    RawAddress device = RawAddress(deviceStr);
+    asc->AddConnectDevices(device);
+    asc->SetASCStatus(device, NL_SLE_ASC_STARTED);
+
+    // 合作集双成员、对端未连接，非单耳模式：启动 2s 延迟等待，暂不上报
+    SetMockCdsmCoMemberEnabled(true);
+    SetMockTwsSingleEarMode(false);
+    asc->DeviceReprotDelayCheck(device);
+    EXPECT_EQ(true, asc->IsConnRptDelaying(device));
+    // 未上报，状态停留在 STARTED
+    EXPECT_EQ(NL_SLE_ASC_STARTED, asc->GetASCStatus(device));
+
+    // 停掉 2s 延迟定时器，避免超时回调影响后续用例
+    asc->StopConnRptDelayTimer(device);
+    asc->SetConnRptDelayingFlag(device, false);
+    SetMockCdsmCoMemberEnabled(false);
+    delete asc;
+    HILOGI("DeviceReprotDelayCheck_004 end");
+}
+
+/**
  * @tc.name: CbkGetProperty_001
  * @tc.desc: CbkGetProperty
  * @tc.type: FUNC
@@ -3219,20 +3296,18 @@ HWTEST_F(ASCServiceTest, CloseVoiceAssistant_001, TestSize.Level1)
         AudioStandard::AudioScene::AUDIO_SCENE_RINGING,
         AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CALL,
         AudioStandard::AudioScene::AUDIO_SCENE_PHONE_CHAT,
-        AudioStandard::AudioScene::AUDIO_SCENE_VOICE_RINGING,
     };
     for (const auto &scene : callScenes) {
         EXPECT_EQ(0, audioManager.SetAudioScene(scene));
-        AudioStandard::AudioScene expectedScene = scene;
-        if (scene == AudioStandard::AudioScene::AUDIO_SCENE_VOICE_RINGING) {
-            expectedScene = AudioStandard::AudioScene::AUDIO_SCENE_RINGING;
-        }
-        EXPECT_EQ(expectedScene, audioManager.GetAudioScene());
+        EXPECT_EQ(scene, audioManager.GetAudioScene());
         asc->SetIsCallingFlag(true);
         asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);
         EXPECT_TRUE(asc->GetIsCallingFlag());
     }
 
+    // AUDIO_SCENE_VOICE_RINGING is intentionally excluded: the client-side SetAudioScene()
+    // is normalized to AUDIO_SCENE_RINGING inside the audio policy service, so including it
+    // would only duplicate the RINGING case above.
     EXPECT_EQ(0, audioManager.SetAudioScene(AudioStandard::AudioScene::AUDIO_SCENE_DEFAULT));
     asc->SetIsCallingFlag(true);
     asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);

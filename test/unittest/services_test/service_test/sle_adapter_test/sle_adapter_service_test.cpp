@@ -2804,7 +2804,9 @@ public:
     void TwsGetDeviceWearStatus(const RawAddress &, TwsDevWearStatus &) override {}
     void TwsEnableWearDetection(const RawAddress &) override {}
     void TwsDisableWearDetection(const RawAddress &) override {}
+    void TwsClearSingleWearLearn(const RawAddress &) override {}
     bool TwsIsDeviceWearing(const RawAddress &) override { return false; }
+    bool TwsIsSingleEarMode(const RawAddress &) override { return false; }
     int TwsGetWearDetectionState(const RawAddress &) override { return 0; }
     void GetTwsAudioDelay(const RawAddress &, uint32_t &) override {}
     void TwsUpdateDeviceDefaultRole(const RawAddress &devAddr, const uint8_t roleType) override

@@ -1113,6 +1113,12 @@ bool SleAdapter::RemoveAllPairsTask()
     if (!removeDevices.empty()) {
         SleConfig::GetInstance().Save();
         SleServiceManager::GetInstance()->OnPairDevicesRemoved(SleTransport::ADAPTER_SLE, removeDevices);
+        ProfileTws *twsService = static_cast<ProfileTws *>(
+            SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_TWS));
+        NL_CHECK_RETURN_RET(twsService, true, "[SleAdapter] tws service is nullptr");
+        for (const auto &device : removeDevices) {
+            twsService->TwsClearSingleWearLearn(device);
+        }
     }
     return true;
 }
@@ -2310,6 +2316,10 @@ void SleAdapter::CancelPairCompleteInner(const RawAddress &device) const
     adapterProperties_->RemovePeripheralDevice(device.GetAddress());
     SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(device);
     ClearDeviceManufacturerAbility(device);
+    ProfileTws *twsService = static_cast<ProfileTws *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_TWS));
+    NL_CHECK_RETURN(twsService, "[SleAdapter] tws service is nullptr");
+    twsService->TwsClearSingleWearLearn(device);
 }
 
 void SleAdapter::PairComplete(const RawAddress &device, const int status) const

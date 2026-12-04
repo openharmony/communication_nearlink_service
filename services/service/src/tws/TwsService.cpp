@@ -53,6 +53,8 @@ constexpr uint32_t AUDIO_DELAY_MS = 400;
 constexpr int TWS_HANG_UP_DEFAULT_VALUE = -1;
 constexpr int64_t AFTER_HANG_UP_SHOW_CAPSULE_TIME_DIFF_MS = 1500; /* 单位:毫秒 */
 constexpr uint8_t SLE_PROFILE_STATE_CONNECTED = 1;                /* 服务状态：已连接 */
+constexpr int64_t MS_PER_SEC = 1000;                              /* 每秒毫秒数 */
+constexpr int64_t NS_PER_MS = 1000000;                            /* 每毫秒纳秒数 */
 }  // namespace
 
 uint8_t TwsService::GetScenesFromQoS(uint8_t qosId)
@@ -281,6 +283,7 @@ void TwsService::ShutDown()
     twsClientDatas_.Clear();
     pauseRecordMap_.Clear();
     twsDevWearStatus_.Clear();
+    singleWearLearnMap_.Clear();
     msgCache_.Clear();
 
     GetContext()->OnDisable(PROFILE_NAME_TWS, true);
@@ -322,6 +325,15 @@ void TwsService::PauseRecordProcessWhenDisconnect(const RawAddress &device)
     pauseRecordMap_.Erase(device.GetAddress());
     twsDevWearStatus_.Erase(device.GetAddress());
     hangUpRecord_.Erase(device.GetAddress());
+    // 断开视为单耳会话边界：结算已戴时长，兜住入盒时不上报佩戴状态的场景
+    int64_t now = GetBootTimeMs();
+    singleWearLearnMap_.GetValueAndOpt(device.GetAddress(), [now](std::string, SingleWearLearnInfo &info) {
+        if (info.singleWearStartTime <= 0 || now <= info.singleWearStartTime) {
+            return;
+        }
+        info.accumulatedMs += now - info.singleWearStartTime;
+        info.singleWearStartTime = 0;
+    });
 }
 
 void TwsService::ResetStreamState(std::vector<NearlinkCdsmInfo> &cdsmInfo)
@@ -1221,6 +1233,35 @@ void TwsService::TwsGetDeviceWearStatus(const RawAddress &devAddr, TwsDevWearSta
     }
 }
 
+/* 查询是否已学为单耳佩戴：单耳状态持续超过确认窗口即学成，之后入盒/摘下都保留 */
+bool TwsService::TwsIsSingleEarMode(const RawAddress &devAddr)
+{
+    RawAddress reportAddr = GetReportAddr(devAddr);
+    bool isSingleEar = false;
+    // 在 map 锁内完成“判定到期 + 置学成”的读改写，避免与 TWS 线程的清除动作相互覆盖
+    singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+        [this, &isSingleEar](std::string, SingleWearLearnInfo &info) {
+            if (info.learned) {
+                isSingleEar = true;
+                return;
+            }
+            int64_t now = GetBootTimeMs();
+            int64_t elapsed = info.accumulatedMs;
+            if (info.singleWearStartTime > 0 && now > info.singleWearStartTime) {
+                // 进行中的单耳会话也计入累计窗口
+                elapsed += now - info.singleWearStartTime;
+            }
+            if (elapsed < SINGLE_WEAR_CONFIRM_MS) {
+                return;
+            }
+            info.learned = true;
+            isSingleEar = true;
+        });
+    HILOGI("[Tws Service]:single ear mode query, addr:%{public}s, isSingleEar:%{public}d",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str(), isSingleEar);
+    return isSingleEar;
+}
+
 void TwsService::UpdateDeviceWearState(const RawAddress &devAddr, const TwsWearStateData &wearData)
 {
     RawAddress reportAddr = GetReportAddr(devAddr);
@@ -1238,6 +1279,7 @@ void TwsService::UpdateDeviceWearState(const RawAddress &devAddr, const TwsWearS
 
     // Wear Detection States
     int supportStates = TwsGetWearDetectionState(reportAddr);
+    UpdateSingleWearLearnState(reportAddr, wearStatus, supportStates);
     bool isActiveDevWill = false;
     bool isActiveDevNow = false;
     switch (supportStates) {
@@ -1472,6 +1514,71 @@ int64_t TwsService::GetTimeStamp()
         .count();
 }
 
+int64_t TwsService::GetBootTimeMs()
+{
+    struct timespec ts;
+    NL_CHECK_RETURN_RET(clock_gettime(CLOCK_BOOTTIME, &ts) == 0, 0, "[Tws Service]get boot time failed");
+    return static_cast<int64_t>(ts.tv_sec) * MS_PER_SEC + ts.tv_nsec / NS_PER_MS;
+}
+
+bool TwsService::IsDualWear(const TwsDevWearStatus &status)
+{
+    return status.leftStatus == static_cast<uint8_t>(TwsWearDetect::WORN) &&
+        status.rightStatus == static_cast<uint8_t>(TwsWearDetect::WORN);
+}
+
+bool TwsService::IsSingleWear(const TwsDevWearStatus &status)
+{
+    /* 恰好一只为 WORN 才算单耳，双耳用 != 排除 */
+    return (status.leftStatus == static_cast<uint8_t>(TwsWearDetect::WORN)) !=
+        (status.rightStatus == static_cast<uint8_t>(TwsWearDetect::WORN));
+}
+
+bool TwsService::IsNotWear(const TwsDevWearStatus &status)
+{
+    /* 两只都明确未佩戴才算入盒/双耳摘下，未知状态不结算 */
+    return status.leftStatus == static_cast<uint8_t>(TwsWearDetect::NOT_WORN) &&
+        status.rightStatus == static_cast<uint8_t>(TwsWearDetect::NOT_WORN);
+}
+
+void TwsService::UpdateSingleWearLearnState(const RawAddress &reportAddr, const TwsDevWearStatus &current,
+    int supportStates)
+{
+    if (supportStates == static_cast<int>(TwsWearDetectSupport::SUPPORT_OFF)) {
+        // 佩戴检测已关闭：不学习，并清掉历史学习结果，重新打开后从零开始
+        HILOGD("[Tws Service]:wear detection off, clear single wear learn, addr:%{public}s",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str());
+        singleWearLearnMap_.Erase(reportAddr.GetAddress());
+        return;
+    }
+
+    bool learned = false;
+    // 先确保条目存在（已存在则不动）：清除动作若落在此后，状态处理会读空跳过，不会出现“清除之后又被重建”的残留
+    singleWearLearnMap_.Insert(reportAddr.GetAddress(), SingleWearLearnInfo {});
+    singleWearLearnMap_.GetValueAndOpt(reportAddr.GetAddress(),
+        [this, &current, &learned](std::string, SingleWearLearnInfo &info) {
+            if (IsDualWear(current)) {
+                // 第二只上报到达，双耳成立：立即清单耳计时与累计，并清除学习结果
+                info.singleWearStartTime = 0;
+                info.accumulatedMs = 0;
+                info.learned = false;
+            } else if (IsSingleWear(current) && info.singleWearStartTime == 0) {
+                // 只在没有计时时记起始时间：单耳重复上报不刷新，保证确认窗口能到期
+                info.singleWearStartTime = GetBootTimeMs();
+            } else if (IsNotWear(current) && info.singleWearStartTime > 0) {
+                // 入盒/双耳摘下：本次单耳时长并入累计，起点清零，非佩戴时长不再计入窗口
+                int64_t now = GetBootTimeMs();
+                if (now > info.singleWearStartTime) {
+                    info.accumulatedMs += now - info.singleWearStartTime;
+                }
+                info.singleWearStartTime = 0;
+            }
+            learned = info.learned;
+        });
+    HILOGI("[Tws Service]:single wear learn updated, addr:%{public}s, learned:%{public}d",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str(), learned);
+}
+
 bool TwsService::IsActiveDeviceNow(const RawAddress &devAddr)
 {
     bool isActiveDevNow = true;
@@ -1644,6 +1751,8 @@ void TwsService::TwsEnableWearDetection(const RawAddress &devAddr)
 void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
 {
     HILOGI("[Tws Service]:TwsDisableWearDetection, addr:%{public}s", GetEncryptAddr(devAddr.GetAddress()).c_str());
+    // 关闭佩戴检测后清理单耳学习结果
+    singleWearLearnMap_.Erase(GetReportAddr(devAddr).GetAddress());
     if (TwsGetWearDetectionState(devAddr) == static_cast<int>(TwsWearDetectSupport::SUPPORT_OFF)) {
         HILOGI("[Tws Service]:TwsDisableWearDetection unsupported change");
         return;
@@ -1657,6 +1766,13 @@ void TwsService::TwsDisableWearDetection(const RawAddress &devAddr)
 
     RawAddress primaryAddr = GetPrimaryAddr(devAddr);
     NotifyAudioDeviceAction(primaryAddr, static_cast<int>(UpdateOutputStackAction::ACTION_DISABLE_WEAR_DETECTION));
+}
+
+void TwsService::TwsClearSingleWearLearn(const RawAddress &devAddr)
+{
+    HILOGI("[Tws Service]:TwsClearSingleWearLearn, addr:%{public}s",
+        GetEncryptAddr(devAddr.GetAddress()).c_str());
+    singleWearLearnMap_.Erase(GetReportAddr(devAddr).GetAddress());
 }
 
 bool TwsService::TwsIsDeviceWearing(const RawAddress &devAddr)
