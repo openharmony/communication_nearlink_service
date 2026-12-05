@@ -32,9 +32,9 @@ enum class VerificationType : uint8_t {
     CONTROLLER_CHIP_LOG,
     CONTROLLER_BT_ADDR,
     CONTROLLER_TX_POWER,
-    CONTROLLER_AUDIO_VOLUME,
     HADM_FULL_SCENARIO_CHECK,
     DATATRANSFER_PROXY,
+    CONTROLLER_AUDIO_VOLUME,
 };
 
 } // namespace Nearlink
