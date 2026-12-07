@@ -59,7 +59,7 @@ class CdsmInfo {
 public:
     uint32_t cdsmGrpId_ = 0;      /* 合作集组ID（内部） */
     std::string reportAddr_ = ""; /* 合作集上报地址（主设备或上报设备地址） */
-    int32_t memberCnt_ = 0;      /* 合作集成员数量（包含report设备） */
+    uint32_t memberCnt_ = 0;      /* 合作集成员数量（包含report设备） */
     bool isVendorTws_ = false;    /* 是否是厂商耳机合作集 */
     int reportConnectState_ = static_cast<int>(SleConnectState::INVALID_STATE);    /* 上报给应用的连接状态 */
     NearlinkSafeMap<std::string, uint8_t> memberList_; /* 合作集成员设备信息（线程安全map），包含report、成员设备信息 */

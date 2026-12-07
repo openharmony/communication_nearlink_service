@@ -79,8 +79,6 @@ bool CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode);
 bool CdsmStopAdv(struct CdsmCoopSet *coopSet);
 void CdsmChangeAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode);
 
-bool CdsmStartInviteAdvTimer(struct CdsmCoopSet *coopSet);
-void CdsmDelInviteAdvTimer(struct CdsmCoopSet *coopSet);
 void CdsmInviteAdvTimeoutCbk(void *arg);
 
 #ifdef __cplusplus

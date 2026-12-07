@@ -39,7 +39,7 @@ public:
     void CdsmClientUpdateState(CdsmClientState toState);
     CdsmClientState CdsmClientGetState();
 
-    /* 提交合作集邀请广播启停请求，执行结果通过状态回调上报 */
+    /* 提交合作集邀请广播启停请求；Stack按请求地址查找合作集，执行进展不回报Service */
     void CdsmStartInviteAdv(NLSTK_CdsmAdvMode_E mode);
     void CdsmStopInviteAdv();
 private:

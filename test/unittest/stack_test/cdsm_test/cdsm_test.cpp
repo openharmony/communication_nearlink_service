@@ -485,6 +485,16 @@ protected:
         DrainTasks();
     }
 
+    // 释放所有残留广播节点：包括未走到参数下发、因此不在handles里的句柄。
+    void DrainAdvNodes()
+    {
+        DevdAdvNode_S *node = nullptr;
+        DevdAdvNode_S *nextNode = nullptr;
+        SDF_DListElmSafeForeach(node, nextNode, DEVD_ADV_LIST, entry) {
+            EmitEvent(node->handle, DEVD_CBK_EVENT_REMOVE_ADV);
+        }
+    }
+
     void TearDown() override
     {
         failStart = failStop = failRemove = failLifetimeTimer = false;
@@ -501,6 +511,9 @@ protected:
             }
             EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
         }
+        DrainAdvNodes();
+        // 广播实例数有默认上限，残留节点会让后续用例拿不到句柄，这里同时作为泄漏检查。
+        EXPECT_EQ(SDF_DListCount(DEVD_ADV_LIST), 0u);
         *SmGetAlgoFuncs() = previousCryptoFuncs;
         CDSM_TEST::TearDown();
         EXPECT_TRUE(timers.empty());
@@ -1228,6 +1241,8 @@ TEST_F(CDSM_INVITE_ADV_TEST, StartSubmissionAndCryptoFailureCleanUp)
     DrainTasks();
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
+    // 释放上一段失败路径留下的广播节点，否则第二次启动会在创建句柄时就失败，走不到载荷生成。
+    DrainAdvNodes();
     failStart = false;
     SmGetAlgoFuncs()->randNumFunc = [](uint8_t *, uint8_t) -> bool { return false; };
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
@@ -1235,6 +1250,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, StartSubmissionAndCryptoFailureCleanUp)
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
+    DrainAdvNodes();
     CP_LOG_INFO("[UT_CDSM] end: StartSubmissionAndCryptoFailureCleanUp");
 }
 
@@ -1283,9 +1299,12 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModuleDisableClearsAdvertisingState)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set, true, CDSM_ADV_MODE_LONG);
+    const auto handle = set->advHandle;
     CdsmDisable();
     EXPECT_TRUE(timers.empty());
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    // CdsmDisable只提交句柄移除，DEVD节点要等结果回调才释放；默认只有1个广播实例，不回收则第二次启动拿不到句柄。
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
     StartGroup(set);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     CP_LOG_INFO("[UT_CDSM] end: ModuleDisableClearsAdvertisingState");
@@ -1564,12 +1583,13 @@ TEST_F(CDSM_INVITE_ADV_TEST, ControllerEnableFailureCleansUpWithoutRunning)
     CP_LOG_INFO("[UT_CDSM] end: ControllerEnableFailureCleansUpWithoutRunning");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTargets)
+TEST_F(CDSM_INVITE_ADV_TEST, SecondGroupStartBeyondMaxAdvNodesKeepsFirstGroupRunning)
 {
-    CP_LOG_INFO("[UT_CDSM] start: IndependentGroupsHaveIndependentTimersAndStopTargets");
+    CP_LOG_INFO("[UT_CDSM] start: SecondGroupStartBeyondMaxAdvNodesKeepsFirstGroupRunning");
     auto first = CreateGroup();
     ASSERT_NE(first, nullptr);
     StartGroup(first);
+    const auto firstHandle = first->advHandle;
     const auto firstTimer = first->timer;
     SLE_Addr_S third = g_addr1;
     third.addr[0] = 0x19;
@@ -1581,25 +1601,22 @@ TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTarget
     auto second = CdsmFindCoopSetById(secondId);
     ASSERT_NE(second, nullptr);
     second->algoId = CDSM_AES_CMAC;
+    // 默认只有一个广播实例：第二个集合启动失败并回到IDLE，但不能影响第一个集合的窗口和状态。
+    ASSERT_EQ(CfgdbGetMaxAdvNodesNum(), 1);
     NLSTK_CdsmStartAdv(&third, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
-    if (CfgdbGetMaxAdvNodesNum() < 2) {
-        // The original UT configuration allows only one advertising set by default.
-        EXPECT_EQ(second->advHandle, INVALID_ADV_HANDLE);
-        EXPECT_EQ(second->timer, CDSM_TIMER_NO_USED_HANDLE);
-    } else {
-        const auto secondHandle = second->advHandle;
-        EmitEvent(secondHandle, DEVD_CBK_EVENT_ENABLE_ADV);
-        EXPECT_NE(firstTimer, second->timer);
-        EXPECT_NE(first->advHandle, secondHandle);
-        FireTimer(second->timer);
-        EmitEvent(secondHandle, DEVD_CBK_EVENT_DISABLE_ADV);
-        EmitEvent(secondHandle, DEVD_CBK_EVENT_REMOVE_ADV);
-    }
+    EXPECT_EQ(second->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(second->timer, CDSM_TIMER_NO_USED_HANDLE);
     EXPECT_EQ(second->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(first->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(first->advHandle, firstHandle);
     EXPECT_EQ(first->timer, firstTimer);
-    CP_LOG_INFO("[UT_CDSM] end: IndependentGroupsHaveIndependentTimersAndStopTargets");
+    StopGroup();
+    EmitEvent(firstHandle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EmitEvent(firstHandle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(first->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(second->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: SecondGroupStartBeyondMaxAdvNodesKeepsFirstGroupRunning");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestChangesAllActiveGroups)

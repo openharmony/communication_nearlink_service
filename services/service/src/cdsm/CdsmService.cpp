@@ -181,7 +181,7 @@ uint32_t CdsmInfo::GetConnectedMemberCount()
 
 bool CdsmInfo::AreAllMembersConnected()
 {
-    return memberCnt_ != 0 && memberList_.Size() == memberCnt_ && GetConnectedMemberCount() == memberCnt_;
+    return memberCnt_ != 0 && GetConnectedMemberCount() == memberCnt_;
 }
 
 /*
@@ -247,7 +247,7 @@ void CdsmService::CdsmDisconnectedProc(const CdsmCallBackData &dataBlock)
     if (info->GetConnectedMemberCount() == 0) {
         HILOGI("[Cdsm Service]all CDSM members disconnected, stop invite adv, gid:%{public}u, device:%{public}s",
             info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
-        // 不依赖广播回调是否已到达；开启在途或新Start等待收尾时也必须停止。
+        // Stack内部按状态机处理：开启在途或新Start等待收尾时也必须停止。
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
     }
 }
@@ -1037,8 +1037,6 @@ void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 /* 停止整个合作集的邀请广播，允许使用任意成员地址。 */
 void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)
 {
-    HILOGI("[Cdsm Service]stop invite adv, device:%{public}s",
-        GetEncryptAddr(devAddr.GetAddress()).c_str());
     DoInCdsmThread([this, devAddr]() {
         ProcessInviteAdvRequest(devAddr, InviteAdvRequestType::STOP);
     });

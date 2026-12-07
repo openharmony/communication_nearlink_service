@@ -54,7 +54,7 @@ static void CdsmAdvTransition(CdsmCoopSet_S *set, CdsmAdvStmState_E next)
     set->advStm.state = next;
 }
 
-bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
+static bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN(set != NULL, false, "[CDSM] coop set is null");
     // 90秒包含开启等待时间；重复请求和改频沿用本轮计时，不延长邀请窗口。
@@ -76,7 +76,7 @@ bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
     return true;
 }
 
-void CdsmDelInviteAdvTimer(CdsmCoopSet_S *set)
+static void CdsmDelInviteAdvTimer(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
     if (set->timer != CDSM_TIMER_NO_USED_HANDLE) {

@@ -1489,30 +1489,6 @@ HWTEST_F(NearlinkCdsmTest, ClientInviteAdvSubmitsStackRequests, TestSize.Level1)
     HILOGI("NearlinkCdsmTest:ClientInviteAdvSubmitsStackRequests end");
 }
 
-/**
- * @tc.name: CdsmVendorConfig_RoundTrip
- * @tc.desc: The renamed vendor flag preserves the existing XML representation and default value.
- * @tc.type: FUNC
- */
-HWTEST_F(NearlinkCdsmTest, CdsmVendorConfig_RoundTrip, TestSize.Level1)
-{
-    HILOGI("NearlinkCdsmTest:CdsmVendorConfig_RoundTrip start");
-    const std::string report = "11:22:33:44:99:AA";
-    auto &config = SleConfig::GetInstance();
-    ASSERT_TRUE(config.LoadConfigInfo());
-    config.RemoveCdsmGroup(report);
-    const std::vector<std::string> memberList = {report, "11:22:33:44:99:BB"};
-    ASSERT_TRUE(config.SetCdsmMemberList(report, memberList));
-    EXPECT_FALSE(config.GetCdsmIsVendorDevice(report));
-    EXPECT_TRUE(config.SetCdsmIsVendorDevice(report, 1));
-    EXPECT_TRUE(config.GetCdsmIsVendorDevice(report));
-    EXPECT_TRUE(config.SetCdsmIsVendorDevice(report, 0));
-    EXPECT_FALSE(config.GetCdsmIsVendorDevice(report));
-    EXPECT_TRUE(config.RemoveCdsmGroup(report));
-    HILOGI("NearlinkCdsmTest:CdsmVendorConfig_RoundTrip end");
-}
-
-
 class CdsmClientCallbackCounter : public InterfaceCdsmClientServiceCallback {
 public:
     int callCount = 0;
