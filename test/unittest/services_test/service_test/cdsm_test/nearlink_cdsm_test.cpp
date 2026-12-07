@@ -986,19 +986,6 @@ HWTEST_F(NearlinkCdsmTest, CallStateTriggersStackIntervalUpdate, TestSize.Level1
     HILOGI("NearlinkCdsmTest:CallStateTriggersStackIntervalUpdate end");
 }
 
-HWTEST_F(NearlinkCdsmTest, InviteAdvIntervalDelegatesToStack, TestSize.Level1)
-{
-    HILOGI("NearlinkCdsmTest:InviteAdvIntervalDelegatesToStack start");
-    auto &service = *service_;
-    service.isStarted_ = true;
-    AddIntervalTestGroup(service, 1);
-    AddIntervalTestGroup(service, 2)->isVendorTws_ = true;
-    service.UpdateInviteAdvInterval(CDSM_ADV_MODE_LONG);
-    service.UpdateInviteAdvInterval(CDSM_ADV_MODE_DEFAULT);
-    EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(CDSM_ADV_MODE_LONG, CDSM_ADV_MODE_DEFAULT));
-    HILOGI("NearlinkCdsmTest:InviteAdvIntervalDelegatesToStack end");
-}
-
 HWTEST_F(NearlinkCdsmTest, NoIntervalChangePolicyKeepsDefaultMode, TestSize.Level1)
 {
     HILOGI("NearlinkCdsmTest:NoIntervalChangePolicyKeepsDefaultMode start");

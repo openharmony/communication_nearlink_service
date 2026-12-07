@@ -19,7 +19,6 @@
 #include "cp_worker.h"
 #include "cpfwk_log.h"
 #include "nlstk_public_define.h"
-#include "time_utils.h"
 
 /*
  * 状态机只在CP线程处理事件，DEVD结果由适配层投递后继续推进。
@@ -70,9 +69,8 @@ static bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
         CP_LOG_ERROR("[CDSM] lifetime timer failed, gid: %u, result: %u", set->gid, ret);
         return false;
     }
-    set->advStm.deadlineMs = DP_GetMonoTimeMs() + CDSM_ADV_TIMEOUT_MS;
-    CP_LOG_INFO("[CDSM] start invite timer, gid: %u, timer: %d, timeout: %lu ms, deadline: %llu ms",
-        set->gid, set->timer, CDSM_ADV_TIMEOUT_MS, (unsigned long long)set->advStm.deadlineMs);
+    CP_LOG_INFO("[CDSM] start invite timer, gid: %u, timer: %d, timeout: %lu ms",
+        set->gid, set->timer, CDSM_ADV_TIMEOUT_MS);
     return true;
 }
 
@@ -102,7 +100,6 @@ static bool CdsmRemoveComplete(CdsmCoopSet_S *set)
     CdsmAdvTransition(set, CDSM_ADV_STM_IDLE);
     set->advHandle = INVALID_ADV_HANDLE;
     set->advStm.isNeedEndAdv = false;
-    set->advStm.deadlineMs = 0;
     const bool startPending = set->advStm.isStartPending;
     set->advStm.isStartPending = false;
     if (set->deletePending) {
@@ -239,7 +236,7 @@ static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set)
 
 /*
  * 准备新一轮邀请：设置目标模式和结束标记，创建90秒窗口，再调用CdsmDoStart。
- * 仅用于新轮次；普通改频不经过此处，不延长原轮次截止时间。
+ * 仅用于新轮次；普通改频不经过此处，不重新创建本轮定时器。
  */
 static bool CdsmPreStart(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
 {
@@ -264,16 +261,14 @@ static bool CdsmIdleState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 }
 
 /*
- * 处理首次开启或改频重开的Enable结果，根据失败、结束决定和最新目标模式继续流转。
+ * 处理首次开启或改频重开的Enable结果，根据失败和最新目标模式继续流转。
+ * 到达此处时本轮尚未决定结束：STOP/TIMEOUT会先把状态切到STOPPING，由该状态处理开启结果。
  */
 static bool CdsmEnableResultProc(CdsmCoopSet_S *set, uint32_t result)
 {
     if (result != NLSTK_ERRCODE_SUCCESS) {
         CP_LOG_ERROR("[CDSM] adv enable failed, gid: %u, handle: %u, result: %u", set->gid, set->advHandle, result);
         return CdsmDoRemove(set);
-    }
-    if (set->advStm.isNeedEndAdv) {
-        return CdsmDoStop(set);
     }
     if (set->advStm.mode != set->advStm.targetMode) {
         CP_LOG_INFO("[CDSM] disable outdated adv mode, gid: %u, mode: %d, target: %d",
@@ -343,7 +338,7 @@ static bool CdsmStopResultProc(CdsmCoopSet_S *set, uint32_t result)
 
 /*
  * 旧广播关闭后，复用handle按最新目标模式重新配置并开启。
- * 保持RECONFIGURING等待Enable结果，沿用本轮90秒截止时间。
+ * 保持RECONFIGURING等待Enable结果，本轮超时仍由既有定时器事件结束。
  */
 static bool CdsmDoReconfigure(CdsmCoopSet_S *set)
 {
@@ -433,10 +428,7 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
                 CdsmLogCommandFailure(set, event.result);
                 return false;
             }
-            // TIMEOUT由evc异步派发，可能排在已提交的DEVD结果之后；到期后不允许重新开播。
-            if (set->advStm.isNeedEndAdv || DP_GetMonoTimeMs() >= set->advStm.deadlineMs) {
-                return CdsmStopResultProc(set, event.result);
-            }
+            // 到期只由TIMEOUT事件结束本轮；旧广播关闭成功后按最新模式重开。
             return CdsmDoReconfigure(set);
         case CDSM_ADV_STM_ENABLE_RESULT:
             return CdsmEnableResultProc(set, event.result);
@@ -461,11 +453,11 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
                 set->gid, set->advHandle);
             return true;
         case CDSM_ADV_STM_REMOVE_RESULT:
-            if (event.result == NLSTK_ERRCODE_SUCCESS) {
-                return CdsmRemoveComplete(set);
+            if (event.result != NLSTK_ERRCODE_SUCCESS) {
+                CdsmLogCommandFailure(set, event.result);
+                return false;
             }
-            CdsmLogCommandFailure(set, event.result);
-            return false;
+            return CdsmRemoveComplete(set);
         default:
             CP_LOG_INFO("[CDSM] ignore event while removing, gid: %u, event: %d", set->gid, event.what);
             return true;
@@ -533,7 +525,6 @@ void CdsmAdvStmInit(CdsmCoopSet_S *set)
         .mode = CDSM_ADV_MODE_DEFAULT,
         .targetMode = CDSM_ADV_MODE_DEFAULT,
         .isNeedEndAdv = false,
-        .deadlineMs = 0,
         .isStartPending = false,
     };
     set->advHandle = INVALID_ADV_HANDLE;

@@ -215,7 +215,7 @@ void CdsmService::CdsmConnectedProc(CdsmCallBackData &dataBlock)
     std::shared_ptr<CdsmInfo> info;
     cdsmList_.GetValue(dataBlock.cdmsGroupId, info);
     // 首次配对和回连均仅由本轮首个已连接成员触发邀请，后续成员不补发、不延长本轮窗口。
-    // 1. 先保存旧快照
+    // 1. 先获取更新前的连接个数
     const bool hadConnectedMember = info != nullptr && info->GetConnectedMemberCount() != 0;
     // 2. 用本次回调的成员信息更新合作集
     CdsmServiceCreateNewCdsm(dataBlock);
@@ -235,7 +235,7 @@ void CdsmService::CdsmConnectedProc(CdsmCallBackData &dataBlock)
 }
 
 /*
- * 处理CDSM Profile断开完成：更新成员断开快照，全断时直接请求停止本轮邀请。
+ * 处理CDSM Profile断开完成：更新成员断开信息，全断时直接请求停止本轮邀请。
  */
 void CdsmService::CdsmDisconnectedProc(const CdsmCallBackData &dataBlock)
 {
@@ -752,15 +752,6 @@ NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
     return mode;
 }
 
-/*
- * 触发Stack统一更新当前有效邀请广播的模式；集合遍历、handle和状态判断由Stack负责。
- */
-void CdsmService::UpdateInviteAdvInterval(NLSTK_CdsmAdvMode_E mode)
-{
-    HILOGI("[Cdsm Service]request invite interval change, mode:%{public}d", mode);
-    NLSTK_CdsmChangeInviteAdvInterval(mode);
-}
-
 void CdsmService::SetIsCallingFlag(bool isCalling)
 {
     DoInCdsmThread([this, isCalling]() {
@@ -773,7 +764,8 @@ void CdsmService::SetIsCallingFlag(bool isCalling)
             return;
         }
         const auto mode = GetInviteAdvMode();
-        UpdateInviteAdvInterval(mode);
+        HILOGI("[Cdsm Service]request invite interval change, mode:%{public}d", mode);
+        NLSTK_CdsmChangeInviteAdvInterval(mode);
     });
 }
 

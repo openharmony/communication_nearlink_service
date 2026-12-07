@@ -55,7 +55,6 @@ typedef struct {
      * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
      */
     bool isNeedEndAdv;
-    uint64_t deadlineMs;            // 本轮邀请的固定截止时间，改周期不延长
     bool isStartPending;            // STOPPING或REMOVING期间收到Start，当前轮次清理完成后开启新一轮
 } CdsmAdvStmContext_S;
 

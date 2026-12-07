@@ -550,7 +550,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, DuplicateStartPreservesLifetime)
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set, false);
-    const auto deadline = set->advStm.deadlineMs;
     const auto timer = set->timer;
     const auto handle = set->advHandle;
     NLSTK_CdsmStartAdv(&g_addr2, CDSM_ADV_MODE_DEFAULT);
@@ -561,7 +560,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, DuplicateStartPreservesLifetime)
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(set->advHandle, handle);
     EXPECT_EQ(set->timer, timer);
-    EXPECT_EQ(set->advStm.deadlineMs, deadline);
     CP_LOG_INFO("[UT_CDSM] end: DuplicateStartPreservesLifetime");
 }
 
@@ -584,13 +582,12 @@ TEST_F(CDSM_INVITE_ADV_TEST, StopBeforeStartTaskAndCallbackIsRetained)
     CP_LOG_INFO("[UT_CDSM] end: StopBeforeStartTaskAndCallbackIsRetained");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsDeadline)
+TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsLifetime)
 {
-    CP_LOG_INFO("[UT_CDSM] start: ModeChangeKeepsDeadline");
+    CP_LOG_INFO("[UT_CDSM] start: ModeChangeKeepsLifetime");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
-    const auto deadline = set->advStm.deadlineMs;
     const auto timer = set->timer;
     const auto handle = set->advHandle;
     ChangeMode(CDSM_ADV_MODE_LONG);
@@ -603,12 +600,11 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeKeepsDeadline)
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
     EXPECT_EQ(set->timer, timer);
-    EXPECT_EQ(set->advStm.deadlineMs, deadline);
     ChangeMode(CDSM_ADV_MODE_DEFAULT);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(lastInterval, DEVD_ADV_INTERVAL_MIN);
     EXPECT_EQ(set->timer, timer);
-    CP_LOG_INFO("[UT_CDSM] end: ModeChangeKeepsDeadline");
+    CP_LOG_INFO("[UT_CDSM] end: ModeChangeKeepsLifetime");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringStartUsesLatestTarget)
@@ -713,7 +709,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringReconfigureKeepsInvitationActive)
     StartGroup(set);
     const auto handle = set->advHandle;
     const auto timer = set->timer;
-    const auto deadline = set->advStm.deadlineMs;
     ChangeMode(CDSM_ADV_MODE_LONG);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
@@ -731,7 +726,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, ModeChangeDuringReconfigureKeepsInvitationActive)
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
     EXPECT_FALSE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->timer, timer);
-    EXPECT_EQ(set->advStm.deadlineMs, deadline);
     CP_LOG_INFO("[UT_CDSM] end: ModeChangeDuringReconfigureKeepsInvitationActive");
 }
 
@@ -765,29 +759,42 @@ TEST_F(CDSM_INVITE_ADV_TEST, LifetimeDuringModeChangePreventsRestart)
     CP_LOG_INFO("[UT_CDSM] end: LifetimeDuringModeChangePreventsRestart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBlocksRestartBeforeTimerDelivery)
+TEST_F(CDSM_INVITE_ADV_TEST, ReconfigurePastTimeoutWaitsForTimeoutEventToCloseRound)
 {
-    CP_LOG_INFO("[UT_CDSM] start: AbsoluteDeadlineBlocksRestartBeforeTimerDelivery");
+    CP_LOG_INFO("[UT_CDSM] start: ReconfigurePastTimeoutWaitsForTimeoutEventToCloseRound");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
+    const auto handle = set->advHandle;
+    const auto timer = set->timer;
     ChangeMode(CDSM_ADV_MODE_LONG);
-    set->advStm.deadlineMs = 0;
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
-    EXPECT_EQ(startRequests, 1);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    // 到期只由TIMEOUT事件结束本轮：旧广播关闭成功后仍按最新模式重开。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EXPECT_EQ(startRequests, 2);
+    FireTimer(timer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_TRUE(set->advStm.isNeedEndAdv);
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_EQ(stopRequests, 2);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
-    CP_LOG_INFO("[UT_CDSM] end: AbsoluteDeadlineBlocksRestartBeforeTimerDelivery");
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ReconfigurePastTimeoutWaitsForTimeoutEventToCloseRound");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound)
+TEST_F(CDSM_INVITE_ADV_TEST, EnableResultBeforeTimeoutKeepsRoundUntilTimeoutCloses)
 {
-    CP_LOG_INFO("[UT_CDSM] start: ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound");
+    CP_LOG_INFO("[UT_CDSM] start: EnableResultBeforeTimeoutKeepsRoundUntilTimeoutCloses");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set, false);
     const auto handle = set->advHandle;
-    // 开启结果晚于截止时间时不再由时间比较拦截，本轮由TIMEOUT事件结束。
-    set->advStm.deadlineMs = 0;
+    // 本轮没有本地截止时间，开启结果先到则进入RUNNING，随后由TIMEOUT事件结束。
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
     EXPECT_FALSE(set->advStm.isNeedEndAdv);
@@ -802,7 +809,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRoun
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_TRUE(timers.empty());
-    CP_LOG_INFO("[UT_CDSM] end: ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound");
+    CP_LOG_INFO("[UT_CDSM] end: EnableResultBeforeTimeoutKeepsRoundUntilTimeoutCloses");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopAfterAnotherModeChangeCancelsRestart)
@@ -834,7 +841,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, NewStartDuringStoppingWaitsForOldHandle)
     const auto oldHandle = set->advHandle;
     StopGroup();
     const auto oldTimer = set->timer;
-    const auto oldDeadline = set->advStm.deadlineMs;
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
     DrainTasks();
     ASSERT_TRUE(set->advStm.isStartPending);
@@ -842,7 +848,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, NewStartDuringStoppingWaitsForOldHandle)
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     EXPECT_EQ(set->advHandle, oldHandle);
     EXPECT_EQ(set->timer, oldTimer);
-    EXPECT_EQ(set->advStm.deadlineMs, oldDeadline);
     EXPECT_EQ(stopRequests, 1);
     EXPECT_EQ(startRequests, 1);
     FireTimer(oldTimer); // 旧轮次到期不能取消已收到的新Start。
@@ -1066,7 +1071,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, PendingStartModeChangesDuringStoppingUseLatestMode)
     const auto oldHandle = set->advHandle;
     StopGroup();
     const auto oldTimer = set->timer;
-    const auto oldDeadline = set->advStm.deadlineMs;
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     ASSERT_TRUE(set->advStm.isStartPending);
@@ -1078,7 +1082,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, PendingStartModeChangesDuringStoppingUseLatestMode)
     EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advHandle, oldHandle);
     EXPECT_EQ(set->timer, oldTimer);
-    EXPECT_EQ(set->advStm.deadlineMs, oldDeadline);
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(oldHandle, DEVD_CBK_EVENT_DISABLE_ADV);
@@ -1100,7 +1103,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, PendingStartModeChangesDuringRemovalUseLatestMode)
     StopGroup();
     EmitEvent(oldHandle, DEVD_CBK_EVENT_DISABLE_ADV);
     const auto oldTimer = set->timer;
-    const auto oldDeadline = set->advStm.deadlineMs;
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     ASSERT_TRUE(set->advStm.isStartPending);
@@ -1112,7 +1114,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, PendingStartModeChangesDuringRemovalUseLatestMode)
     EXPECT_TRUE(set->advStm.isNeedEndAdv);
     EXPECT_EQ(set->advHandle, oldHandle);
     EXPECT_EQ(set->timer, oldTimer);
-    EXPECT_EQ(set->advStm.deadlineMs, oldDeadline);
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(oldHandle, DEVD_CBK_EVENT_REMOVE_ADV);
@@ -1625,7 +1626,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestChangesAllActiveGroups)
     ASSERT_NE(first, nullptr);
     StartGroup(first);
     const auto timer = first->timer;
-    const auto deadline = first->advStm.deadlineMs;
     // 未创建有效handle的集合（包括未启动的Vendor集合）由Stack自然跳过。
     SLE_Addr_S secondAddr = g_addr1;
     secondAddr.addr[0] = 0x29;
@@ -1641,7 +1641,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestChangesAllActiveGroups)
     EXPECT_EQ(second->advHandle, INVALID_ADV_HANDLE);
     EXPECT_EQ(second->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(first->timer, timer);
-    EXPECT_EQ(first->advStm.deadlineMs, deadline);
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, InvalidStateEventAndModeDoNotSubmitCommands)
@@ -1685,7 +1684,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupCreationInitializesAdvertisingWithoutEventsOrT
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_FALSE(set->advStm.isNeedEndAdv);
-    EXPECT_EQ(set->advStm.deadlineMs, 0u);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     EXPECT_TRUE(timers.empty());
@@ -1710,7 +1708,6 @@ TEST_F(CDSM_INVITE_ADV_TEST, ResetCancelsLifetimeTimerAndPreservesPendingDeletio
     EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_FALSE(set->advStm.isNeedEndAdv);
-    EXPECT_EQ(set->advStm.deadlineMs, 0u);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
     EXPECT_TRUE(set->deletePending);

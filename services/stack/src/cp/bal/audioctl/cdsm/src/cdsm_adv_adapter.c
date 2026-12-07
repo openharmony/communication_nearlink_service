@@ -21,7 +21,6 @@
 #include "nlstk_public_define.h"
 #include "nbc_api.h"
 #include "nlstk_devd_api.h"
-#include "devd_adv.h"
 #include "sdf_mem.h"
 #include "sdf_string.h"
 #include "securec.h"
@@ -191,6 +190,5 @@ static void CdsmAdvAdapterEventResultCbk(NLSTK_DevdAdvCbkParam_S *param)
 
 uint8_t CdsmAdvAdapterCreateHandle(void)
 {
-    // 状态机运行在CP线程，公开接口NLSTK_DevdCreateAdvHandle内部阻塞等待同一线程，必须用DEVD内部非阻塞实现。
-    return DevdCreateAdvHandle(CdsmAdvAdapterEventResultCbk);
+    return NLSTK_DevdCreateAdvHandle(CdsmAdvAdapterEventResultCbk);
 }

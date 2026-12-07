@@ -201,7 +201,6 @@ private:
     void CdsmDisconnectedProc(const CdsmCallBackData &dataBlock);
     bool CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember);
     NLSTK_CdsmAdvMode_E GetInviteAdvMode() const;
-    void UpdateInviteAdvInterval(NLSTK_CdsmAdvMode_E mode);
 }; /* CdsmService */
 
 } // namespace Sle
