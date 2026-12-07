@@ -45,7 +45,7 @@ uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr);
 
 SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid);
 
-/* 异步注册前复制结构体；两类回调整体替换，全部置空可注销。 */
+/* 异步注册前复制结构体；eventCbk置NULL可注销Profile回调。 */
 void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
 /* 仅调整指定合作集的邀请广播；不缓存通话状态、不遍历其他集合。 */

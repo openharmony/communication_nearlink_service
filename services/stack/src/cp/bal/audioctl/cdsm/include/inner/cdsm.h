@@ -32,8 +32,6 @@ void CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
 NLSTK_CdsmEventCbk CdsmGetEventCbk(void);
 
-NLSTK_CdsmAdvEventCbk CdsmGetAdvEventCbk(void);
-
 #ifdef __cplusplus
 }
 #endif

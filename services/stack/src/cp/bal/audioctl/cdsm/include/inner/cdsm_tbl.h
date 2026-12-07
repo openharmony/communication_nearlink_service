@@ -59,7 +59,6 @@ typedef struct CdsmCoopSet {
     uint8_t advHandle;         // 邀请广播句柄
     SDF_Vector_S *mebs;        // 集合成员
     int timer;                 // 本轮90秒邀请窗口
-    NLSTK_CdsmAdvState_E advState;
     CdsmAdvStmContext_S advStm;
     bool deletePending;        // 广播收尾完成后才能释放集合
 } CdsmCoopSet_S;
@@ -94,8 +93,6 @@ CdsmCoopSetMeb_S *CdsmFindCoopSetMemberByAppId(int32_t appId);
 void CdsmRemoveCoopSetMember(uint32_t gid, SLE_Addr_S *addr);
 
 void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type);
-
-void CdsmNotifyAdvState(CdsmCoopSet_S *set, NLSTK_CdsmAdvState_E state, uint32_t result);
 
 #ifdef __cplusplus
 }

@@ -120,7 +120,7 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
     NLSTK_EnableStack();
     (void)SDF_ThreadInit(10);
     (void)SDF_EvcInit();
-    NLSTK_CdsmCallbacks_S callbacks = {OHOS::CdsmEventCbkImpl, nullptr};
+    NLSTK_CdsmCallbacks_S callbacks = {OHOS::CdsmEventCbkImpl};
     NLSTK_CdsmRegisterCallbacks(&callbacks);
     return 0;
 }

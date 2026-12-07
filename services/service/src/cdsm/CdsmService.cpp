@@ -264,8 +264,8 @@ void CdsmService::NotifyStateChanged(const RawAddress &device, CdsmClientState s
 
 void CdsmService::Enable()
 {
-    /* 统一注册合作集Profile和邀请广播回调 */
-    NLSTK_CdsmCallbacks_S callbacks = {CdsmStackProfileCallback, CdsmStackAdvCallback};
+    /* 注册合作集Profile连接状态回调 */
+    NLSTK_CdsmCallbacks_S callbacks = {CdsmStackProfileCallback};
     NLSTK_CdsmRegisterCallbacks(&callbacks);
 
     CdsmMessage event(CDSM_SERVICE_STARTUP_EVT);
@@ -742,44 +742,6 @@ void CdsmService::CdsmStackProfileCallback(NLSTK_CdsmEvent_S *eventMsg)
     });
 }
 
-void CdsmService::CdsmStackAdvCallback(NLSTK_CdsmAdvEvent_S *eventMsg)
-{
-    NL_CHECK_RETURN(eventMsg != nullptr && eventMsg->gid != CDSM_SERVICE_INVALID_GROUP_ID,
-        "[Cdsm Service]invalid adv event");
-    NLSTK_CdsmAdvEvent_S event = *eventMsg;
-    DoInCdsmThread([event]() {
-        CdsmService *service = CdsmService::GetService();
-        NL_CHECK_RETURN(service != nullptr, "[Cdsm Service]service is null");
-        service->ProcessCdsmAdvEvent(event);
-    });
-}
-
-void CdsmService::ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event)
-{
-    std::shared_ptr<CdsmInfo> info;
-    NL_CHECK_RETURN(cdsmList_.GetValue(event.gid, info) && info != nullptr,
-        "[Cdsm Service]ignore adv event for removed group, gid:%{public}u", event.gid);
-    bool isRunning = false;
-    switch (event.state) {
-        case CDSM_ADV_STATE_RUNNING:
-            isRunning = true;
-            break;
-        case CDSM_ADV_STATE_STOPPED:
-            break;
-        default:
-            HILOGW("[Cdsm Service]unknown adv state, gid:%{public}u, state:%{public}d", event.gid, event.state);
-            return;
-    }
-    const NlErrCode result = event.result == NLSTK_ERRCODE_SUCCESS ? NL_NO_ERROR : NL_ERR_INTERNAL_ERROR;
-    HILOGI("[Cdsm Service]adv state, gid:%{public}u, state:%{public}d, result:%{public}d",
-        event.gid, event.state, result);
-    info->isInviteAdvRunning_ = isRunning;
-    if (event.state == CDSM_ADV_STATE_RUNNING && isStarted_.load() && !isShuttingDown_.load()) {
-        // Start请求与运行状态通知之间可能发生通话变化，按最新目标补齐模式。
-        UpdateInviteAdvInterval(event.gid, info, GetInviteAdvMode());
-    }
-}
-
 NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
 {
     const bool needChangeCdsmAdvInterval = COMMON_IsNeedChangeCdsmAdvInterval();
@@ -801,11 +763,6 @@ void CdsmService::UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<Cd
         HILOGI("[Cdsm Service]skip invite interval: vendor group, gid:%{public}u", gid);
         return;
     }
-    if (!info->isInviteAdvRunning_) {
-        HILOGI("[Cdsm Service]skip invite interval: advertising not active, gid:%{public}u", gid);
-        return;
-    }
-
     const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
     if (connectedMemberCount == 0) {
         HILOGI("[Cdsm Service]skip invite interval: no connected CDSM member, gid:%{public}u", gid);
@@ -815,13 +772,8 @@ void CdsmService::UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<Cd
         HILOGI("[Cdsm Service]skip invite interval: all CDSM members connected, gid:%{public}u", gid);
         return;
     }
-    if (info->requestedInviteAdvMode_ == mode) {
-        HILOGI("[Cdsm Service]skip invite interval: mode unchanged, gid:%{public}u, mode:%{public}d",
-            gid, mode);
-        return;
-    }
+    // Service只下发策略目标，是否正在广播及相同模式去重由Stack判断。
     HILOGI("[Cdsm Service]change invite interval, gid:%{public}u, mode:%{public}d", gid, mode);
-    info->requestedInviteAdvMode_ = mode;
     NLSTK_CdsmChangeInviteAdvInterval(gid, mode);
 }
 
@@ -1124,7 +1076,6 @@ void CdsmService::ProcessInviteAdvRequest(const RawAddress &devAddr, InviteAdvRe
         "[Cdsm Service]client missing");
     if (isStart) {
         const auto mode = GetInviteAdvMode();
-        info->requestedInviteAdvMode_ = mode;
         client->CdsmStartInviteAdv(mode);
     } else {
         client->CdsmStopInviteAdv();

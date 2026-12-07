@@ -23,7 +23,7 @@
 
 /*
  * 状态机只在CP线程处理事件，DEVD结果由适配层投递后继续推进。
- * advStm.state记录内部执行阶段，advState记录最近上报Service的状态；两者独立更新。
+ * 广播生命周期和待启动请求由Stack独立维护，Service只提交启停及目标模式。
  */
 typedef bool (*CdsmAdvStmDispatch)(CdsmCoopSet_S *, CdsmAdvStmParam_S);
 
@@ -51,7 +51,6 @@ static void CdsmAdvTransition(CdsmCoopSet_S *set, CdsmAdvStmState_E next)
     }
     CP_LOG_INFO("[CDSM] adv transition, gid: %u, handle: %u, from: %s, to: %s",
         set->gid, set->advHandle, CdsmAdvStateName(set->advStm.state), CdsmAdvStateName(next));
-    // 内部迁移不自动通知Service，由事件处理函数选择上报时机。
     set->advStm.state = next;
 }
 
@@ -95,15 +94,10 @@ void CdsmDelInviteAdvTimer(CdsmCoopSet_S *set)
     }
 }
 
-/* 启动和清理失败通过STOPPED/RUNNING标记及result上报；Service不区分内部失败阶段。 */
-static void CdsmReportCommandFailure(CdsmCoopSet_S *set, uint32_t result)
+static void CdsmLogCommandFailure(CdsmCoopSet_S *set, uint32_t result)
 {
-    // Disable失败仍未确认停播，Remove失败则广播已停止；Service只接收运行标记。
-    NLSTK_CdsmAdvState_E state = set->advStm.state == CDSM_ADV_STM_REMOVING ?
-        CDSM_ADV_STATE_STOPPED : CDSM_ADV_STATE_RUNNING;
     CP_LOG_ERROR("[CDSM] adv command failed, gid: %u, handle: %u, state: %d, result: %u",
         set->gid, set->advHandle, set->advStm.state, result);
-    CdsmNotifyAdvState(set, state, result);
 }
 
 static bool CdsmFinishRemove(CdsmCoopSet_S *set)
@@ -115,10 +109,6 @@ static bool CdsmFinishRemove(CdsmCoopSet_S *set)
     set->advStm.deadlineMs = 0;
     const bool startPending = set->advStm.isStartPending;
     set->advStm.isStartPending = false;
-    // 已上报STOPPED时不重复通知。
-    if (set->advState != CDSM_ADV_STATE_STOPPED) {
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
-    }
     if (set->deletePending) {
         // 这里可能同步释放set，之后不能再访问该合作集。
         CdsmDeleteCoopSet(set->gid);
@@ -141,7 +131,7 @@ static bool CdsmBeginRemove(CdsmCoopSet_S *set)
     }
     uint32_t ret = CdsmAdvAdapterRemove(set->advHandle);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
-        CdsmReportCommandFailure(set, ret);
+        CdsmLogCommandFailure(set, ret);
         return false;
     }
     return true;
@@ -154,7 +144,7 @@ static bool CdsmSubmitDisable(CdsmCoopSet_S *set)
     }
     uint32_t ret = CdsmAdvAdapterDisable(set->advHandle);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
-        CdsmReportCommandFailure(set, ret);
+        CdsmLogCommandFailure(set, ret);
         return false;
     }
     return true;
@@ -175,9 +165,6 @@ static bool CdsmBeginReconfigure(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E targetM
     const CdsmAdvStmState_E previousState = set->advStm.state;
     set->advStm.targetMode = targetMode;
     CdsmAdvTransition(set, CDSM_ADV_STM_RECONFIGURING);
-    if (set->advState != CDSM_ADV_STATE_RUNNING) {
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_RUNNING, NLSTK_ERRCODE_SUCCESS);
-    }
     // STARTING等待Enable，收到结果后才允许关闭当前广播。
     if (previousState == CDSM_ADV_STM_STARTING) {
         return true;
@@ -195,7 +182,6 @@ static void CdsmHandleStartFailure(CdsmCoopSet_S *set, bool needNewHandle, uint3
         set->gid, set->advHandle, needNewHandle, result);
     CdsmDelInviteAdvTimer(set);
     set->advStm.isNeedEndAdv = true;
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, result);
     if (!needNewHandle) {
         (void)CdsmBeginRemove(set);
         return;
@@ -233,7 +219,6 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
         CdsmHandleStartFailure(set, needNewHandle, ret);
         return false;
     }
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_RUNNING, ret);
     return true;
 }
 
@@ -241,7 +226,6 @@ static bool CdsmBeginStart(CdsmCoopSet_S *set)
 static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set)
 {
     set->advStm.isNeedEndAdv = true;
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
     return CdsmBeginRemove(set);
 }
 
@@ -253,7 +237,6 @@ static bool CdsmBeginRound(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
     set->advStm.isNeedEndAdv = false;
     if (!CdsmStartInviteAdvTimer(set)) {
         set->advStm.isNeedEndAdv = true;
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_FAIL);
         return false;
     }
     return CdsmBeginStart(set);
@@ -265,9 +248,6 @@ static bool CdsmIdleState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         return CdsmBeginRound(set, event.mode);
     }
     CP_LOG_INFO("[CDSM] no adv operation while idle, gid: %u, event: %d", set->gid, event.what);
-    if (event.what == CDSM_ADV_STM_STOP_REQUEST) {
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
-    }
     return true;
 }
 
@@ -276,7 +256,6 @@ static bool CdsmEnabledResult(CdsmCoopSet_S *set, uint32_t result)
     // 首次开启与改频重开共用此结果处理；等待期间可能已收到Stop、到期或最新模式。
     if (result != NLSTK_ERRCODE_SUCCESS) {
         CP_LOG_ERROR("[CDSM] adv enable failed, gid: %u, handle: %u, result: %u", set->gid, set->advHandle, result);
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, result);
         return CdsmBeginRemove(set);
     }
     if (CdsmShouldEndRound(set)) {
@@ -292,7 +271,6 @@ static bool CdsmEnabledResult(CdsmCoopSet_S *set, uint32_t result)
     CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
     CP_LOG_INFO("[CDSM] invite adv enabled, gid: %u, handle: %u, mode: %d",
         set->gid, set->advHandle, set->advStm.mode);
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_RUNNING, result);
     return true;
 }
 
@@ -340,10 +318,9 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 static bool CdsmFinishStopAfterDisable(CdsmCoopSet_S *set, uint32_t result)
 {
     if (result != NLSTK_ERRCODE_SUCCESS) {
-        CdsmReportCommandFailure(set, result);
+        CdsmLogCommandFailure(set, result);
         return false;
     }
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, result);
     return CdsmBeginRemove(set);
 }
 
@@ -351,7 +328,6 @@ static bool CdsmRestartAfterDisable(CdsmCoopSet_S *set)
 {
     set->advStm.mode = set->advStm.targetMode;
     CdsmAdvTransition(set, CDSM_ADV_STM_RECONFIGURING);
-    CdsmNotifyAdvState(set, CDSM_ADV_STATE_RUNNING, NLSTK_ERRCODE_SUCCESS);
     uint32_t ret = CdsmAdvAdapterStart(set);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
         CdsmHandleStartFailure(set, false, ret);
@@ -371,14 +347,25 @@ static bool CdsmSavePendingStart(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
     return true;
 }
 
+static bool CdsmUpdatePendingStartMode(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
+{
+    if (!set->advStm.isStartPending) {
+        CP_LOG_INFO("[CDSM] ignore mode change without pending start, gid: %u, mode: %d", set->gid, mode);
+        return true;
+    }
+    set->advStm.targetMode = mode;
+    CP_LOG_INFO("[CDSM] update pending start mode, gid: %u, state: %s, mode: %d",
+        set->gid, CdsmAdvStateName(set->advStm.state), mode);
+    return true;
+}
+
 static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 {
     switch (event.what) {
         case CDSM_ADV_STM_START_REQUEST:
             return CdsmSavePendingStart(set, event.mode);
         case CDSM_ADV_STM_CHANGE_REQUEST:
-            CP_LOG_INFO("[CDSM] ignore mode change after stop, gid: %u, mode: %d", set->gid, event.mode);
-            return true;
+            return CdsmUpdatePendingStartMode(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
             set->advStm.isStartPending = false;
             CP_LOG_INFO("[CDSM] cancel pending start while stopping, gid: %u, handle: %u",
@@ -422,7 +409,7 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             return true;
         case CDSM_ADV_STM_DISABLE_RESULT:
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
-                CdsmReportCommandFailure(set, event.result);
+                CdsmLogCommandFailure(set, event.result);
                 return false;
             }
             // 即使TIMEOUT尚未执行，超过固定截止时间也不能重开。
@@ -445,6 +432,8 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
     switch (event.what) {
         case CDSM_ADV_STM_START_REQUEST:
             return CdsmSavePendingStart(set, event.mode);
+        case CDSM_ADV_STM_CHANGE_REQUEST:
+            return CdsmUpdatePendingStartMode(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
             set->advStm.isStartPending = false;
             CP_LOG_INFO("[CDSM] cancel pending start while removing, gid: %u, handle: %u",
@@ -454,7 +443,7 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             if (event.result == NLSTK_ERRCODE_SUCCESS) {
                 return CdsmFinishRemove(set);
             }
-            CdsmReportCommandFailure(set, event.result);
+            CdsmLogCommandFailure(set, event.result);
             return false;
         default:
             CP_LOG_INFO("[CDSM] ignore event while removing, gid: %u, event: %d", set->gid, event.what);
@@ -528,18 +517,13 @@ void CdsmAdvStmInit(CdsmCoopSet_S *set)
     };
     set->advHandle = INVALID_ADV_HANDLE;
     set->timer = CDSM_TIMER_NO_USED_HANDLE;
-    set->advState = CDSM_ADV_STATE_STOPPED;
 }
 
 // 此处只复位本地上下文；外层ResetCdsmAdv另行清理DEVD节点，单集合删除须先走正常收尾。
 void CdsmAdvStmReset(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] coop set is null");
-    bool notifyStopped = set->advState != CDSM_ADV_STATE_STOPPED;
     CdsmDelInviteAdvTimer(set);
     CdsmAdvTransition(set, CDSM_ADV_STM_IDLE);
     CdsmAdvStmInit(set);
-    if (notifyStopped) {
-        CdsmNotifyAdvState(set, CDSM_ADV_STATE_STOPPED, NLSTK_ERRCODE_SUCCESS);
-    }
 }

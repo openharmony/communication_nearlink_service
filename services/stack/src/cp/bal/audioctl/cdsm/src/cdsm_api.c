@@ -163,7 +163,7 @@ static void CdsmStartAdvInner(void *arg)
     (void)CdsmStartAdv(&request->addr, request->mode);
 }
 
-/* CP_PostTask在成功和失败时均接管参数；执行结果通过广播状态回调上报。 */
+/* CP_PostTask在成功和失败时均接管参数；广播生命周期由CP状态机推进。 */
 static void CdsmPostStopRequest(SLE_Addr_S *addr, SDF_WorkCb task)
 {
     CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");

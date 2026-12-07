@@ -52,23 +52,9 @@ typedef enum {
     CDSM_ADV_MODE_LONG,
 } NLSTK_CdsmAdvMode_E;
 
-typedef enum {
-    CDSM_ADV_STATE_STOPPED = 0,
-    CDSM_ADV_STATE_RUNNING,
-} NLSTK_CdsmAdvState_E;
-
-typedef struct {
-    uint32_t gid;
-    NLSTK_CdsmAdvState_E state; /* 仅表示邀请广播是否处于非IDLE流程；result保留底层结果诊断。 */
-    uint32_t result;
-} NLSTK_CdsmAdvEvent_S;
-
-typedef void (*NLSTK_CdsmAdvEventCbk)(NLSTK_CdsmAdvEvent_S *event);
-
-/* 两类回调一并注册；成员为NULL时不接收对应事件。 */
+/* CDSM Profile连接状态回调；置NULL可注销。 */
 typedef struct {
     NLSTK_CdsmEventCbk eventCbk;
-    NLSTK_CdsmAdvEventCbk advEventCbk;
 } NLSTK_CdsmCallbacks_S;
 
 #ifdef __cplusplus

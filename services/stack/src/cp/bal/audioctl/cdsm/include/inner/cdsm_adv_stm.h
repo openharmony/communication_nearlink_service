@@ -49,7 +49,7 @@ typedef enum {
 typedef struct {
     CdsmAdvStmState_E state;
     NLSTK_CdsmAdvMode_E mode;       // 当前已提交的广播模式
-    NLSTK_CdsmAdvMode_E targetMode; // 重配置完成后要使用的最新模式
+    NLSTK_CdsmAdvMode_E targetMode; // 当前重配置或待启动新轮次使用的最新模式
     /*
      * 本轮邀请广播进行期间，是否已经决定结束并进入收尾。
      * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
@@ -67,7 +67,7 @@ typedef struct {
 
 struct CdsmCoopSet;
 /* 以下接口以及生命周期定时器回调均在CP线程执行；跨线程入口保留在cdsm_api.c。 */
-/* 仅初始化尚未持有广播资源的上下文，不取消定时器、不上报状态。 */
+/* 初始化未持有广播资源的上下文和默认模式。 */
 void CdsmAdvStmInit(struct CdsmCoopSet *coopSet);
 
 /* 事件收尾可能释放待删除的coopSet，返回后调用方不能假定该对象仍有效。 */

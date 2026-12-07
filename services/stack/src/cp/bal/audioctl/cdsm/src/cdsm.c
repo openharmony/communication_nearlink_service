@@ -47,8 +47,3 @@ NLSTK_CdsmEventCbk CdsmGetEventCbk(void)
 {
     return g_eventCallbacks.eventCbk;
 }
-
-NLSTK_CdsmAdvEventCbk CdsmGetAdvEventCbk(void)
-{
-    return g_eventCallbacks.advEventCbk;
-}
