@@ -32,6 +32,7 @@ taihe_generated_file_path_dataTransfer = "$taihe_file_path/out/$subsystem_name/$
 
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path_dataTransfer"
+  use_ats = true
   deps = [ ":nearlink_dataTransfer_taihe" ]
   outputs = [
     "$taihe_generated_file_path_dataTransfer/src/ohos.nearlink.dataTransfer.ani.cpp",
@@ -100,7 +101,7 @@ taihe_shared_library("nearlinkDataTransferTaihe_native") {
 
 generate_static_abc("nearlinkDataTransferTaihe_abc") {
   base_url = "$taihe_generated_file_path_dataTransfer"
-  files = [ "$taihe_generated_file_path_dataTransfer/@ohos.nearlink.dataTransfer.ets" ]
+  files = [ "$taihe_generated_file_path_dataTransfer/@ohos.nearlink.dataTransfer.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/nearlinkDataTransferTaihe_abc.abc"
   dependencies = [ ":run_taihe" ]

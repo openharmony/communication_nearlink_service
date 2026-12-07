@@ -29,6 +29,7 @@ taihe_generated_file_path_advertising = "$taihe_file_path/out/$subsystem_name/$p
 
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path_advertising"
+  use_ats = true
   deps = [ ":nearlink_advertising_taihe" ]
   outputs = [
     "$taihe_generated_file_path_advertising/src/ohos.nearlink.advertising.ani.cpp",
@@ -101,7 +102,7 @@ taihe_shared_library("nearlinkAdvertisingTaihe_native") {
 
 generate_static_abc("nearlinkAdvertisingTaihe_abc") {
   base_url = "$taihe_generated_file_path_advertising"
-  files = [ "$taihe_generated_file_path_advertising/@ohos.nearlink.advertising.ets" ]
+  files = [ "$taihe_generated_file_path_advertising/@ohos.nearlink.advertising.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/nearlinkAdvertisingTaihe_abc.abc"
   dependencies = [ ":run_taihe" ]

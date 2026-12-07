@@ -29,6 +29,7 @@ taihe_generated_file_path_constant = "$taihe_file_path/out/$subsystem_name/$part
 
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "${taihe_generated_file_path_constant}"
+  use_ats = true
   deps = [ ":nearlink_constant_taihe" ]
   outputs = [
     "$taihe_generated_file_path/src/ohos.nearlink.constant.ani.cpp",
@@ -91,7 +92,7 @@ taihe_shared_library("nearlinkConstantTaihe_native") {
 
 generate_static_abc("nearlinkConstantTaihe_abc") {
   base_url = "${taihe_generated_file_path_constant}"
-  files = [ "$taihe_generated_file_path_constant/@ohos.nearlink.constant.ets" ]
+  files = [ "$taihe_generated_file_path_constant/@ohos.nearlink.constant.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/nearlinkConstantTaihe_abc.abc"
   dependencies = [ ":run_taihe" ]
