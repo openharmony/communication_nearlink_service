@@ -34,6 +34,7 @@ enum class VerificationType : uint8_t {
     CONTROLLER_TX_POWER,
     HADM_FULL_SCENARIO_CHECK,
     DATATRANSFER_PROXY,
+    CONTROLLER_AUDIO_VOLUME,
 };
 
 } // namespace Nearlink

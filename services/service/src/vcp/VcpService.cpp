@@ -24,8 +24,8 @@
 #include "CdsmService.h"
 #include "SleServiceFfrtLog.h"
 #include "nearlink_dft_ue.h"
-#include "parameter_manager.h"
 #include "audio_errors.h"
+#include "nearlink_verification_manager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -222,7 +222,10 @@ void VcpService::SetVolumeAdapter(const RawAddress &device, int32_t vcpVolume, u
 
     if (streamVolumeAbility) {
         std::list<StreamVolume> streamVolumes;
-        if (ParameterManager::IsNeedSetAllStreamVolume() != 0) {
+        VerificationContext ctx;
+        bool isVolumeControlNeeded = NearlinkVerificationManager::GetInstance().CheckVerification(
+            VerificationType::CONTROLLER_AUDIO_VOLUME, ctx);
+        if (isVolumeControlNeeded) {
             // 需要将通话流和媒体流的类型都传递给耳机，值都为vcpVolume
             StreamVolume callStreamVolume(vcpVolume, static_cast<uint8_t>(VolumeStreamType::SLE_STREAM_CALL));
             StreamVolume mediaStreamVolume(vcpVolume, static_cast<uint8_t>(VolumeStreamType::SLE_STREAM_MEDIA));

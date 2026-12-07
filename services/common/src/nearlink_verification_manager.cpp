@@ -40,6 +40,7 @@ NearlinkVerificationManager::NearlinkVerificationManager()
     defaultReturnMap_.Insert(VerificationType::CONTROLLER_CHIP_LOG, true);
     defaultReturnMap_.Insert(VerificationType::CONTROLLER_BT_ADDR, true);
     defaultReturnMap_.Insert(VerificationType::DATATRANSFER_PROXY, false);
+    defaultReturnMap_.Insert(VerificationType::CONTROLLER_AUDIO_VOLUME, false);
 }
 
 NearlinkVerificationManager::~NearlinkVerificationManager() = default;
