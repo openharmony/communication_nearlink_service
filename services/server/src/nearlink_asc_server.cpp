@@ -228,7 +228,7 @@ NlErrCode NearlinkASCServer::RegisterApplication(const sptr<INearlinkASCCallback
 
     pimpl->remoteObservers_.Register(callback);
 
-    impl::AscClientRemoteInfo info(IPCSkeleton::GetCallingUid());
+    impl::AscClientRemoteInfo info(IPCSkeleton::GetCallingAppUid());
     pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(), info);
 
     HILOGI("[NearlinkASCServer]Register Callback success");

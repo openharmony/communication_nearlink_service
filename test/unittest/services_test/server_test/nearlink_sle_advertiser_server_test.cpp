@@ -574,7 +574,7 @@ HWTEST_F(NearlinkAdvertiserServerTest, AdvertiserServerTest009, TestSize.Level1)
     EXPECT_EQ(res, NL_NO_ERROR);
     // 修改outsider在容器中的归属，模拟其他应用(不同uid)
     int32_t ownerPid = IPCSkeleton::GetCallingPid();
-    int32_t ownerUid = IPCSkeleton::GetCallingUid();
+    int32_t ownerUid = IPCSkeleton::GetCallingAppUid();
     g_advertiserServer->pimpl->remoteContainer_->DeleteRemoteInfo(outsider->AsObject());
     g_advertiserServer->pimpl->remoteContainer_->AddRemoteInfo(outsider->AsObject(),
         NearlinkSleAdvertiserServer::impl::SleAdvertiserRemoteInfo(ownerPid, ownerUid + 1));

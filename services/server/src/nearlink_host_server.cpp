@@ -1166,7 +1166,7 @@ NlErrCode NearlinkHostServer::RegisterSlePeripheralCallback(const sptr<INearlink
     // allow register or deregister even if nearlink is off.
     uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
     bool isUseRealAddrFlag = NearLinkPermissionManager::IsUseRealAddr();
-    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    int32_t callingUid = IPCSkeleton::GetCallingAppUid();
     pimpl->sleRemoteObservers_.Register(observer);
     impl::NearlinkHostRemoteInfo info {fullTokenId, isUseRealAddrFlag, callingUid};
     pimpl->remoteContainer_->AddRemoteInfo(observer->AsObject(), info);
@@ -1201,7 +1201,7 @@ NlErrCode NearlinkHostServer::RegisterSleAdapterObserver(const sptr<INearlinkHos
     pimpl->sleObservers_.Register(observer);
     uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
     bool isUseRealAddrFlag = NearLinkPermissionManager::IsUseRealAddr();
-    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    int32_t callingUid = IPCSkeleton::GetCallingAppUid();
     impl::NearlinkHostRemoteInfo info {fullTokenId, isUseRealAddrFlag, callingUid};
     pimpl->remoteContainer_->AddRemoteInfo(observer->AsObject(), info);
     return NL_NO_ERROR;
@@ -1235,7 +1235,7 @@ NlErrCode NearlinkHostServer::RegisterDeviceBatteryObserver(const sptr<INearlink
     pimpl->deviceBatteryObservers_.Register(observer);
     uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
     bool isUseRealAddrFlag = NearLinkPermissionManager::IsUseRealAddr();
-    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    int32_t callingUid = IPCSkeleton::GetCallingAppUid();
     impl::NearlinkBasRemoteInfo info {fullTokenId, isUseRealAddrFlag, false, callingUid};
     pimpl->remoteBatteryContainer_->AddRemoteInfo(observer->AsObject(), info);
     return NL_NO_ERROR;
@@ -1263,7 +1263,7 @@ NlErrCode NearlinkHostServer::RegisterDeviceRssiObserver(const sptr<INearlinkDev
     pimpl->deviceRssiObservers_.Register(observer);
     uint64_t fullTokenId = IPCSkeleton::GetCallingFullTokenID();
     bool isUseRealAddrFlag = NearLinkPermissionManager::IsUseRealAddr();
-    int32_t callingUid = IPCSkeleton::GetCallingUid();
+    int32_t callingUid = IPCSkeleton::GetCallingAppUid();
     impl::NearlinkHostRemoteInfo info {fullTokenId, isUseRealAddrFlag, callingUid};
     pimpl->remoteContainer_->AddRemoteInfo(observer->AsObject(), info);
     return NL_NO_ERROR;
@@ -1829,7 +1829,7 @@ NlErrCode NearlinkHostServer::DisableSleBySvc()
 static bool IsSetBtAddrAllowed()
 {
     uint32_t tokenId = IPCSkeleton::GetCallingTokenID();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     VerificationContext ctx = { .tokenId = tokenId, .uid = uid };
     bool result = NearlinkVerificationManager::GetInstance().CheckVerification(
         VerificationType::CONTROLLER_BT_ADDR, ctx);

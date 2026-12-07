@@ -25,7 +25,7 @@ CallerIdentity CallerIdentity::Capture()
 {
     CallerIdentity caller;
     caller.pid = IPCSkeleton::GetCallingPid();
-    caller.uid = IPCSkeleton::GetCallingUid();
+    caller.uid = IPCSkeleton::GetCallingAppUid();
     caller.tokenId = IPCSkeleton::GetCallingTokenID();
     return caller;
 }

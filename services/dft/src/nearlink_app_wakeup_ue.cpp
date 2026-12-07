@@ -125,7 +125,7 @@ void NearlinkAppWakeupUe::Shutdown(void)
 
 void NearlinkAppWakeupUe::Record(AppBehaviorType type)
 {
-    RecordByToken(IPCSkeleton::GetCallingTokenID(), static_cast<int64_t>(IPCSkeleton::GetCallingUid()),
+    RecordByToken(IPCSkeleton::GetCallingTokenID(), static_cast<int64_t>(IPCSkeleton::GetCallingAppUid()),
         static_cast<int64_t>(IPCSkeleton::GetCallingPid()), type);
 }
 

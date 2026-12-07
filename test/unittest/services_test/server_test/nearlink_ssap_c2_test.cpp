@@ -393,13 +393,13 @@ HWTEST_F(NearlinkSsapC2Test, SsapClientDeregister001, TestSize.Level1)
     ClientServer().pimpl->remoteContainer_->DeleteRemoteInfo(callback->AsObject());
     ClientServer().pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(),
         NearlinkSsapClientServer::impl::SsapClientServerRemoteInfo(C2_ALIEN_PID,
-        IPCSkeleton::GetCallingUid(), appId));
+        IPCSkeleton::GetCallingAppUid(), appId));
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, ClientServer().DeregisterApplication(appId));
 
     ClientServer().pimpl->remoteContainer_->DeleteRemoteInfo(callback->AsObject());
     ClientServer().pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(),
         NearlinkSsapClientServer::impl::SsapClientServerRemoteInfo(IPCSkeleton::GetCallingPid(),
-        IPCSkeleton::GetCallingUid(), appId));
+        IPCSkeleton::GetCallingAppUid(), appId));
     EXPECT_EQ(NL_NO_ERROR, ClientServer().DeregisterApplication(appId));
     EXPECT_EQ(1, g_clientProfile->deregisterCount);
 }

@@ -116,7 +116,7 @@ public:
 
     bool CheckSsapClientApp(int32_t appId)
     {
-        return CheckSsapClientApp(appId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid());
+        return CheckSsapClientApp(appId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid());
     }
 
     bool CheckSsapClientApp(int32_t appId, int32_t pid, int32_t uid)
@@ -386,7 +386,7 @@ NearlinkSsapClientServer::impl::SsapClientCallbackImpl::SsapClientCallbackImpl(
     : callback_(callback)
 {
     tokenId_ = IPCSkeleton::GetCallingFullTokenID();
-    uid_ = static_cast<int64_t>(IPCSkeleton::GetCallingUid());
+    uid_ = static_cast<int64_t>(IPCSkeleton::GetCallingAppUid());
     pid_ = static_cast<int64_t>(IPCSkeleton::GetCallingPid());
     sdkVersion_ = NearLinkPermissionManager::GetNearlinkApiVersion();
     isUseRealAddrFlag = NearLinkPermissionManager::IsUseRealAddr();
@@ -495,7 +495,7 @@ NlErrCode NearlinkSsapClientServer::RegisterApplication(const sptr<INearlinkSsap
             pimpl->remoteContainer_->DeleteRemoteInfo(callback->AsObject());
         }
         int32_t pid = IPCSkeleton::GetCallingPid();
-        int32_t uid = IPCSkeleton::GetCallingUid();
+        int32_t uid = IPCSkeleton::GetCallingAppUid();
         impl::SsapClientServerRemoteInfo info(pid, uid, appId);
         pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(), info);
         HILOGI("appId: %{public}d, pid:%{public}d, uid:%{public}d", appId, pid, uid);

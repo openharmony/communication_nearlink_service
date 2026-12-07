@@ -117,7 +117,7 @@ public:
     {
         std::lock_guard<std::mutex> lk(vecMutex_);
         int32_t pid = IPCSkeleton::GetCallingPid();
-        int32_t uid = IPCSkeleton::GetCallingUid();
+        int32_t uid = IPCSkeleton::GetCallingAppUid();
         auto it = std::find_if(vec_.begin(), vec_.end(), [hadmId](const auto &obj) {
             return obj.second.hadmId_ == hadmId; });
         NL_CHECK_RETURN_RET(it != vec_.end(), false, "can't find hadmId: %{public}u", hadmId);
@@ -233,7 +233,7 @@ NlErrCode NearlinkHadmClientServer::RegisterNearlinkHadmClientCallback(uint32_t 
 {
     HILOGI("enter");
     int32_t pid = IPCSkeleton::GetCallingPid();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(callback, NL_ERR_INVALID_PARAM, "callback is null");
     NL_CHECK_RETURN_RET(pimpl, NL_ERR_IMPL_ERROR, "pimpl is null");

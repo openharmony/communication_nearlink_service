@@ -168,7 +168,7 @@ public:
     {
         std::lock_guard<std::mutex> lk(vecMutex_);
         int32_t pid = IPCSkeleton::GetCallingPid();
-        int32_t uid = IPCSkeleton::GetCallingUid();
+        int32_t uid = IPCSkeleton::GetCallingAppUid();
         auto it = std::find_if(vec_.begin(), vec_.end(), [handle](const auto &obj) {
             return obj.second.advHandles.find(handle) != obj.second.advHandles.end(); });
         if (it == vec_.end()) {
@@ -476,7 +476,7 @@ NlErrCode NearlinkSleAdvertiserServer::RegisterSleAdvertiserCallback(
     }
     pimpl->observers_.Register(callback);
     int32_t pid = IPCSkeleton::GetCallingPid();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     impl::SleAdvertiserRemoteInfo info(pid, uid);
     pimpl->remoteContainer_->AddRemoteInfo(callback->AsObject(), info);
     return NL_NO_ERROR;
@@ -501,7 +501,7 @@ NlErrCode NearlinkSleAdvertiserServer::GetAdvertiserHandle(int32_t &advHandle)
     HILOGI("enter");
     NL_CHECK_RETURN_RET(CheckSleAvailableToCaller(), NL_ERR_SLE_OFF, "nearlink is off.");
     int32_t pid = IPCSkeleton::GetCallingPid();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     advHandle = InterfaceAdvertiserService::GetInstance().GetAdvertiserHandle();
     pimpl->remoteContainer_->AddAdvHandle(pid, uid, advHandle);
     return NL_NO_ERROR;

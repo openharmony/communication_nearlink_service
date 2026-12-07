@@ -3588,7 +3588,7 @@ HWTEST_F(ASCServiceTest, SetCurrentDeviceMute_001, TestSize.Level1)
         startedList.emplace_back(AUDIO_STREAM_MUSIC);
         startedList.emplace_back(AUDIO_STREAM_GUID);
     }
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     AudioStandard::AudioVolumeClientManager::GetInstance().SetVolume(
         AudioStandard::AudioVolumeType::STREAM_MUSIC, 7, uid);
     asc->SetCurrentDeviceMute();
@@ -3629,7 +3629,7 @@ HWTEST_F(ASCServiceTest, SetMusicMuteWhenAudioRelease_001, TestSize.Level1)
         ascService->activeSinkDevice_ = coDevice;
     }
     asc->AddConnectDevices(coDevice);
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     AudioStandard::AudioVolumeClientManager::GetInstance().SetVolume(
         AudioStandard::AudioVolumeType::STREAM_MUSIC, 0, uid);
     EXPECT_EQ(NL_ERR_INTERNAL_ERROR, asc->SetMusicMuteWhenAudioRelease());

@@ -442,7 +442,7 @@ HWTEST_F(NearlinkProfileServersC2Test, DtRegister001, TestSize.Level1)
     EXPECT_EQ(NL_NO_ERROR, DtServer().RegisterSleDataTransferCallback(renewed));
 
     // 同调用方重复注册后旧回调被清理: 端口事件只送达新回调
-    DtServer().pimpl->remoteContainer_->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+    DtServer().pimpl->remoteContainer_->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
         IPCSkeleton::GetCallingTokenID(), C2_PORT);
     NearlinkSleDataTransferConnectionParams params;
     params.SetPort(C2_PORT);
@@ -455,22 +455,22 @@ HWTEST_F(NearlinkProfileServersC2Test, DtRegister001, TestSize.Level1)
         ASSERT_EQ(NL_NO_ERROR, DtServer().RegisterSleDataTransferCallback(callbackB));
     
         auto &container = DtServer().pimpl->remoteContainer_;
-        container->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+        container->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT);
-        EXPECT_TRUE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+        EXPECT_TRUE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT));
-        EXPECT_FALSE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+        EXPECT_FALSE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT + 1));
     
-        container->RemoveDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+        container->RemoveDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT);
-        EXPECT_FALSE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+        EXPECT_FALSE(container->CheckApp(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT));
     
         // 未知三元组的端口增删安全返回
-        container->AddDtPort(IPCSkeleton::GetCallingPid() + 1, IPCSkeleton::GetCallingUid(),
+        container->AddDtPort(IPCSkeleton::GetCallingPid() + 1, IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT);
-        container->RemoveDtPort(IPCSkeleton::GetCallingPid() + 1, IPCSkeleton::GetCallingUid(),
+        container->RemoveDtPort(IPCSkeleton::GetCallingPid() + 1, IPCSkeleton::GetCallingAppUid(),
             IPCSkeleton::GetCallingTokenID(), C2_PORT);
 }
 
@@ -483,7 +483,7 @@ HWTEST_F(NearlinkProfileServersC2Test, DtConnEvent001, TestSize.Level1)
 {
     sptr<FakeDtCallback> callback = new FakeDtCallback();
     ASSERT_EQ(NL_NO_ERROR, DtServer().RegisterSleDataTransferCallback(callback));
-    DtServer().pimpl->remoteContainer_->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
+    DtServer().pimpl->remoteContainer_->AddDtPort(IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(),
         IPCSkeleton::GetCallingTokenID(), C2_PORT);
 
     NearlinkSleDataTransferConnectionParams params;

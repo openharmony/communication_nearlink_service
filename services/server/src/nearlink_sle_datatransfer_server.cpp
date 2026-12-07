@@ -238,7 +238,7 @@ NlErrCode NearlinkSleDataTransferServer::CreatePort(const std::string &uuid, uin
 {
     NL_CHECK_RETURN_RET(CheckSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
 #ifdef NEARLINK_KIA_ENABLE
     NL_CHECK_RETURN_RET(!SleKiaManager::GetInstance().ShouldRefuseConnect(REFUSE_PROTOCOL_TYPE_DATA_TRANSFER,
@@ -259,7 +259,7 @@ NlErrCode NearlinkSleDataTransferServer::CreatePort(const std::string &uuid, uin
 NlErrCode NearlinkSleDataTransferServer::DestroyPort(const std::string &uuid, uint16_t port)
 {
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(pimpl->remoteContainer_->CheckApp(pid, uid, tokenId, port), NL_ERR_INVALID_PARAM,
         "tokenId is invalid.");
@@ -273,7 +273,7 @@ NlErrCode NearlinkSleDataTransferServer::Connect(NearlinkSleDataTransferConnecti
     HILOGD("enter");
     NL_CHECK_RETURN_RET(CheckSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(pimpl->remoteContainer_->CheckApp(pid, uid, tokenId, params.port_), NL_ERR_INVALID_PARAM,
         "tokenId is invalid.");
@@ -307,7 +307,7 @@ NlErrCode NearlinkSleDataTransferServer::Disconnect(NearlinkSleDataTransferConne
     HILOGI("enter");
     NL_CHECK_RETURN_RET(CheckSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(pimpl->remoteContainer_->CheckApp(pid, uid, tokenId, params.port_), NL_ERR_INVALID_PARAM,
         "tokenId is invalid.");
@@ -326,7 +326,7 @@ NlErrCode NearlinkSleDataTransferServer::GetConnectionState(
     HILOGD("enter");
     NL_CHECK_RETURN_RET(CheckSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(pimpl->remoteContainer_->CheckApp(pid, uid, tokenId, params.port_), NL_ERR_INVALID_PARAM,
         "tokenId is invalid.");
@@ -341,7 +341,7 @@ NlErrCode NearlinkSleDataTransferServer::SocketEmptyMsg(uint16_t portId, std::st
 {
     HILOGI("enter");
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     NL_CHECK_RETURN_RET(pimpl->remoteContainer_->CheckApp(pid, uid, tokenId, portId), NL_ERR_INVALID_PARAM,
         "tokenId is invalid.");
@@ -354,7 +354,7 @@ NlErrCode NearlinkSleDataTransferServer::RegisterSleDataTransferCallback(
     const sptr<INearlinkSleDataTransferCallback> &callback)
 {
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
     HILOGI("DT pid: %{public}ld, uid: %{public}ld, tokenId: %{public}lu", pid, uid, tokenId);
     NL_CHECK_RETURN_RET(callback, NL_ERR_INVALID_PARAM, "cb is null.");
@@ -389,7 +389,7 @@ NlErrCode NearlinkSleDataTransferServer::DeregisterSleDataTransferCallback(
     HILOGI("enter");
     NL_CHECK_RETURN_RET(callback, NL_ERR_IMPL_ERROR, "cb is null.");
     int64_t callingPid = IPCSkeleton::GetCallingPid();
-    int64_t callingUid = IPCSkeleton::GetCallingUid();
+    int64_t callingUid = IPCSkeleton::GetCallingAppUid();
     uint64_t callingTokenId = IPCSkeleton::GetCallingFullTokenID();
     impl::SleDataTransferRemoteInfo info = pimpl->remoteContainer_->RetrieveRemoteInfo(callback->AsObject());
     NL_CHECK_RETURN_RET(info.pid == callingPid && info.uid == callingUid && info.tokenId == callingTokenId,

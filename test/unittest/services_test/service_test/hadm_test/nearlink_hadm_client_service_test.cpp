@@ -561,13 +561,13 @@ bool WaitForHadmBranch(Pred pred)
 void GrantCurrentCallerPriority()
 {
     HadmClientService::GetInstance().pimpl->allowList_.EnsureInsert(
-        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingUid()), {true, true});
+        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingAppUid()), {true, true});
 }
 
 void RevokeCurrentCallerPriority()
 {
     HadmClientService::GetInstance().pimpl->allowList_.Erase(
-        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingUid()));
+        std::make_pair(NearLinkPermissionManager::GetCallingName(), IPCSkeleton::GetCallingAppUid()));
 }
 } // namespace
 
