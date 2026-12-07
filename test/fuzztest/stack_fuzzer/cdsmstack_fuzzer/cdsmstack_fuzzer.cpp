@@ -87,7 +87,7 @@ void FuzzCdsmAdv(const uint8_t *fuzzData, size_t size)
     FillAddr(fdp, addr);
     auto mode = static_cast<NLSTK_CdsmAdvMode_E>(fdp.ConsumeIntegral<uint8_t>());
     NLSTK_CdsmStartAdv(&addr, mode);
-    NLSTK_CdsmChangeInviteAdvInterval(fdp.ConsumeIntegral<uint32_t>(), mode);
+    NLSTK_CdsmChangeInviteAdvInterval(mode);
     NLSTK_CdsmStopAdv(&addr);
 }
 

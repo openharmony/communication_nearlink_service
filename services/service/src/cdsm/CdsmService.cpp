@@ -184,6 +184,9 @@ bool CdsmInfo::AreAllMembersConnected()
     return memberCnt_ != 0 && memberList_.Size() == memberCnt_ && GetConnectedMemberCount() == memberCnt_;
 }
 
+/*
+ * 调用方已更新成员快照并检查零连接和全连；此处判断服务可用性、首连及Vendor策略。
+ */
 bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember)
 {
     NL_CHECK_RETURN_RET(isStarted_.load() && !isShuttingDown_.load(), false,
@@ -192,63 +195,61 @@ bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, 
     NL_CHECK_RETURN_RET(info != nullptr, false, "[Cdsm Service]skip invite adv: group info is null");
 
     const uint32_t gid = info->cdsmGrpId_;
-    if (hadConnectedMember) {
-        HILOGI("[Cdsm Service]skip invite adv: not first connected CDSM member, gid:%{public}u", gid);
-        return false;
-    }
     if (info->isVendorTws_) {
         HILOGI("[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", gid);
         return false;
     }
-    // 全断后的首个连接开始新轮次；旧广播仍在收尾时由Stack保存新Start。
-    const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
-    if (connectedMemberCount == 0) {
-        HILOGI("[Cdsm Service]skip invite adv: no connected CDSM member, gid:%{public}u", gid);
+    if (hadConnectedMember) {
+        HILOGI("[Cdsm Service]skip invite adv: not first connected CDSM member, gid:%{public}u", gid);
         return false;
     }
-    if (info->AreAllMembersConnected()) {
-        HILOGI("[Cdsm Service]skip invite adv: all CDSM members connected, gid:%{public}u", gid);
-        return false;
-    }
-    HILOGI("[Cdsm Service]invite adv eligible, gid:%{public}u", gid);
+    HILOGI("[Cdsm Service]pre check start invite adv ok, gid:%{public}u", gid);
     return true;
 }
 
-void CdsmService::UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock)
+/*
+ * 处理CDSM Profile连接完成：保存连接前态、更新成员，全连时停止邀请，首连时发起新一轮。
+ */
+void CdsmService::CdsmConnectedProc(CdsmCallBackData &dataBlock)
 {
     std::shared_ptr<CdsmInfo> info;
     cdsmList_.GetValue(dataBlock.cdmsGroupId, info);
     // 首次配对和回连均仅由本轮首个已连接成员触发邀请，后续成员不补发、不延长本轮窗口。
+    // 1. 先保存旧快照
     const bool hadConnectedMember = info != nullptr && info->GetConnectedMemberCount() != 0;
+    // 2. 用本次回调的成员信息更新合作集
     CdsmServiceCreateNewCdsm(dataBlock);
     NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
         "[Cdsm Service]missing group after connection, gid:%{public}u", dataBlock.cdmsGroupId);
+    // 3. 更新后如果全员连接，直接 Stop
     if (info->AreAllMembersConnected()) {
         HILOGI("[Cdsm Service]all CDSM members connected, stop invite adv, "
             "gid:%{public}u, device:%{public}s", info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
         return;
     }
+    // 4. 只有“本次之前没有成员连接”才允许 Start
     if (CheckCanStartInviteAdv(info, hadConnectedMember)) {
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::START);
     }
 }
 
-/* 更新成员断开快照，并在全断后结束本轮邀请。 */
-void CdsmService::UpdateInviteAdvForDisconnectedMember(const CdsmCallBackData &dataBlock)
+/*
+ * 处理CDSM Profile断开完成：更新成员断开快照，全断时直接请求停止本轮邀请。
+ */
+void CdsmService::CdsmDisconnectedProc(const CdsmCallBackData &dataBlock)
 {
     std::shared_ptr<CdsmInfo> info;
     NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
         "[Cdsm Service]missing group on disconnection, gid:%{public}u", dataBlock.cdmsGroupId);
     NL_CHECK_RETURN(info->CdsmUpdateDevState(dataBlock.currentAddr.GetAddress(), CDSM_STACK_CLIENT_DISCONNECTED),
         "[Cdsm Service]disconnected member missing, gid:%{public}u", dataBlock.cdmsGroupId);
-    if (info->GetConnectedMemberCount() != 0) {
-        return;
+    if (info->GetConnectedMemberCount() == 0) {
+        HILOGI("[Cdsm Service]all CDSM members disconnected, stop invite adv, gid:%{public}u, device:%{public}s",
+            info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
+        // 不依赖广播回调是否已到达；开启在途或新Start等待收尾时也必须停止。
+        ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
     }
-    HILOGI("[Cdsm Service]all CDSM members disconnected, stop invite adv, gid:%{public}u, device:%{public}s",
-        info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
-    // 不依赖广播回调是否已到达；开启在途或新Start等待收尾时也必须停止。
-    ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
 }
 
 /* cdsm服务状态机状态跃迁回调 */
@@ -696,12 +697,12 @@ void CdsmService::CdsmServiceCallBackDataProc(CdsmCallBackData dataBlock)
     switch (dataBlock.event) {
         case CDSM_EVENT_CONNECT: { /* 合作集连接完成 */
             event.whatM = CDSM_SERVICE_CONNECT_CMPL_EVT;
-            UpdateInviteAdvForConnectedMember(dataBlock);
+            CdsmConnectedProc(dataBlock);
             break;
         }
         case CDSM_EVENT_DISCONNECT: { /* 合作集断连完成 */
             event.whatM = CDSM_SERVICE_DISCONNECT_CMPL_EVT ;
-            UpdateInviteAdvForDisconnectedMember(dataBlock);
+            CdsmDisconnectedProc(dataBlock);
             break;
         }
         default:
@@ -751,30 +752,13 @@ NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
     return mode;
 }
 
-void CdsmService::UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<CdsmInfo> &info,
-    NLSTK_CdsmAdvMode_E mode)
+/*
+ * 触发Stack统一更新当前有效邀请广播的模式；集合遍历、handle和状态判断由Stack负责。
+ */
+void CdsmService::UpdateInviteAdvInterval(NLSTK_CdsmAdvMode_E mode)
 {
-    NL_CHECK_RETURN(isStarted_.load() && !isShuttingDown_.load(),
-        "[Cdsm Service]skip invite interval: service unavailable, gid:%{public}u, "
-        "started:%{public}d, shuttingDown:%{public}d", gid, isStarted_.load(), isShuttingDown_.load());
-    NL_CHECK_RETURN(info != nullptr, "[Cdsm Service]skip invite interval: group info is null, gid:%{public}u", gid);
-
-    if (info->isVendorTws_) {
-        HILOGI("[Cdsm Service]skip invite interval: vendor group, gid:%{public}u", gid);
-        return;
-    }
-    const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
-    if (connectedMemberCount == 0) {
-        HILOGI("[Cdsm Service]skip invite interval: no connected CDSM member, gid:%{public}u", gid);
-        return;
-    }
-    if (info->AreAllMembersConnected()) {
-        HILOGI("[Cdsm Service]skip invite interval: all CDSM members connected, gid:%{public}u", gid);
-        return;
-    }
-    // Service只下发策略目标，是否正在广播及相同模式去重由Stack判断。
-    HILOGI("[Cdsm Service]change invite interval, gid:%{public}u, mode:%{public}d", gid, mode);
-    NLSTK_CdsmChangeInviteAdvInterval(gid, mode);
+    HILOGI("[Cdsm Service]request invite interval change, mode:%{public}d", mode);
+    NLSTK_CdsmChangeInviteAdvInterval(mode);
 }
 
 void CdsmService::SetIsCallingFlag(bool isCalling)
@@ -789,9 +773,7 @@ void CdsmService::SetIsCallingFlag(bool isCalling)
             return;
         }
         const auto mode = GetInviteAdvMode();
-        cdsmList_.Iterate([this, mode](uint32_t gid, std::shared_ptr<CdsmInfo> &info) {
-            UpdateInviteAdvInterval(gid, info, mode);
-        });
+        UpdateInviteAdvInterval(mode);
     });
 }
 

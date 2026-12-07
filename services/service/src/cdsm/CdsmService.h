@@ -197,11 +197,11 @@ private:
         STOP,
     };
     void ProcessInviteAdvRequest(const RawAddress &device, InviteAdvRequestType requestType);
-    void UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock);
-    void UpdateInviteAdvForDisconnectedMember(const CdsmCallBackData &dataBlock);
+    void CdsmConnectedProc(CdsmCallBackData &dataBlock);
+    void CdsmDisconnectedProc(const CdsmCallBackData &dataBlock);
     bool CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember);
     NLSTK_CdsmAdvMode_E GetInviteAdvMode() const;
-    void UpdateInviteAdvInterval(uint32_t gid, const std::shared_ptr<CdsmInfo> &info, NLSTK_CdsmAdvMode_E mode);
+    void UpdateInviteAdvInterval(NLSTK_CdsmAdvMode_E mode);
 }; /* CdsmService */
 
 } // namespace Sle

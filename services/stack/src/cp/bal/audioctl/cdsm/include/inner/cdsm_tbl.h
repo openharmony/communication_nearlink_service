@@ -94,6 +94,8 @@ void CdsmRemoveCoopSetMember(uint32_t gid, SLE_Addr_S *addr);
 
 void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type);
 
+void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode);
+
 #ifdef __cplusplus
 }
 #endif

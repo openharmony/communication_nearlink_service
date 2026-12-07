@@ -48,8 +48,8 @@ SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid);
 /* 异步注册前复制结构体；eventCbk置NULL可注销Profile回调。 */
 void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
-/* 仅调整指定合作集的邀请广播；不缓存通话状态、不遍历其他集合。 */
-void NLSTK_CdsmChangeInviteAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode);
+/* 触发Stack遍历所有有效邀请广播handle并调整其模式。 */
+void NLSTK_CdsmChangeInviteAdvInterval(NLSTK_CdsmAdvMode_E mode);
 
 #ifdef __cplusplus
 }

@@ -475,7 +475,7 @@ protected:
     {
         auto set = CdsmFindCoopSetByAddr(&g_addr1);
         ASSERT_NE(set, nullptr);
-        NLSTK_CdsmChangeInviteAdvInterval(set->gid, mode);
+        NLSTK_CdsmChangeInviteAdvInterval(mode);
         DrainTasks();
     }
 
@@ -766,22 +766,30 @@ TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBlocksRestartBeforeTimerDelivery)
     CP_LOG_INFO("[UT_CDSM] end: AbsoluteDeadlineBlocksRestartBeforeTimerDelivery");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, AbsoluteDeadlineBeforeEnableStillEndsRound)
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound)
 {
-    CP_LOG_INFO("[UT_CDSM] start: AbsoluteDeadlineBeforeEnableStillEndsRound");
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set, false);
     const auto handle = set->advHandle;
+    // 开启结果晚于截止时间时不再由时间比较拦截，本轮由TIMEOUT事件结束。
     set->advStm.deadlineMs = 0;
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
+    const auto timer = set->timer;
+    ASSERT_NE(timer, CDSM_TIMER_NO_USED_HANDLE);
+    FireTimer(timer);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     EXPECT_TRUE(set->advStm.isNeedEndAdv);
-    StopGroup();
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(startRequests, 1);
-    CP_LOG_INFO("[UT_CDSM] end: AbsoluteDeadlineBeforeEnableStillEndsRound");
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredEnableKeepsAdvertisingUntilTimeoutClosesRound");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopAfterAnotherModeChangeCancelsRestart)
@@ -1483,8 +1491,8 @@ TEST_F(CDSM_INVITE_ADV_TEST, InvalidArgumentsAndSubmissionFailureDoNotSubmitComm
     CP_LOG_INFO("[UT_CDSM] start: InvalidArgumentsAndSubmissionFailureDoNotSubmitCommands");
     NLSTK_CdsmStartAdv(nullptr, CDSM_ADV_MODE_DEFAULT);
     NLSTK_CdsmStartAdv(&g_addr1, static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
-    NLSTK_CdsmChangeInviteAdvInterval(0xFFFFFFFF, CDSM_ADV_MODE_LONG);
-    NLSTK_CdsmChangeInviteAdvInterval(1, static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
+    NLSTK_CdsmChangeInviteAdvInterval(CDSM_ADV_MODE_LONG);
+    NLSTK_CdsmChangeInviteAdvInterval(static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
     NLSTK_CdsmStopAdv(nullptr);
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
@@ -1594,22 +1602,27 @@ TEST_F(CDSM_INVITE_ADV_TEST, IndependentGroupsHaveIndependentTimersAndStopTarget
     CP_LOG_INFO("[UT_CDSM] end: IndependentGroupsHaveIndependentTimersAndStopTargets");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestOnlyChangesSpecifiedGroup)
+TEST_F(CDSM_INVITE_ADV_TEST, IntervalRequestChangesAllActiveGroups)
 {
     auto first = CreateGroup();
     ASSERT_NE(first, nullptr);
     StartGroup(first);
     const auto timer = first->timer;
     const auto deadline = first->advStm.deadlineMs;
-    // 其他或不存在的gid不得影响当前活动集合。
-    NLSTK_CdsmChangeInviteAdvInterval(first->gid + 1, CDSM_ADV_MODE_LONG);
+    // 未创建有效handle的集合（包括未启动的Vendor集合）由Stack自然跳过。
+    SLE_Addr_S secondAddr = g_addr1;
+    secondAddr.addr[0] = 0x29;
+    const auto secondGid = NLSTK_CdsmCreateSet(&secondAddr);
+    NLSTK_CdsmRecoverMeb(secondGid, 1, &g_addr2);
     DrainTasks();
-    EXPECT_EQ(stopRequests, 0);
-    EXPECT_EQ(first->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
-    NLSTK_CdsmChangeInviteAdvInterval(first->gid, CDSM_ADV_MODE_LONG);
+    auto second = CdsmFindCoopSetById(secondGid);
+    ASSERT_NE(second, nullptr);
+    NLSTK_CdsmChangeInviteAdvInterval(CDSM_ADV_MODE_LONG);
     DrainTasks();
     EXPECT_EQ(stopRequests, 1);
     EXPECT_EQ(first->advStm.targetMode, CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(second->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(second->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(first->timer, timer);
     EXPECT_EQ(first->advStm.deadlineMs, deadline);
 }
@@ -1704,4 +1717,212 @@ TEST_F(CDSM_INVITE_ADV_TEST, AdapterBuildsCompleteAdvertisingAndScanPayloads)
     EXPECT_EQ(lastAdvPayload, expected);
     EXPECT_EQ(lastScanRspPayload, expected);
     CP_LOG_INFO("[UT_CDSM] end: AdapterBuildsCompleteAdvertisingAndScanPayloads");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, DuplicateEnableResultWhileRunningIsIgnored)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DuplicateEnableResultWhileRunningIsIgnored");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    // 重复或迟到的开启结果不能产生第二条命令。
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(startRequests, 1);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 0);
+    StopGroup();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: DuplicateEnableResultWhileRunningIsIgnored");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, EnableFailureWhileStoppingRemovesWithoutDisable)
+{
+    CP_LOG_INFO("[UT_CDSM] start: EnableFailureWhileStoppingRemovesWithoutDisable");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set, false);
+    const auto handle = set->advHandle;
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    StopGroup();
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    // 开启失败说明空口没有广播，直接移除句柄，不再下发关闭。
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: EnableFailureWhileStoppingRemovesWithoutDisable");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TerminationWhileStoppingRemovesOnceAndIgnoresLateDisable)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TerminationWhileStoppingRemovesOnceAndIgnoresLateDisable");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    // 被动终止表示Controller已停播，直接移除；在途Disable结果随后被忽略。
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(stopRequests, 1);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TerminationWhileStoppingRemovesOnceAndIgnoresLateDisable");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TimeoutWhileStoppingDoesNotSubmitAnotherDisable)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TimeoutWhileStoppingDoesNotSubmitAnotherDisable");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    const auto timer = set->timer;
+    ASSERT_NE(timer, CDSM_TIMER_NO_USED_HANDLE);
+    // 90秒到期事件在停止收尾中只表示本轮结束，不能重复提交关闭。
+    FireTimer(timer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_EQ(stopRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: TimeoutWhileStoppingDoesNotSubmitAnotherDisable");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TimeoutWhileIdleSubmitsNoCommand)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TimeoutWhileIdleSubmitsNoCommand");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    // 没有轮次时的迟到到期事件不创建句柄、不下发命令。
+    CdsmInviteAdvTimeoutCbk(set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(startRequests, 0);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 0);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TimeoutWhileIdleSubmitsNoCommand");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TimeoutWhileRemovingKeepsPendingRemoval)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TimeoutWhileRemovingKeepsPendingRemoval");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    CdsmInviteAdvTimeoutCbk(set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TimeoutWhileRemovingKeepsPendingRemoval");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TerminationWhileRemovingIsIgnored)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TerminationWhileRemovingIsIgnored");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    // 已在移除收尾，重复的终止事件不能再提交一次移除。
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TerminationWhileRemovingIsIgnored");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, TerminationBeforeEnableResultIsIgnored)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TerminationBeforeEnableResultIsIgnored");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set, false);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    const auto handle = set->advHandle;
+    // Enable成功先于Terminal是方案前提；开启结果到达前的终止事件不改变本轮。
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    EXPECT_FALSE(set->advStm.isNeedEndAdv);
+    EXPECT_EQ(removeRequests, 0);
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    StopGroup();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    CP_LOG_INFO("[UT_CDSM] end: TerminationBeforeEnableResultIsIgnored");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ReconfigureEnableFailureRemovesRound)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ReconfigureEnableFailureRemovesRound");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    // 重配置的开启结果失败后不能停留在RECONFIGURING，也不能自动重开。
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ReconfigureEnableFailureRemovesRound");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionDuringReconfigureReleasesAfterCleanup)
+{
+    CP_LOG_INFO("[UT_CDSM] start: GroupDeletionDuringReconfigureReleasesAfterCleanup");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto gid = set->gid;
+    const auto handle = set->advHandle;
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    NLSTK_CdsmRemoveSet(gid);
+    DrainTasks();
+    EXPECT_EQ(CdsmFindCoopSetById(gid), set);
+    EXPECT_TRUE(set->deletePending);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), 0xFFFFFFFFu);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    // 收尾完成后释放集合，期间的新建请求一律被拒绝。
+    EXPECT_EQ(CdsmFindCoopSetById(gid), nullptr);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: GroupDeletionDuringReconfigureReleasesAfterCleanup");
 }

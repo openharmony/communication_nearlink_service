@@ -279,3 +279,20 @@ void CdsmNotifyStateChange(SLE_Addr_S *addr, uint8_t type)
     cbk(&event);
     SDF_MemFree(event.memInfo);
 }
+
+void CdsmChangeAllAdvIntervals(NLSTK_CdsmAdvMode_E mode)
+{
+    CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
+        "[CDSM] invalid interval mode: %d", mode);
+    CdsmCoopSetNode_S *node = NULL;
+    CdsmCoopSetNode_S *nextNode = NULL;
+    SDF_DListElmSafeForeach(node, nextNode, &g_CoopSetList, entry) {
+        CdsmCoopSet_S *set = &node->set;
+        if (set->advHandle == INVALID_ADV_HANDLE) {
+            CP_LOG_INFO("[CDSM] skip interval change: invalid adv handle, gid: %u, state: %d",
+                set->gid, set->advStm.state);
+            continue;
+        }
+        CdsmChangeAdvInterval(set->gid, mode);
+    }
+}

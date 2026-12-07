@@ -152,7 +152,6 @@ typedef struct {
 } CdsmAdvStartRequest_S;
 
 typedef struct {
-    uint32_t gid;
     NLSTK_CdsmAdvMode_E mode;
 } CdsmAdvIntervalRequest_S;
 
@@ -338,17 +337,15 @@ static void CdsmChangeInviteAdvIntervalInner(void *arg)
 {
     CdsmAdvIntervalRequest_S *request = arg;
     CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request is null");
-    CdsmChangeAdvInterval(request->gid, request->mode);
+    CdsmChangeAllAdvIntervals(request->mode);
 }
 
-void NLSTK_CdsmChangeInviteAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode)
+void NLSTK_CdsmChangeInviteAdvInterval(NLSTK_CdsmAdvMode_E mode)
 {
-    CP_CHECK_LOG_RETURN_VOID(gid != INVALID_GROUP_ID, "[CDSM] invalid group id");
     CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
         "[CDSM] invalid interval mode: %d", mode);
     CdsmAdvIntervalRequest_S *request = SDF_MemZalloc(sizeof(*request));
     CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request malloc failed");
-    request->gid = gid;
     request->mode = mode;
     CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmChangeInviteAdvIntervalInner, request, SDF_MemFree) == CP_OK,
         "[CDSM] interval request post failed");
