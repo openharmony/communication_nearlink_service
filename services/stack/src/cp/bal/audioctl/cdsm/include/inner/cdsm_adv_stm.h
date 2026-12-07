@@ -56,6 +56,7 @@ typedef struct {
      */
     bool isNeedEndAdv;
     uint64_t deadlineMs;            // 本轮邀请的固定截止时间，改周期不延长
+    bool isStartPending;            // STOPPING或REMOVING期间收到Start，当前轮次清理完成后开启新一轮
 } CdsmAdvStmContext_S;
 
 typedef struct {

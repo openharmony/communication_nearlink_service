@@ -201,6 +201,7 @@ private:
     };
     void ProcessInviteAdvRequest(const RawAddress &device, InviteAdvRequestType requestType);
     void UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock);
+    void UpdateInviteAdvForDisconnectedMember(const CdsmCallBackData &dataBlock);
     bool CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember);
     void ProcessCdsmAdvEvent(const NLSTK_CdsmAdvEvent_S &event);
     NLSTK_CdsmAdvMode_E GetInviteAdvMode() const;

@@ -200,11 +200,7 @@ bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, 
         HILOGI("[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", gid);
         return false;
     }
-    if (info->isInviteAdvRunning_) {
-        HILOGI("[Cdsm Service]skip invite adv: advertising already active, gid:%{public}u", gid);
-        return false;
-    }
-
+    // 全断后的首个连接开始新轮次；旧广播仍在收尾时由Stack保存新Start。
     const uint32_t connectedMemberCount = info->GetConnectedMemberCount();
     if (connectedMemberCount == 0) {
         HILOGI("[Cdsm Service]skip invite adv: no connected CDSM member, gid:%{public}u", gid);
@@ -236,6 +232,23 @@ void CdsmService::UpdateInviteAdvForConnectedMember(CdsmCallBackData &dataBlock)
     if (CheckCanStartInviteAdv(info, hadConnectedMember)) {
         ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::START);
     }
+}
+
+/* 更新成员断开快照，并在全断后结束本轮邀请。 */
+void CdsmService::UpdateInviteAdvForDisconnectedMember(const CdsmCallBackData &dataBlock)
+{
+    std::shared_ptr<CdsmInfo> info;
+    NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
+        "[Cdsm Service]missing group on disconnection, gid:%{public}u", dataBlock.cdmsGroupId);
+    NL_CHECK_RETURN(info->CdsmUpdateDevState(dataBlock.currentAddr.GetAddress(), CDSM_STACK_CLIENT_DISCONNECTED),
+        "[Cdsm Service]disconnected member missing, gid:%{public}u", dataBlock.cdmsGroupId);
+    if (info->GetConnectedMemberCount() != 0) {
+        return;
+    }
+    HILOGI("[Cdsm Service]all CDSM members disconnected, stop invite adv, gid:%{public}u, device:%{public}s",
+        info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
+    // 不依赖广播回调是否已到达；开启在途或新Start等待收尾时也必须停止。
+    ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
 }
 
 /* cdsm服务状态机状态跃迁回调 */
@@ -688,10 +701,7 @@ void CdsmService::CdsmServiceCallBackDataProc(CdsmCallBackData dataBlock)
         }
         case CDSM_EVENT_DISCONNECT: { /* 合作集断连完成 */
             event.whatM = CDSM_SERVICE_DISCONNECT_CMPL_EVT ;
-            auto updateState = [&event](const uint32_t cdsmGrpId, std::shared_ptr<CdsmInfo> cdsmData) {
-                cdsmData->CdsmUpdateDevState(event.dev_, static_cast<uint8_t>(CdsmConnectState::DISCONNECTED));
-            };
-            cdsmList_.GetValueAndOpt(event.cdsmGrpId_, updateState);
+            UpdateInviteAdvForDisconnectedMember(dataBlock);
             break;
         }
         default:

@@ -1153,7 +1153,8 @@ HWTEST_F(NearlinkCdsmTest, InviteAdvEligibilityUsesMemberCdsmState, TestSize.Lev
     EXPECT_FALSE(service.CheckCanStartInviteAdv(info, false));
     info->isVendorTws_ = false;
     info->isInviteAdvRunning_ = true;
-    EXPECT_FALSE(service.CheckCanStartInviteAdv(info, false));
+    EXPECT_TRUE(service.CheckCanStartInviteAdv(info, false)); // 新轮次允许排队，活动回调仍可能属于旧轮次。
+    EXPECT_FALSE(service.CheckCanStartInviteAdv(info, true));
     info->isInviteAdvRunning_ = false;
     service.isStarted_ = false;
     EXPECT_FALSE(service.CheckCanStartInviteAdv(info, false));
@@ -1168,6 +1169,100 @@ HWTEST_F(NearlinkCdsmTest, InviteAdvEligibilityUsesMemberCdsmState, TestSize.Lev
         EXPECT_EQ(state, SleConnectState::DISCONNECTED);
     });
     HILOGI("NearlinkCdsmTest:InviteAdvEligibilityUsesMemberCdsmState end");
+}
+
+HWTEST_F(NearlinkCdsmTest, LastConnectedMemberDisconnectStopsInviteAdv, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:LastConnectedMemberDisconnectStopsInviteAdv start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
+        const std::string first = info->reportAddr_;
+        const std::string second = "11:22:33:44:55:77";
+        service->cdsmClients_.EnsureInsert(first, std::make_shared<MockCdsmClient>(first));
+        service->cdsmClients_.EnsureInsert(second, std::make_shared<MockCdsmClient>(second));
+        for (const auto &device : {first, second}) {
+            for (bool isRunning : {false, true}) {
+                g_inviteAdvStopCount = 0;
+                info->CdsmUpdateDevState(device, CDSM_STACK_CLIENT_CONNECTED);
+                info->isInviteAdvRunning_ = isRunning;
+                auto event = MakeInviteConnectEvent(info, device, {0, 0});
+                event.event = CDSM_EVENT_DISCONNECT;
+                service->CdsmServiceCallBackDataProc(event);
+                EXPECT_EQ(info->GetConnectedMemberCount(), 0u);
+                EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
+                EXPECT_EQ(info->isInviteAdvRunning_, isRunning); // 等Stack结果，不提前伪造STOPPED。
+            }
+        }
+    }));
+    HILOGI("NearlinkCdsmTest:LastConnectedMemberDisconnectStopsInviteAdv end");
+}
+
+HWTEST_F(NearlinkCdsmTest, DisconnectWithAnotherMemberConnectedDoesNotEndInvitation, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:DisconnectWithAnotherMemberConnectedDoesNotEndInvitation start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
+        service->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
+        const std::string second = "11:22:33:44:55:77";
+        info->CdsmUpdateDevState(info->reportAddr_, CDSM_STACK_CLIENT_CONNECTED);
+        info->CdsmUpdateDevState(second, CDSM_STACK_CLIENT_CONNECTED);
+        auto event = MakeInviteConnectEvent(info, info->reportAddr_, {0, 1});
+        event.event = CDSM_EVENT_DISCONNECT;
+        service->CdsmServiceCallBackDataProc(event);
+        EXPECT_EQ(info->GetConnectedMemberCount(), 1u);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
+    }));
+    HILOGI("NearlinkCdsmTest:DisconnectWithAnotherMemberConnectedDoesNotEndInvitation end");
+}
+
+HWTEST_F(NearlinkCdsmTest, ReconnectBeforeStoppedCallbackSubmitsNewRound, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:ReconnectBeforeStoppedCallbackSubmitsNewRound start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
+        const std::string first = info->reportAddr_;
+        service->cdsmClients_.EnsureInsert(first, std::make_shared<MockCdsmClient>(first));
+        auto event = MakeInviteConnectEvent(info, first, {1, 0});
+        service->UpdateInviteAdvForConnectedMember(event);
+        service->ProcessCdsmAdvEvent({info->cdsmGrpId_, CDSM_ADV_STATE_RUNNING, 0});
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
+        event.event = CDSM_EVENT_DISCONNECT;
+        service->CdsmServiceCallBackDataProc(event);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
+        EXPECT_TRUE(info->isInviteAdvRunning_);
+        // 尚未收到旧轮次STOPPED；成员已全断，首个重连仍必须发出新的Start。
+        event.event = CDSM_EVENT_CONNECT;
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 2u);
+        service->UpdateInviteAdvForConnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStartCount.load(), 2u); // 重复连接上报不再补发。
+        event.event = CDSM_EVENT_DISCONNECT;
+        service->CdsmServiceCallBackDataProc(event);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 2u); // 再断开时取消Stack中的待启动轮次。
+    }));
+    HILOGI("NearlinkCdsmTest:ReconnectBeforeStoppedCallbackSubmitsNewRound end");
+}
+
+HWTEST_F(NearlinkCdsmTest, MissingDisconnectGroupOrMemberDoesNotStopInvitation, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:MissingDisconnectGroupOrMemberDoesNotStopInvitation start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    ASSERT_TRUE(RunCdsmTaskAndWait([service, info]() {
+        auto event = MakeInviteConnectEvent(info, info->reportAddr_, {0, 0});
+        event.event = CDSM_EVENT_DISCONNECT;
+        event.cdmsGroupId = info->cdsmGrpId_ + 1;
+        service->UpdateInviteAdvForDisconnectedMember(event);
+        event.cdmsGroupId = info->cdsmGrpId_;
+        event.currentAddr = RawAddress("11:22:33:44:55:99");
+        service->UpdateInviteAdvForDisconnectedMember(event);
+        EXPECT_EQ(g_inviteAdvStopCount.load(), 0u);
+        EXPECT_EQ(info->memberList_.Size(), 2u);
+    }));
+    HILOGI("NearlinkCdsmTest:MissingDisconnectGroupOrMemberDoesNotStopInvitation end");
 }
 
 HWTEST_F(NearlinkCdsmTest, OnlyFirstMemberStartsBeforeAdvCallbackAndAfterTimeout, TestSize.Level1)
