@@ -15,6 +15,7 @@
 #include "SleAudioFrameworkAdapter.h"
 
 #include <cctype>
+#include <chrono>
 #include <set>
 #include "audio_stream_client_policy.h"
 #include "McpServerServiceManager.h"
@@ -381,15 +382,23 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return NormalizeAddress(device.macAddress_) == normalizedDevAddr;
 }
 
+// 本设备活跃流计数，仅用于诊断日志；流数可能多于去重后的 uid 数
+struct TargetStreamStats {
+    uint32_t activeCount = 0;
+    uint32_t splitCount = 0;
+};
+
 // 从音频框架快照中提取指定星闪设备的播放信息（纯逻辑，便于单测直调）。
 // 仅统计输出到该设备的活跃流(RUNNING/PAUSED)，排除STOPPED/RELEASED的陈旧renderer；
 // 返回值表示本设备是否存在带音频框架分流标记(outputDeviceInfo.isSplitDevice_)的活跃流
 static bool CollectDevicePlaybackInfo(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
-    const std::string &normalizedDevAddr, SleDevicePlaybackInfo &info)
+    const std::string &normalizedDevAddr, SleDevicePlaybackInfo &info, TargetStreamStats *stats = nullptr)
 {
     std::set<int32_t> playingSet;
     std::set<int32_t> activeSet;
+    uint32_t targetActiveCount = 0;
+    uint32_t targetSplitCount = 0;
     bool isThisDeviceActive = false;
     bool isThisDeviceSplit = false;
     for (const auto &stream : rendererInfos) {
@@ -405,7 +414,15 @@ static bool CollectDevicePlaybackInfo(
             continue;
         }
         isThisDeviceActive = true;
+        ++targetActiveCount;
+        if (stream->outputDeviceInfo.isSplitDevice_) {
+            ++targetSplitCount;
+        }
         isThisDeviceSplit = isThisDeviceSplit || stream->outputDeviceInfo.isSplitDevice_;
+        // 逐流明细只在 DEBUG 打开时输出，避免媒体键主链刷 INFO 日志
+        HILOGD("[SleAudioFrameworkAdapter] target stream uid=%{public}d state=%{public}d split=%{public}d",
+            stream->clientUID, static_cast<int32_t>(stream->rendererState),
+            stream->outputDeviceInfo.isSplitDevice_ ? 1 : 0);
         activeSet.insert(stream->clientUID);
         if (stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING) {
             playingSet.insert(stream->clientUID);
@@ -414,25 +431,43 @@ static bool CollectDevicePlaybackInfo(
     info.playingUids.assign(playingSet.begin(), playingSet.end());
     info.activeUids.assign(activeSet.begin(), activeSet.end());
     info.isSplitCastMode = isThisDeviceActive && isThisDeviceSplit;
+    if (stats != nullptr) {
+        stats->activeCount = targetActiveCount;
+        stats->splitCount = targetSplitCount;
+    }
     return isThisDeviceSplit;
 }
 
 // 分流判定：查询指定星闪设备的播放快照。
 // 分流态 = 本设备有活跃流(RUNNING/PAUSED) 且 该流带音频框架下发的分流标记
-// outputDeviceInfo.isSplitDevice_，由音频框架在分流路由上打标
+// outputDeviceInfo.isSplitDevice_，由音频框架在分流路由上打标。
+// 该标记的 IPC 序列化仅对蓝牙/系统权限调用方放行；本服务为 native SA，
+// VerifySystemPermission 返回 true，可正常读取。
 // 返回false仅表示音频框架查询失败；"查询成功但无活跃流"返回true+空列表
 bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
 {
     info = SleDevicePlaybackInfo{};
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
+    auto queryStart = std::chrono::steady_clock::now();
     int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
+    auto queryCostMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - queryStart).count();
     if (ret != SUCCESS) {
-        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
+        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d) cost=%{public}lldms",
+            ret, static_cast<long long>(queryCostMs));
         return false;
     }
-    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, NormalizeAddress(device.GetAddress()), info);
-    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d splitMarker=%{public}d playing=%{public}zu active=%{public}zu",
-        info.isSplitCastMode ? 1 : 0, isSplitMarker ? 1 : 0, info.playingUids.size(), info.activeUids.size());
+    TargetStreamStats stats;
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, NormalizeAddress(device.GetAddress()), info, &stats);
+    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d splitMarker=%{public}d "
+        "playing=%{public}zu active=%{public}zu targetStreams=%{public}u "
+        "targetSplitStreams=%{public}u cost=%{public}lldms",
+        info.isSplitCastMode ? 1 : 0, isSplitMarker ? 1 : 0, info.playingUids.size(), info.activeUids.size(),
+        stats.activeCount, stats.splitCount, static_cast<long long>(queryCostMs));
+    if (queryCostMs >= 20) {
+        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos slow, "
+            "cost=%{public}lldms streams=%{public}zu", static_cast<long long>(queryCostMs), rendererInfos.size());
+    }
     return true;
 }
 
