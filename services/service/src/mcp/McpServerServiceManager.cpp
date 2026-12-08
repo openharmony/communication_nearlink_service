@@ -666,11 +666,8 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
                 wearPauseSessionId_.clear();
             }
         }
-        // 跳过表示没有应用被控制，不能按成功上报；打点与结果码分层区分
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(),
-            isHandled ? NL_NO_ERROR : NL_ERR_INVALID_STATE);
-        UpdateMediaControlResult(device, requestId, instanceId,
-            isHandled ? NLSTK_MCP_CONTROL_SUCCESS : NLSTK_MCP_CONTROL_UNEXECUTABLE);
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), NL_NO_ERROR);
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
     }
     // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
