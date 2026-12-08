@@ -499,7 +499,7 @@ HWTEST_F(McpServerServiceManagerTest, WriteAudioSinkDeviceUe001, TestSize.Level1
     HILOGI("WriteAudioSinkDeviceUe001 start");
     int mcpEvt = MCP_EVT_START_SUCCESS; // invalid param
     std::string addr = "00:11:22:33:44:55";
-    NlErrCode result = NL_NO_ERROR;
+    int32_t result = 0;
     g_McpManager->pimpl->WriteAudioSinkDeviceUe(mcpEvt, addr, result);
     std::this_thread::sleep_for(std::chrono::milliseconds(OHOS::Nearlink::TEST::MCP_SERVICE_UT_DELAY_50_MS));
     HILOGI("WriteAudioSinkDeviceUe001 end");
@@ -1135,11 +1135,11 @@ HWTEST_F(McpServerServiceManagerTest, WriteAudioSinkDeviceUe002, TestSize.Level1
     std::string addr = "00:11:22:33:44:55";
     CdsmTestMock::CreateGroup(addr, {addr});
 
-    g_McpManager->pimpl->WriteAudioSinkDeviceUe(MCP_EVT_PLAY, addr, NL_NO_ERROR);
+    g_McpManager->pimpl->WriteAudioSinkDeviceUe(MCP_EVT_PLAY, addr, AVSESSION_SUCCESS);
     EXPECT_EQ(1, DftUeMockAudioControlCount());
     EXPECT_EQ(MEDIA_CONTROL_SUB_SCENE_PLAY, DftUeMockLastControlSubScene());
 
-    g_McpManager->pimpl->WriteAudioSinkDeviceUe(0x77, addr, NL_NO_ERROR);
+    g_McpManager->pimpl->WriteAudioSinkDeviceUe(0x77, addr, AVSESSION_SUCCESS);
     EXPECT_EQ(1, DftUeMockAudioControlCount());
 
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _))

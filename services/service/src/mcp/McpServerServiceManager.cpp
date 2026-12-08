@@ -186,7 +186,7 @@ private:
     /* 消息处理 */
     bool IsActiveDevice(std::string &addr);
     void NotifyMediaStackChanged(const McpMessage &event);
-    void WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, NlErrCode errCode);
+    void WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, int32_t controlResult);
     void SendKeyEvent(const McpMessage &event);
     void NotifyAudioDeviceAction(const RawAddress &devAddr, int action);
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
@@ -666,7 +666,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
                 wearPauseSessionId_.clear();
             }
         }
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), NL_NO_ERROR);
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
     }
@@ -692,8 +692,7 @@ void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress 
         result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(keyEvent);
     }
     HILOGI("[McpServer]send av key event result = %{public}d.", result);
-    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(),
-        result == AVSession::AVSESSION_SUCCESS ? NL_NO_ERROR : NL_ERR_INTERNAL_ERROR);
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
     if (result != AVSession::AVSESSION_SUCCESS) {
         HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
         // 通知stack处理结果
@@ -734,7 +733,7 @@ void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(cons
     int32_t result = avSessionController_->SendAVKeyEvent(keyEvent);
     if (result != AVSession::AVSESSION_SUCCESS) {
         HILOGE("[McpServer]SendAVKeyEvent to top session failed, key:%{public}d, result:%{public}d", key, result);
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), NL_ERR_INTERNAL_ERROR);
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
         return;
     }
     if (key == MCP_ID_PAUSE) {
@@ -745,7 +744,7 @@ void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(cons
     }
     HILOGI("[McpServer]SendAVKeyEvent to top session success, key:%{public}d, sessionId:%{public}s",
         key, topSessionId.c_str());
-    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), NL_NO_ERROR);
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
 }
 
 bool McpServerServiceManager::impl::CheckMetaDataChanged(const AVSession::AVMetaData &data)
@@ -1004,7 +1003,7 @@ void McpServerServiceManager::PostEvent(const McpMessage &event)
     pimpl->ProcessEvent(event);
 }
 
-void McpServerServiceManager::impl::WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, NlErrCode errCode)
+void McpServerServiceManager::impl::WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, int32_t controlResult)
 {
     static std::map<int, int> mediaControlSubSceneMap = {
         { MCP_EVT_PLAY, MEDIA_CONTROL_SUB_SCENE_PLAY },
@@ -1026,8 +1025,9 @@ void McpServerServiceManager::impl::WriteAudioSinkDeviceUe(int mcpEvt, std::stri
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(RawAddress(addr), reportAddr);
     }
+    NlErrCode ret = (controlResult == AVSession::AVSESSION_SUCCESS) ? NL_NO_ERROR : NL_ERR_INTERNAL_ERROR;
     NearlinkDftUe::GetInstance().WriteAudioControlUeAndExcep(reportAddr, MEDIA_CONTROL_SCENE, it->second,
-        UPDATE_VOICE_STACK_REASON_INVALID, errCode);
+        UPDATE_VOICE_STACK_REASON_INVALID, ret);
 }
 
 void McpServerServiceManager::impl::SendKeyEvent(const McpMessage &event)
