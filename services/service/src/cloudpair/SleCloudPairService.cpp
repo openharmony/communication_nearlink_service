@@ -395,6 +395,16 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
         }
         std::string delReportAddr = it.first;
         RawAddress delDev(delReportAddr);
+        // 本地缓存的report地址可能已失效(如耳机恢厂后report地址变化)，通过合作集映射出当前的report地址
+        CdsmService *cdsmService = CdsmService::GetService();
+        if (cdsmService != nullptr) {
+            RawAddress curReportAddr;
+            if (cdsmService->CdsmGetReportAddr(delDev, curReportAddr) && curReportAddr != delDev) {
+                HILOGI("[CLOUD PAIR] delete device use current reportAddr %{public}s, cached reportAddr : %{public}s",
+                    GET_ENCRYPT_ADDR(curReportAddr), GET_ENCRYPT_ADDR(delDev));
+                delDev = curReportAddr;
+            }
+        }
         // 已在本地真实配对/配对中的设备不删
         int pairState = SleRemoteDeviceAdapter::GetInstance()->GetPairState(delDev);
         if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRING) &&
