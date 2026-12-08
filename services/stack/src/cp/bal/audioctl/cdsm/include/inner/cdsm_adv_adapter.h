@@ -16,17 +16,17 @@
 #define CDSM_ADV_ADAPTER_H
 
 #include <stdint.h>
+#include <cdsm_tbl.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-struct CdsmCoopSet;
-
 // Adapter operations and normalized event delivery execute on the CP thread.
 // CDSM serializes commands by state and result.
+CdsmCoopSetMeb_S *CdsmGetFirstDisconnectedMeb(CdsmCoopSet_S *coopSet);
 uint8_t CdsmAdvAdapterCreateHandle(void);
-uint32_t CdsmAdvAdapterStart(struct CdsmCoopSet *set);
+uint32_t CdsmAdvAdapterStart(CdsmCoopSet_S *set);
 uint32_t CdsmAdvAdapterDisable(uint8_t handle);
 uint32_t CdsmAdvAdapterRemove(uint8_t handle);
 

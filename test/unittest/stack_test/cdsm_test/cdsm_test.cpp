@@ -1004,9 +1004,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionDuringRemovalCancelsNewStart)
     CP_LOG_INFO("[UT_CDSM] end: GroupDeletionDuringRemovalCancelsNewStart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureStartsPendingRoundLocally)
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureDropsPendingStartAndEndsRound)
 {
-    CP_LOG_INFO("[UT_CDSM] start: RemoveFailureStartsPendingRoundLocally");
+    CP_LOG_INFO("[UT_CDSM] start: RemoveFailureDropsPendingStartAndEndsRound");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
@@ -1015,17 +1015,15 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureStartsPendingRoundLocally)
     EmitEvent(oldHandle, DEVD_CBK_EVENT_DISABLE_ADV);
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
     DrainTasks();
+    ASSERT_TRUE(set->advStm.isStartPending);
     EmitEvent(oldHandle, DEVD_CBK_EVENT_REMOVE_ADV, 1);
-    // 移除失败：本地直接收尾，并按已保存的 Start 开新一轮
-    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
-    EXPECT_NE(set->advHandle, oldHandle);
-    EXPECT_EQ(startRequests, 2);
-    EXPECT_EQ(removeRequests, 1);
-    StopGroup();
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
-    EmitEvent(set->advHandle, DEVD_CBK_EVENT_REMOVE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    CP_LOG_INFO("[UT_CDSM] end: RemoveFailureStartsPendingRoundLocally");
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(startRequests, 1);
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: RemoveFailureDropsPendingStartAndEndsRound");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopIgnoresLaterModeChanges)
@@ -1303,6 +1301,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, AllMembersConnectedDoesNotSubmitStart)
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 0);
+    EXPECT_EQ(removeRequests, 0);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
     CP_LOG_INFO("[UT_CDSM] end: AllMembersConnectedDoesNotSubmitStart");
@@ -1736,6 +1735,31 @@ TEST_F(CDSM_INVITE_ADV_TEST, EnableFailureWhileStoppingRemovesWithoutDisable)
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
     CP_LOG_INFO("[UT_CDSM] end: EnableFailureWhileStoppingRemovesWithoutDisable");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, StartWhileStoppingEnableFailureWaitsForCleanup)
+{
+    CP_LOG_INFO("[UT_CDSM] start: StartWhileStoppingEnableFailureWaitsForCleanup");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set, false);
+    const auto handle = set->advHandle;
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    StopGroup();
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    ASSERT_TRUE(set->advStm.isStartPending);
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->advHandle, handle);
+    EXPECT_TRUE(set->advStm.isStartPending);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(startRequests, 2);
+    CP_LOG_INFO("[UT_CDSM] end: StartWhileStoppingEnableFailureWaitsForCleanup");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, TerminationWhileStoppingRemovesOnceAndIgnoresLateDisable)

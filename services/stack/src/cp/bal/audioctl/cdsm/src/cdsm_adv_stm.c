@@ -119,6 +119,10 @@ static bool CdsmRemoveComplete(CdsmCoopSet_S *set)
 static bool CdsmDoAbortRound(CdsmCoopSet_S *set)
 {
     if (set->advStm.state != CDSM_ADV_STM_REMOVING && set->advHandle != INVALID_ADV_HANDLE) {
+        if (set->advStm.isStartPending) {
+            // 立即收尾会同步重建句柄，而旧节点要等remove成功才释放
+            return CdsmDoRemove(set);
+        }
         (void)CdsmAdvAdapterRemove(set->advHandle);
     }
     return CdsmRemoveComplete(set);
@@ -267,6 +271,11 @@ static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set, uint32_t result)
 static bool CdsmPreStart(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
 {
     CP_CHECK_LOG_RETURN(!set->deletePending, false, "[CDSM] group is being removed, gid: %u", set->gid);
+    if (CdsmGetFirstDisconnectedMeb(set) == NULL) {
+        CP_LOG_INFO("[CDSM] no member to invite, skip invite round, gid: %u, handle: %u, mode: %d",
+            set->gid, set->advHandle, mode);
+        return true;
+    }
     set->advStm.targetMode = mode;
     // 新一轮从IDLE启动；收尾期间保存的Start也必须等旧句柄清理完成。
     if (!CdsmStartInviteAdvTimer(set)) {
@@ -415,7 +424,7 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_ENABLE_RESULT:
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CP_LOG_ERROR("[CDSM] enable failed while stopping, gid: %u, result: %u", set->gid, event.result);
-                return CdsmDoRemove(set);
+                return CdsmDoAbortRound(set);
             }
             // 迟到的开启结果不能覆盖已接受的停止目标。
             return CdsmDoStop(set);
@@ -479,7 +488,6 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_REMOVE_RESULT:
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CdsmLogCommandFailure(set, event.result);
-                return CdsmDoAbortRound(set);
             }
             return CdsmRemoveComplete(set);
         default:

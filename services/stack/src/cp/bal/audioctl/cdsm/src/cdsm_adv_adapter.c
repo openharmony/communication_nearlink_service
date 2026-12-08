@@ -76,8 +76,9 @@ static bool CdsmBuildAdvPayload(CdsmCoopSet_S *set, uint8_t *payload)
     return true;
 }
 
-static CdsmCoopSetMeb_S *GetFirstDisconnectedMeb(CdsmCoopSet_S *coopSet)
+CdsmCoopSetMeb_S *CdsmGetFirstDisconnectedMeb(CdsmCoopSet_S *coopSet)
 {
+    CP_CHECK_LOG_RETURN(coopSet != NULL && coopSet->mebs != NULL, NULL, "[CDSM] coop set/member vector is null");
     CdsmCoopSetMeb_S *meb = NULL;
     for (size_t i = 0; i < coopSet->mebs->size; i++) {
         meb = SDF_VectorElementAt(coopSet->mebs, i);
@@ -116,7 +117,7 @@ uint32_t CdsmAdvAdapterStart(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN(set != NULL && set->mebs != NULL,
         NLSTK_ERRCODE_POINTER_NULL, "[CDSM] coop set/member vector is null");
-    CdsmCoopSetMeb_S *member = GetFirstDisconnectedMeb(set);
+    CdsmCoopSetMeb_S *member = CdsmGetFirstDisconnectedMeb(set);
     CP_CHECK_LOG_RETURN(member != NULL, NLSTK_ERRCODE_FAIL, "[CDSM] no disconnected member, gid: %u", set->gid);
     uint8_t payload[CDSM_ADV_PAYLOAD_LEN] = {0};
     CP_CHECK_LOG_RETURN(CdsmBuildAdvPayload(set, payload), NLSTK_ERRCODE_FAIL, "[CDSM] build adv payload failed");
