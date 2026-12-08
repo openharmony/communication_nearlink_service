@@ -261,8 +261,6 @@ constexpr uint64_t BPS_QOS7_VIDEO       = (L2HC_BPS_S_750 | L2HC_BPS_S_480 | L2H
 constexpr uint64_t BPS_QOS7             = (L2HC_BPS_S_160 | L2HC_BPS_S_96 | L2HC_BPS_S_48);
 
 // 双声道QOS支持的码率位图(与单声道同名常量对照，档位与各业务双声道档位表一致)
-constexpr uint64_t BPS_QOS1_D           = (L2HC_BPS_D_4600 | L2HC_BPS_D_2300 | L2HC_BPS_D_1500 | \
-    L2HC_BPS_D_640 | L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
 // 不含4.6M/2.3M
 constexpr uint64_t BPS_QOS1_NO_2300_D   = (L2HC_BPS_D_1500 | L2HC_BPS_D_640 | L2HC_BPS_D_320 | \
     L2HC_BPS_D_192 | L2HC_BPS_D_96);
@@ -273,7 +271,7 @@ constexpr uint64_t BPS_QOS2_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2H
 constexpr uint64_t BPS_QOS4_D           = (L2HC_BPS_D_640 | L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
 constexpr uint64_t BPS_QOS5_D           = (L2HC_BPS_D_192 | L2HC_BPS_D_96);
 constexpr uint64_t BPS_QOS7_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
-constexpr uint64_t BPS_QOS7_D_VIDEO     = (L2HC_BPS_D_1500 | L2HC_BPS_D_960 | L2HC_BPS_D_640 | L2HC_BPS_D_320 | \
+constexpr uint64_t BPS_QOS7_D_VIDEO     = (L2HC_BPS_D_960 | L2HC_BPS_D_640 | L2HC_BPS_D_320 | \
     L2HC_BPS_D_192 | L2HC_BPS_D_96);
 constexpr uint64_t BPS_QOS9_D           = (L2HC_BPS_D_320 | L2HC_BPS_D_192 | L2HC_BPS_D_96);
 

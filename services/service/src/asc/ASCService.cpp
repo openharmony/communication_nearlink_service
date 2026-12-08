@@ -1638,20 +1638,12 @@ uint64_t ASCService::GetUsableSBps(const RawAddress &device, Qos qos, AudioStrea
 
 uint64_t ASCService::GetUsableDBps(const RawAddress &device, Qos qos, AudioStreamType streamType)
 {
-    bool isVendorDevice = SleRemoteDeviceAdapter::GetInstance()->IsVendorDevice(device);
     switch (qos) {
         case NL_SLE_QOS_1:
-        case NL_SLE_QOS_8: {
-            // 同时连接两副星闪耳机，不进2.3M/4.6M；非vendor设备，不支持4.6Mbps(与单声道门控对齐)
-            uint64_t bps = (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300_D : BPS_QOS1_D;
-            if (bps == BPS_QOS1_D && !isVendorDevice) {
-                bps = BPS_QOS1_NO_4600_D;
-            }
-            return bps;
-        }
+        case NL_SLE_QOS_8:
         case NL_SLE_QOS_10:
-            // 同qos1双副门控(与单声道同构,沿用原有行为:不含非vendor砍4.6M判断)
-            return (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300_D : BPS_QOS1_D;
+            // 双声道最高支持2.3M，不进4.6M；同时连接两副星闪耳机，不进2.3M
+            return (GetCoSetNum() > 1) ? BPS_QOS1_NO_2300_D : BPS_QOS1_NO_4600_D;
         case NL_SLE_QOS_2:
             return BPS_QOS2_D;
         case NL_SLE_QOS_4:

@@ -7494,8 +7494,8 @@ HWTEST_F(ASCServiceTest, GetUsableDBps_001, TestSize.Level1)
     // 单设备且非vendor设备：QOS1/8砍去4.6M档位
     EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600_D), asc->GetUsableDBps(device, NL_SLE_QOS_1, musicStream));
     EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600_D), asc->GetUsableDBps(device, NL_SLE_QOS_8, musicStream));
-    // QOS10 沿用双副门控，不含非vendor砍4.6M判断
-    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_D), asc->GetUsableDBps(device, NL_SLE_QOS_10, musicStream));
+    // QOS10 与 QOS1/8 同组门控，双声道最高支持2.3M
+    EXPECT_EQ(static_cast<uint64_t>(BPS_QOS1_NO_4600_D), asc->GetUsableDBps(device, NL_SLE_QOS_10, musicStream));
     EXPECT_EQ(static_cast<uint64_t>(BPS_QOS2_D), asc->GetUsableDBps(device, NL_SLE_QOS_2, musicStream));
     // 通话QOS9双声道使用专用BPS_QOS9_D
     EXPECT_EQ(static_cast<uint64_t>(BPS_QOS9_D), asc->GetUsableDBps(device, NL_SLE_QOS_9, musicStream));
