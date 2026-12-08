@@ -381,6 +381,10 @@ void QOSM_AudioDfxUpdateBitrate(uint32_t bitrate)
 {
 }
 
+void QOSM_AudioDfxUpdateFrameType(uint8_t radioFrameType)
+{
+}
+
 void QOSM_AudioDfxStop(void)
 {
 }

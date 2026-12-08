@@ -25,6 +25,7 @@
 #include "qosm_icg_mgr.h"
 #include "qosm_table_mgr.h"
 #include "qosm_trans_channel.h"
+#include "qosm_audio_dfx.h"
 #include "sdf_addr.h"
 #include "common_ext_func_wrapper.h"
 #include "common_reg_ext_func.h"

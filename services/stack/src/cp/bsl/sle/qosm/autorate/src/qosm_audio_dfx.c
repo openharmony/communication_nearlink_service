@@ -28,6 +28,7 @@
 #include "qosm_autorate_notify.h"
 #include "qosm_errno.h"
 #include "cm_icb_def.h"
+#include "cm_api.h"
 #include "cm_errno.h"
 #include "cm_logic_link_api.h"
 #include "securec.h"
@@ -779,6 +780,7 @@ void QOSM_AudioDfxInfoSet(struct QOSM_AudioDfxInfo *dfxInfo, QOSM_ICGInfo *icgIn
 {
     if (icgInfo->qosParam != NULL) {
         dfxInfo->startBitrate = icgInfo->qosParam->downwardBitrate;
+        dfxInfo->startFrameType = QOSM_AudioDfxMapRadioFrameType(icgInfo->qosParam->frameT2G);
     }
 
     dfxInfo->codecType = (icgInfo->qosIndex == QOSM_QOSINDEX_CALL ||
@@ -787,6 +789,20 @@ void QOSM_AudioDfxInfoSet(struct QOSM_AudioDfxInfo *dfxInfo, QOSM_ICGInfo *icgIn
         QOSM_AUDIO_DFX_CODEC_TYPE_ENCODER;
     dfxInfo->dspStatusCb = QOSM_DspStatusCbk;
     dfxInfo->flowCtrlCb = QOSM_DspFlowCtrlCbk;
+}
+
+uint8_t QOSM_AudioDfxMapRadioFrameType(uint8_t radioFrameType)
+{
+    if (radioFrameType <= CM_RADIO_FRAME_TYPE_2) {
+        return radioFrameType;  /* 0->帧1, 1->帧2*/
+    }
+    if (radioFrameType <= CM_RADIO_FRAME_TYPE_3_M5) {
+        return QOSM_FRAME_TYPE_3;
+    }
+    if (radioFrameType <= CM_RADIO_FRAME_TYPE_4_M5) {
+        return QOSM_FRAME_TYPE_4;
+    }
+    return QOSM_FRAME_TYPE_MAX;
 }
 
 void QOSM_AudioDfxStart(struct QOSM_AudioDfxInfo *info)
@@ -800,7 +816,8 @@ void QOSM_AudioDfxStart(struct QOSM_AudioDfxInfo *info)
     g_qosmAudioDfx.curBand = QOSM_AUDIO_DFX_BAND_2G;
     g_qosmAudioDfx.curBandStartTs = QOSM_GetCurrTimeMs();
     g_qosmAudioDfx.powerLevelIndex = QOSM_POWER_LEVEL_CNT;
-    g_qosmAudioDfx.frameType = QOSM_FRAME_TYPE_MAX;
+    g_qosmAudioDfx.frameType = (info->startFrameType < QOSM_FRAME_TYPE_1 ||
+        info->startFrameType > QOSM_FRAME_TYPE_MAX) ? QOSM_FRAME_TYPE_MAX : info->startFrameType;
 
     g_qosmAudioDfx.stats.sduInterval = info->param.sduInterval / QOSM_US_TO_MS;
     g_qosmAudioDfx.stats.flushTimeout = info->param.ft;
@@ -820,6 +837,18 @@ void QOSM_AudioDfxStart(struct QOSM_AudioDfxInfo *info)
     QOSM_AntennaDfxSendQueryCmd();
 }
 
+static void QOSM_AudioDfxCacheLinkInfo(void)
+{
+    uint16_t powerLevel = (g_qosmAudioDfx.powerLevelIndex < QOSM_POWER_LEVEL_CNT) ?
+        (uint16_t)(g_qosmAudioDfx.powerLevelIndex + QOSM_POWER_LEVEL_MIN) : 0;
+    uint16_t frameType = (uint16_t)g_qosmAudioDfx.frameType;
+    for (uint32_t i = 0; i < QOSM_AUDIO_DFX_CONN_CNT; i++) {
+        if (g_qosmAudioDfx.conn[i].connHandle != QOSM_INVALID_CONN_HANDLE) {
+            DftUpdateAudioLinkInfo(g_qosmAudioDfx.conn[i].addr, powerLevel, frameType);
+        }
+    }
+}
+
 void QOSM_AudioDfxUpdateConn(struct QOSM_AudioDfxConn *conn, bool connected)
 {
     for (uint32_t i = 0; i < QOSM_AUDIO_DFX_CONN_CNT; i++) {
@@ -827,10 +856,12 @@ void QOSM_AudioDfxUpdateConn(struct QOSM_AudioDfxConn *conn, bool connected)
             (void)memcpy_s(&g_qosmAudioDfx.conn[i], sizeof(struct QOSM_AudioDfxConn), conn,
                 sizeof(struct QOSM_AudioDfxConn));
             QOSM_LOGI("[%u] conn handle %hu connected", i, conn->connHandle);
+            QOSM_AudioDfxCacheLinkInfo();
             return;
         }
 
         if (!connected && g_qosmAudioDfx.conn[i].connHandle == conn->connHandle) {
+            DftRemoveAudioLinkInfo(g_qosmAudioDfx.conn[i].addr);
             (void)memset_s(&g_qosmAudioDfx.conn[i], sizeof(struct QOSM_AudioDfxConn), 0,
                 sizeof(struct QOSM_AudioDfxConn));
             g_qosmAudioDfx.conn[i].connHandle = QOSM_INVALID_CONN_HANDLE;
@@ -1033,9 +1064,6 @@ void QOSM_AudioDfxUpdateBitrate(uint32_t bitrate)
         g_qosmAudioDfx.curBitrateStartTs = cur;
         g_qosmAudioDfx.curBitrate = bitrate;
         g_qosmAudioDfx.curBitrateIdx = nextBitrateIdx;
-        // 仅帧4通话支持码率 <= 32
-        uint8_t framType = (nextBitrateIdx <= QOSM_BITRATE_32) ? QOSM_FRAME_TYPE_4 : QOSM_FRAME_TYPE_1;
-        QOSM_AudioDfxUpdateFrameType(framType);
     }
 }
 
@@ -1106,6 +1134,7 @@ void QOSM_AudioDfxNotifyChoppy(struct QOSM_AudioDfxChoppyInfo *info)
         excep.freqBand = excep.freqBand | ((uint32_t)antennaPolicy << 8);
     }
     excep.powerInfo = g_qosmAudioDfx.powerLevelIndex + QOSM_POWER_LEVEL_MIN;
+    excep.frameType = g_qosmAudioDfx.frameType;
     excep.peerRssi = info->rssi;
     excep.txflushNum = info->txFlushed;
     excep.ackRate = info->ackRate;
@@ -1124,6 +1153,7 @@ void QOSM_AudioDfxUpdatePowerLevel(uint16_t connHandle, uint8_t level)
     if (g_qosmAudioDfx.powerLevelIndex >= QOSM_POWER_LEVEL_CNT) {
         QOSM_LOGI("conn handle 0x%04x first update power level %hhu", connHandle, level);
         g_qosmAudioDfx.powerLevelIndex = newLevelIdx;
+        QOSM_AudioDfxCacheLinkInfo();
         return;
     }
 
@@ -1131,24 +1161,30 @@ void QOSM_AudioDfxUpdatePowerLevel(uint16_t connHandle, uint8_t level)
         g_qosmAudioDfx.powerLevelIndex + QOSM_POWER_LEVEL_MIN, newLevelIdx + QOSM_POWER_LEVEL_MIN);
     QOSM_AudioDfxUpdateBandTime();
     g_qosmAudioDfx.powerLevelIndex = newLevelIdx;
+    QOSM_AudioDfxCacheLinkInfo();
 }
 
-void QOSM_AudioDfxUpdateFrameType(uint8_t frameType)
+void QOSM_AudioDfxUpdateFrameType(uint8_t radioFrameType)
 {
-    if (frameType < QOSM_FRAME_TYPE_1 || frameType > QOSM_FRAME_TYPE_MAX ||
-        g_qosmAudioDfx.frameType == frameType) {
+    if (radioFrameType >= CM_RADIO_FRAME_TYPE_END) {
+        return;
+    }
+    uint8_t frameType = QOSM_AudioDfxMapRadioFrameType(radioFrameType);
+    if (g_qosmAudioDfx.frameType == frameType) {
         return;
     }
 
     if (g_qosmAudioDfx.frameType >= QOSM_FRAME_TYPE_MAX) {
         QOSM_LOGI("first update frame type %hhu", frameType);
         g_qosmAudioDfx.frameType = frameType;
+        QOSM_AudioDfxCacheLinkInfo();
         return;
     }
 
     QOSM_LOGI("update frame type from %hhu to %hhu", g_qosmAudioDfx.frameType, frameType);
     QOSM_AudioDfxUpdateBandTime();
     g_qosmAudioDfx.frameType = frameType;
+    QOSM_AudioDfxCacheLinkInfo();
 }
 
 #define QOSM_GET_DSP_STATUS_TIMEOUT_MS 3000

@@ -50,6 +50,7 @@ struct QOSM_AudioDfxInfo {
     uint32_t startBitrate;
     uint32_t startBand;
     uint8_t codecType;
+    uint8_t startFrameType;
     struct QOSM_AudioParam param;
     QOSM_AudioDfxDspStatusCb dspStatusCb;
     QOSM_AudioDfxFlowCtrlCb flowCtrlCb;
@@ -88,7 +89,9 @@ void QOSM_AudioDfxStop(void);
 void QOSM_AudioDfxUpdateConn(struct QOSM_AudioDfxConn *conn, bool connected);
 void QOSM_AudioDfxUpdateBitrate(uint32_t bitrate);
 void QOSM_AudioDfxUpdateBand(uint32_t band);
-void QOSM_AudioDfxUpdateFrameType(uint8_t frameType);
+void QOSM_AudioDfxUpdateFrameType(uint8_t radioFrameType);
+/* radioFrameType: CM_RadioFrameType_E 取值域 0..13(cm_api.h), 与QOSM_FRAME_TYPE_* 不同域 */
+uint8_t QOSM_AudioDfxMapRadioFrameType(uint8_t radioFrameType);
 void QOSM_AudioDfxNotifyChoppy(struct QOSM_AudioDfxChoppyInfo *info);
 void QOSM_AudioDfxUpdatePowerLevel(uint16_t connHandle, uint8_t level);
 void QOSM_AudioDfxGetDspStatusInner(void *arg);
