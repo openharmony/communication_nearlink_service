@@ -56,7 +56,7 @@ NearlinkSleControllerServer::~NearlinkSleControllerServer()
 bool NearlinkSleControllerServer::IsSetSleCoexParamAllowed()
 {
     uint32_t tokenId = IPCSkeleton::GetCallingTokenID();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     VerificationContext ctx = { .tokenId = tokenId, .uid = uid };
 
     bool result = NearlinkVerificationManager::GetInstance()

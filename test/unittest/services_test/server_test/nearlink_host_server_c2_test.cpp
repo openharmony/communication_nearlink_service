@@ -557,13 +557,13 @@ HWTEST_F(NearlinkHostServerC2Test, SystemStateReport001, TestSize.Level1)
     // 半关应答只发给发起禁用的调用者, 其他调用者收不到
     SwitchCallerInfo selfCaller;
     selfCaller.fullTokenId = IPCSkeleton::GetCallingFullTokenID();
-    selfCaller.callerUid = IPCSkeleton::GetCallingUid();
+    selfCaller.callerUid = IPCSkeleton::GetCallingAppUid();
     HostImpl()->observerImp_->OnDisableResponse(true, selfCaller);
     EXPECT_EQ(1, g_hostObserver->disableResponseCount);
 
     SwitchCallerInfo alienCaller;
     alienCaller.fullTokenId = C2_ALIEN_TOKEN;
-    alienCaller.callerUid = IPCSkeleton::GetCallingUid();
+    alienCaller.callerUid = IPCSkeleton::GetCallingAppUid();
     HostImpl()->observerImp_->OnDisableResponse(true, alienCaller);
     EXPECT_EQ(1, g_hostObserver->disableResponseCount);
 }
@@ -819,13 +819,13 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel001, TestSize.Level1)
 {
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
 
-    NearlinkHostServer::impl::NearlinkBasRemoteInfo alienInfo(C2_ALIEN_TOKEN, false, false, IPCSkeleton::GetCallingUid());
+    NearlinkHostServer::impl::NearlinkBasRemoteInfo alienInfo(C2_ALIEN_TOKEN, false, false, IPCSkeleton::GetCallingAppUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), alienInfo);
     EXPECT_EQ(NL_ERR_PERMISSION_FAILED, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
 
     NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
-        IPCSkeleton::GetCallingUid());
+        IPCSkeleton::GetCallingAppUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), selfInfo);
     EXPECT_EQ(NL_NO_ERROR, NearlinkHostServer::GetInstance()->GetBatteryLevel(C2_ADDR));
@@ -857,14 +857,14 @@ HWTEST_F(NearlinkHostServerC2Test, BatteryLevel003, TestSize.Level1)
 
     // 未处于查询在途标记的观察者不收到电量事件
     NearlinkHostServer::impl::NearlinkBasRemoteInfo idleInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
-        IPCSkeleton::GetCallingUid());
+        IPCSkeleton::GetCallingAppUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), idleInfo);
     HostImpl()->deviceBatteryObserverImp_->OnGetBatteryLevelEvent(RawAddress(C2_ADDR), C2_BATTERY_LEVEL);
     EXPECT_EQ(1, g_batteryObserver->batteryEventCount);
 
     NearlinkHostServer::impl::NearlinkBasRemoteInfo selfInfo(IPCSkeleton::GetCallingFullTokenID(), false, false,
-        IPCSkeleton::GetCallingUid());
+        IPCSkeleton::GetCallingAppUid());
     HostImpl()->remoteBatteryContainer_->DeleteRemoteInfo(g_batteryObserver->AsObject());
     HostImpl()->remoteBatteryContainer_->AddRemoteInfo(g_batteryObserver->AsObject(), selfInfo);
     // 事件已清除在途地址, 再次查询恢复下发

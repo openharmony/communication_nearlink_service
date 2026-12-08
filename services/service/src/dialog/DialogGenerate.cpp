@@ -41,7 +41,7 @@ bool DialogGenerate::DialogConnectExtensionAbility(const AAFwk::Want &want, cons
     NL_CHECK_RETURN_RET(connection != nullptr, false, "connection_ is nullptr.");
     abilityConnectionHashMap.EnsureInsert(abilityName, connection);
     HILOGI("calling pid is : %{public}d, calling uid is: %{public}d, fullTokenId:0x%{public}lx.",
-        IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(), IPCSkeleton::GetCallingFullTokenID());
+        IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingAppUid(), IPCSkeleton::GetCallingFullTokenID());
     std::string identity = IPCSkeleton::ResetCallingIdentity();
     auto ret = AAFwk::ExtensionManagerClient::GetInstance().ConnectServiceExtensionAbility(want, connection, nullptr,
                                                                                            -1);

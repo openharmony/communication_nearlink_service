@@ -385,7 +385,7 @@ int SsapServerService::RegisterApplication(const std::shared_ptr<InterfaceSsapSe
     }
 
     int32_t pid = IPCSkeleton::GetCallingPid();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     std::promise<int> promise;
     DoInSsapThread([this, cbk = callback, pid, uid, &promise] {
         int appId = RegisterApplicationTask(cbk, pid, uid);

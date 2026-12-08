@@ -455,7 +455,7 @@ uint16_t SleDataTransferService::CreatePort(const std::string &uuid)
     HILOGD("enter");
     std::promise<uint16_t> promise;
     uint64_t tokenId = IPCSkeleton::GetCallingFullTokenID();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     int32_t pid = IPCSkeleton::GetCallingPid();
     DoInDataTransferThread([this, uuid, tokenId, uid, pid, &promise]() {
         uint16_t res = CreatePortInner(uuid, tokenId, uid, pid);

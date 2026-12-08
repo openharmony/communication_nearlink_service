@@ -251,7 +251,7 @@ void HadmClientService::DeregisterNearlinkHadmClientCallback() const
 void HadmClientService::StartSounding(uint32_t hadmId, const RawAddress &addr, uint8_t toneControl) const
 {
     std::string callerName = NearLinkPermissionManager::GetCallingName();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     uint64_t tokenId = IPCSkeleton::GetCallingTokenID();
     HILOGI("Address:%{public}s, caller=%{public}s", GetEncryptAddr(addr.GetAddress()).c_str(), callerName.c_str());
 

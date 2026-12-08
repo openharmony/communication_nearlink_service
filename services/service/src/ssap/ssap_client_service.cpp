@@ -469,7 +469,7 @@ int SsapClientService::RegisterApplication(const std::shared_ptr<InterfaceSsapCl
     SsapSecureType sec = static_cast<SsapSecureType>(secureReq);
     
     int32_t pid = IPCSkeleton::GetCallingPid();
-    int32_t uid = IPCSkeleton::GetCallingUid();
+    int32_t uid = IPCSkeleton::GetCallingAppUid();
     
     std::promise<int> promise;
     DoInSsapThread([this, cbk = callback, address = addr, sec, pid, uid, &promise] {

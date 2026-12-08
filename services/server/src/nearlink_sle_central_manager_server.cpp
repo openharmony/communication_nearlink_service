@@ -122,7 +122,7 @@ public:
     {
         std::lock_guard<std::mutex> lk(vecMutex_);
         int64_t pid = IPCSkeleton::GetCallingPid();
-        int64_t uid = IPCSkeleton::GetCallingUid();
+        int64_t uid = IPCSkeleton::GetCallingAppUid();
         auto it = std::find_if(vec_.begin(), vec_.end(), [scannerId](const auto &obj) {
             return obj.second.scannerId == scannerId; });
         if (it == vec_.end()) {
@@ -395,7 +395,7 @@ NlErrCode NearlinkSleCentralManagerServer::RegisterSleCentralManagerCallback(uin
     bool enableRandomAddrMode, const sptr<INearlinkSleCentralManagerCallback> &callback)
 {
     int64_t pid = IPCSkeleton::GetCallingPid();
-    int64_t uid = IPCSkeleton::GetCallingUid();
+    int64_t uid = IPCSkeleton::GetCallingAppUid();
     HILOGI("pid: %{public}ld, uid: %{public}ld", pid, uid);
 
     NL_CHECK_RETURN_RET(callback, NL_ERR_INVALID_PARAM, "callback is null");

@@ -105,7 +105,7 @@ SwitchCallerInfo SleInterfaceManager::GetCallerInfo()
 {
     SwitchCallerInfo callerInfo {};
     callerInfo.fullTokenId = IPCSkeleton::GetCallingFullTokenID();
-    callerInfo.callerUid = IPCSkeleton::GetCallingUid();
+    callerInfo.callerUid = IPCSkeleton::GetCallingAppUid();
     return callerInfo;
 }
 
