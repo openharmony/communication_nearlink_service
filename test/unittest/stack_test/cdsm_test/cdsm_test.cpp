@@ -1004,9 +1004,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionDuringRemovalCancelsNewStart)
     CP_LOG_INFO("[UT_CDSM] end: GroupDeletionDuringRemovalCancelsNewStart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureKeepsNewStartWaiting)
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureStartsPendingRoundLocally)
 {
-    CP_LOG_INFO("[UT_CDSM] start: RemoveFailureKeepsNewStartWaiting");
+    CP_LOG_INFO("[UT_CDSM] start: RemoveFailureStartsPendingRoundLocally");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
@@ -1025,7 +1025,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureKeepsNewStartWaiting)
     EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
     EmitEvent(set->advHandle, DEVD_CBK_EVENT_REMOVE_ADV);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    CP_LOG_INFO("[UT_CDSM] end: RemoveFailureKeepsNewStartWaiting");
+    CP_LOG_INFO("[UT_CDSM] end: RemoveFailureStartsPendingRoundLocally");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopIgnoresLaterModeChanges)
