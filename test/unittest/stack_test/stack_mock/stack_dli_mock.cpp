@@ -73,6 +73,12 @@ uint32_t DLI_EnableIMGEncryption(DLI_IMGEncryptParam *param)
     return DliMock()->DLI_EnableIMGEncryption(param);
 }
 
+uint32_t DLI_SetAdvParam(DLI_AdvParam *advParam)
+{
+    (void)advParam;
+    return 0;
+}
+
 uint32_t DLI_EnableAdv(uint8_t advHandle, DLI_AdvEnable *advEnable)
 {
     (void)advHandle;
