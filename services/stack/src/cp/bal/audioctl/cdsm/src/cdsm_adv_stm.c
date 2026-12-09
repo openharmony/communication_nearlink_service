@@ -113,22 +113,6 @@ static bool CdsmRemoveComplete(CdsmCoopSet_S *set)
 }
 
 /*
- * DEVD 同步返回值只表示任务投递结果：投递失败时命令不会执行，也不会再有结果回调。
- * 此时直接结束本轮，避免停在等待态；非 REMOVING 态先尽力提交一次句柄回收，不等待结果。
- */
-static bool CdsmDoAbortRound(CdsmCoopSet_S *set)
-{
-    if (set->advStm.state != CDSM_ADV_STM_REMOVING && set->advHandle != INVALID_ADV_HANDLE) {
-        if (set->advStm.isStartPending) {
-            // 立即收尾会同步重建句柄，而旧节点要等remove成功才释放
-            return CdsmDoRemove(set);
-        }
-        (void)CdsmAdvAdapterRemove(set->advHandle);
-    }
-    return CdsmRemoveComplete(set);
-}
-
-/*
  * 取消本轮定时器，进入REMOVING并提交handle移除；收到成功结果后再清理上下文。
  * handle已失效时直接完成本地清理。
  */
@@ -143,7 +127,7 @@ static bool CdsmDoRemove(CdsmCoopSet_S *set)
     uint32_t ret = CdsmAdvAdapterRemove(set->advHandle);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
         CdsmLogCommandFailure(set, ret);
-        return CdsmDoAbortRound(set);
+        return CdsmRemoveComplete(set);
     }
     return true;
 }
@@ -172,7 +156,7 @@ static bool CdsmDoStop(CdsmCoopSet_S *set)
 {
     CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
     if (!CdsmDoDisable(set)) {
-        return CdsmDoAbortRound(set);
+        return CdsmDoRemove(set);
     }
     return true;
 }
@@ -210,30 +194,6 @@ static bool CdsmPreReconfigure(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E targetMod
 }
 
 /*
- * 处理启动尚未提交成功的失败。needNewHandle表示本次需要新建句柄；
- * 复用句柄已有DEVD资源，须经Remove收尾，不能当作未提交的新节点直接释放。
- */
-static void CdsmHandleStartFailure(CdsmCoopSet_S *set, bool needNewHandle, uint32_t result)
-{
-    CP_LOG_ERROR("[CDSM] handle adv start failure, gid: %u, handle: %u, new handle: %u, result: %u",
-        set->gid, set->advHandle, needNewHandle, result);
-    CdsmDelInviteAdvTimer(set);
-    if (!needNewHandle) {
-        (void)CdsmDoRemove(set);
-        return;
-    }
-
-    if (set->advHandle != INVALID_ADV_HANDLE) {
-        uint32_t removeRet = CdsmAdvAdapterRemove(set->advHandle);
-        if (removeRet != NLSTK_ERRCODE_SUCCESS) {
-            CP_LOG_WARN("[CDSM] release failed start handle, gid: %u, handle: %u, result: %u",
-                set->gid, set->advHandle, removeRet);
-        }
-    }
-    (void)CdsmRemoveComplete(set);
-}
-
-/*
  * 创建或复用广播handle，进入STARTING并提交开启；实际开启结果由Enable回调确认。
  */
 static bool CdsmDoStart(CdsmCoopSet_S *set)
@@ -243,14 +203,17 @@ static bool CdsmDoStart(CdsmCoopSet_S *set)
         set->advHandle = CdsmAdvAdapterCreateHandle();
     }
     if (set->advHandle == INVALID_ADV_HANDLE) {
-        CdsmHandleStartFailure(set, needNewHandle, NLSTK_ERRCODE_FAIL);
+        CP_LOG_ERROR("[CDSM] create adv handle failure, gid: %u", set->gid);
+        (void)CdsmRemoveComplete(set);
         return false;
     }
     set->advStm.mode = set->advStm.targetMode;
     CdsmAdvTransition(set, CDSM_ADV_STM_STARTING);
     uint32_t ret = CdsmAdvAdapterStart(set);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
-        CdsmHandleStartFailure(set, needNewHandle, ret);
+        CP_LOG_ERROR("[CDSM] handle adv start failure, gid: %u, handle: %u, new handle: %u, result: %u",
+            set->gid, set->advHandle, needNewHandle, ret);
+        (void)CdsmDoRemove(set);
         return false;
     }
     return true;
@@ -301,7 +264,7 @@ static bool CdsmEnableResultProc(CdsmCoopSet_S *set, uint32_t result)
 {
     if (result != NLSTK_ERRCODE_SUCCESS) {
         CP_LOG_ERROR("[CDSM] adv enable failed, gid: %u, handle: %u, result: %u", set->gid, set->advHandle, result);
-        return CdsmDoAbortRound(set);
+        return CdsmDoRemove(set);
     }
     if (set->advStm.mode != set->advStm.targetMode) {
         CP_LOG_INFO("[CDSM] disable outdated adv mode, gid: %u, mode: %d, target: %d",
@@ -362,7 +325,6 @@ static bool CdsmStopResultProc(CdsmCoopSet_S *set, uint32_t result)
 {
     if (result != NLSTK_ERRCODE_SUCCESS) {
         CdsmLogCommandFailure(set, result);
-        return CdsmDoAbortRound(set);
     }
     return CdsmDoRemove(set);
 }
@@ -377,7 +339,9 @@ static bool CdsmDoReconfigure(CdsmCoopSet_S *set)
     CdsmAdvTransition(set, CDSM_ADV_STM_RECONFIGURING);
     uint32_t ret = CdsmAdvAdapterStart(set);
     if (ret != NLSTK_ERRCODE_SUCCESS) {
-        CdsmHandleStartFailure(set, false, ret);
+        CP_LOG_ERROR("[CDSM] handle adv start while reconfigure failure, gid: %u, handle: %u, result: %u",
+            set->gid, set->advHandle, ret);
+        (void)CdsmDoRemove(set);
         return false;
     }
     return true;
@@ -424,7 +388,7 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_ENABLE_RESULT:
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CP_LOG_ERROR("[CDSM] enable failed while stopping, gid: %u, result: %u", set->gid, event.result);
-                return CdsmDoAbortRound(set);
+                return CdsmDoRemove(set);
             }
             // 迟到的开启结果不能覆盖已接受的停止目标。
             return CdsmDoStop(set);

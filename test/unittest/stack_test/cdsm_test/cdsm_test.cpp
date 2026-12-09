@@ -1217,18 +1217,26 @@ TEST_F(CDSM_INVITE_ADV_TEST, StartSubmissionAndCryptoFailureCleanUp)
     failStart = true;
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    // 开启提交失败：转入移除收尾，由移除结果释放句柄。
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_NE(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(removeRequests, 1);
     EXPECT_TRUE(timers.empty());
-    // 释放上一段失败路径留下的广播节点，否则第二次启动会在创建句柄时就失败，走不到载荷生成。
+    // 释放失败路径留下的广播节点，否则第二次启动会在创建句柄时就失败，走不到载荷生成。
     DrainAdvNodes();
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     failStart = false;
     SmGetAlgoFuncs()->randNumFunc = [](uint8_t *, uint8_t) -> bool { return false; };
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
     DrainTasks();
     EXPECT_EQ(startRequests, 1);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_NE(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_TRUE(timers.empty());
     DrainAdvNodes();
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     CP_LOG_INFO("[UT_CDSM] end: StartSubmissionAndCryptoFailureCleanUp");
 }
 
@@ -1436,21 +1444,24 @@ TEST_F(CDSM_INVITE_ADV_TEST, DevdFiltersUnsuccessfulTerminationBeforeCdsm)
     CP_LOG_INFO("[UT_CDSM] end: DevdFiltersUnsuccessfulTerminationBeforeCdsm");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureEndsRoundLocally)
+TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureGoesThroughRemoval)
 {
-    CP_LOG_INFO("[UT_CDSM] start: DisableFailureEndsRoundLocally");
+    CP_LOG_INFO("[UT_CDSM] start: DisableFailureGoesThroughRemoval");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
     const auto handle = set->advHandle;
     StopGroup();
-    // 关闭结果失败：命令已经执行完，不再等待后续结果，直接本地收尾并尽力回收句柄。
+    // 关闭结果失败：转入移除收尾，由移除结果结束本轮。
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
-    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->advHandle, handle);
     EXPECT_EQ(removeRequests, 1);
     EXPECT_TRUE(timers.empty());
-    CP_LOG_INFO("[UT_CDSM] end: DisableFailureEndsRoundLocally");
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    CP_LOG_INFO("[UT_CDSM] end: DisableFailureGoesThroughRemoval");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureEndsRoundLocally)
@@ -1542,10 +1553,13 @@ TEST_F(CDSM_INVITE_ADV_TEST, ControllerEnableFailureCleansUpWithoutRunning)
     StartGroup(set, false);
     const auto handle = set->advHandle;
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
-    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->advHandle, handle);
     EXPECT_EQ(removeRequests, 1);
     EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     CP_LOG_INFO("[UT_CDSM] end: ControllerEnableFailureCleansUpWithoutRunning");
 }
 
@@ -1729,11 +1743,14 @@ TEST_F(CDSM_INVITE_ADV_TEST, EnableFailureWhileStoppingRemovesWithoutDisable)
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
     // 开启失败说明空口没有广播，直接移除句柄，不再下发关闭。
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
-    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(stopRequests, 0);
     EXPECT_EQ(removeRequests, 1);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advHandle, handle);
     EXPECT_TRUE(timers.empty());
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     CP_LOG_INFO("[UT_CDSM] end: EnableFailureWhileStoppingRemovesWithoutDisable");
 }
 
@@ -1894,10 +1911,13 @@ TEST_F(CDSM_INVITE_ADV_TEST, ReconfigureEnableFailureRemovesRound)
     ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     // 重配置的开启结果失败后不能停留在RECONFIGURING，也不能自动重开。
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV, 1);
-    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
     EXPECT_EQ(removeRequests, 1);
-    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advHandle, handle);
     EXPECT_TRUE(timers.empty());
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     CP_LOG_INFO("[UT_CDSM] end: ReconfigureEnableFailureRemovesRound");
 }
 
