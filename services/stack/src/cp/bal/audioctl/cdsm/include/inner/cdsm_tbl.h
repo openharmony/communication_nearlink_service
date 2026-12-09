@@ -32,6 +32,8 @@ extern "C" {
 #define INVALID_ADV_HANDLE 0xFF
 #define CDSM_TIMER_NO_USED_HANDLE (-1)
 #define CDSM_ADV_TIMEOUT_MS (90UL * 1000UL)
+// 在途命令的等待上限：覆盖参数/数据/使能三次往返，且大于 NLSTK_API_TIME_OUT(3s)。
+#define CDSM_ADV_CMD_TIMEOUT_MS (5UL * 1000UL)
 
 typedef enum {
     CDSM_DISCONNECTED = 0,
@@ -59,6 +61,7 @@ typedef struct CdsmCoopSet {
     uint8_t advHandle;         // 邀请广播句柄
     SDF_Vector_S *mebs;        // 集合成员
     int timer;                 // 本轮90秒邀请窗口
+    int cmdTimer;              // 在途命令结果等待上限
     CdsmAdvStmContext_S advStm;
     bool deletePending;        // 广播收尾完成后才能释放集合
 } CdsmCoopSet_S;

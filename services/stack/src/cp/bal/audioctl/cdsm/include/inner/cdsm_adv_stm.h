@@ -34,6 +34,13 @@ typedef enum {
 } CdsmAdvStmState_E;
 
 typedef enum {
+    CDSM_ADV_CMD_NONE = 0,
+    CDSM_ADV_CMD_ENABLE,
+    CDSM_ADV_CMD_DISABLE,
+    CDSM_ADV_CMD_REMOVE,
+} CdsmAdvCmd_E;
+
+typedef enum {
     CDSM_ADV_STM_START_REQUEST = 0,
     CDSM_ADV_STM_STOP_REQUEST,
     CDSM_ADV_STM_CHANGE_REQUEST,
@@ -42,6 +49,7 @@ typedef enum {
     CDSM_ADV_STM_REMOVE_RESULT,
     CDSM_ADV_STM_TERMINATED,
     CDSM_ADV_STM_TIMEOUT,
+    CDSM_ADV_STM_CMD_TIMEOUT,
     CDSM_ADV_STM_EVENT_BUTT,
 } CdsmAdvStmEvent_E;
 
@@ -55,6 +63,7 @@ typedef struct {
      * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
      */
     bool isStartPending;            // STOPPING或REMOVING期间收到Start，当前轮次清理完成后开启新一轮
+    CdsmAdvCmd_E pendingCmd;        // 在途命令类型，用于区分超时来源
 } CdsmAdvStmContext_S;
 
 typedef struct {
@@ -78,6 +87,7 @@ bool CdsmStopAdv(struct CdsmCoopSet *coopSet);
 void CdsmChangeAdvInterval(uint32_t gid, NLSTK_CdsmAdvMode_E mode);
 
 void CdsmInviteAdvTimeoutCbk(void *arg);
+void CdsmAdvCmdTimeoutCbk(void *arg);
 
 #ifdef __cplusplus
 }
