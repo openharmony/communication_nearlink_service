@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "SleRemoteDeviceAdapter.h"
+#include "SleAutoConnectManager.h"
 #include "ManufacturerAbilityLoader.h"
 #include "parameters.h"
 #include "SleServiceManager.h"
@@ -666,7 +667,17 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
             if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
                 continue;
             }
-            // 被动配对不回连，车钥匙场景不回连，路由器不回连，不可用设备不回连
+            // 应用使能的已配对设备：豁免系统过滤，但仍受重连窗口限制
+            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
+                if (!reconnectList.empty() &&
+                    std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) ==
+                        reconnectList.end()) {
+                    continue;
+                }
+                bgList.EnsureInsert(device);
+                continue;
+            }
+            // 未使能设备沿用系统策略：被动配对、车钥匙、路由器、不可用设备不回连
             int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(device);
             int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(device);
             bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(device);
@@ -1786,6 +1797,17 @@ void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
     future.get();
 }
 
+void SleRemoteDeviceAdapter::RemoveBgConnDevice(const std::string &address)
+{
+    std::promise<void> promise;
+    std::future<void> future = promise.get_future();
+    DoInDeviceAdapterThread([this, address, &promise]() -> void {
+        RemoveBgConnDeviceInner(address);
+        promise.set_value();
+    });
+    future.get();
+}
+
 bool SleRemoteDeviceAdapter::GetCdsmOtherAddr(const RawAddress &member, RawAddress &other)
 {
     std::promise<bool> promise;
@@ -1868,20 +1890,37 @@ void SleRemoteDeviceAdapter::SendDirectConnListInner(NearlinkSafeList<RawAddress
     });
 }
 
+void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address)
+{
+    RawAddress rawAddr(address);
+    ServiceManagerPluginLoader::GetInstance()->PeerDeviceTypeProc(
+        PeerDeviceTypeProcType::PEERDEVICETYPE_PROC_REMOVE, rawAddr);
+    SLE_Addr_S stackAddr = {};
+    rawAddr.ConvertToUint8(stackAddr.addr);
+    uint32_t ret = CM_BackgroundConnectRemove(CM_MODULE_ADPT, &stackAddr);
+    NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
+    HILOGI("remove bg list, addr=%{public}s", GET_ENCRYPT_ADDR(rawAddr));
+}
+
 void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
 {
     HILOGD("[SleRemoteDeviceAdapter] enter");
     bool bgConnFlag = true;
     bool isNeedBypass = false;
     RawAddress rawAddr(address);
+    // 应用使能的已配对设备：只以配对状态为准，回连策略全部豁免
+    bool isPaired = SleRemoteDeviceManager::GetInstance()->GetPairState(rawAddr) ==
+        static_cast<int>(SlePairState::SLE_PAIR_PAIRED);
+    bool autoConnectEnabled = isPaired && SleAutoConnectManager::GetInstance().IsEnabled(address);
     int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(rawAddr);
     int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(rawAddr);
     bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(rawAddr);
     isNeedBypass = SleRemoteDeviceManager::GetInstance()->GetIsAudioDeviceFlag(rawAddr);
-    if (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
-        appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
-        appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
-        !isDeviceAvailable) {
+    if (!autoConnectEnabled &&
+        (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
+         !isDeviceAvailable)) {
         bgConnFlag = false;
     }
     if (!bgConnFlag) {

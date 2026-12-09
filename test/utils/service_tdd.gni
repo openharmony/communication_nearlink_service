@@ -95,6 +95,7 @@ shared_service_source = [
   "$SERVICE_TDD_DIR/src/adapter/SleProfileConnectManager.cpp",
   "$SERVICE_TDD_DIR/src/adapter/SleFeature.cpp",
   "$SERVICE_TDD_DIR/src/adapter/SleReconnectManager.cpp",
+  "$SERVICE_TDD_DIR/src/adapter/SleAutoConnectManager.cpp",
 
   "$SERVICE_TDD_DIR/src/advertiser/SleAdvertiserAdapter.cpp",
   "$SERVICE_TDD_DIR/src/advertiser/SleAdvertiserImpl.cpp",

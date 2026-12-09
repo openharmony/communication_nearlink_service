@@ -311,6 +311,16 @@ NlErrCode NearlinkHost::DisconnectAllowedProfiles(const std::string &remoteAddr)
     return impl_.DisconnectAllowedProfiles(remoteAddr);
 }
 
+NlErrCode NearlinkHost::EnableAutoConnect(const std::string &remoteAddr) const
+{
+    return impl_.EnableAutoConnect(remoteAddr);
+}
+
+NlErrCode NearlinkHost::DisableAutoConnect(const std::string &remoteAddr) const
+{
+    return impl_.DisableAutoConnect(remoteAddr);
+}
+
 NlErrCode NearlinkHost::UpdateSleVirtualDevice(int32_t cmd, const std::string &address)
 {
     return impl_.UpdateSleVirtualDevice(cmd, address);

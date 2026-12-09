@@ -133,6 +133,8 @@ public:
 
     NlErrCode ConnectAllowedProfiles(const std::string &remoteAddr) const;
     NlErrCode DisconnectAllowedProfiles(const std::string &remoteAddr) const;
+    NlErrCode EnableAutoConnect(const std::string &remoteAddr) const;
+    NlErrCode DisableAutoConnect(const std::string &remoteAddr) const;
     NlErrCode UpdateSleVirtualDevice(int32_t cmd, const std::string &address);
     NlErrCode UpdateRefusePolicy(const int32_t protocolType, const int32_t pid, const int64_t refuseTime);
     NlErrCode CheckPermissionForNapi(const std::string &permission, bool &isGranted);

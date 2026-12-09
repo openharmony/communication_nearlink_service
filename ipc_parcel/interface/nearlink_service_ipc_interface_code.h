@@ -119,6 +119,8 @@ enum NearlinkHostInterfaceCode {
     NL_UPDATE_REFUSE_POLICY,
     NL_GET_BATTERY_LEVEL,
     NL_GET_DEVICE_INFORMATION,
+    NL_ENABLE_AUTO_CONNECT,
+    NL_DISABLE_AUTO_CONNECT,
     // The last code, if you want to add a new code, please add it before this
     NL_HOST_BUTT,
 };

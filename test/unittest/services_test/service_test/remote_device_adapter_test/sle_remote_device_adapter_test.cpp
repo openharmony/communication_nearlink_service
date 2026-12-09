@@ -31,6 +31,7 @@
 #include "CdsmDefines.h"
 #include "CdsmService.h"
 #include "ProfileServiceManager.cpp"
+#include "SleAutoConnectManager.h"
 #include "SleConfig.h"
 #include "SleDefs.h"
 #include "SleHuksTool.h"
@@ -336,6 +337,30 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_001, TestSize.Level1)
     NearlinkSafeList<RawAddress> filtered;
     Adapter()->GetBgList(filtered, {kMouseM});
     EXPECT_EQ(1U, filtered.Size());
+}
+
+/**
+ * @tc.name: GetBgList_AuthWindow_001
+ * @tc.desc: 应用授权设备豁免系统过滤，但仍受重连窗口限制
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
+{
+    AddPairedDevice(kMouseM);
+    Adapter()->SetDeviceIsAvailable(RawAddress(kMouseM), true);
+    // 被动配对：未授权时应被系统过滤，授权后应豁免
+    DevMgr()->SetPairDirection(RawAddress(kMouseM), static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE));
+    SleAutoConnectManager::GetInstance().enabled_.EnsureInsert(kMouseM, {100});
+
+    NearlinkSafeList<RawAddress> inWindow;
+    Adapter()->GetBgList(inWindow, {kMouseM});
+    EXPECT_EQ(1U, inWindow.Size());
+
+    NearlinkSafeList<RawAddress> outWindow;
+    Adapter()->GetBgList(outWindow, {kHeadsetL});
+    EXPECT_EQ(0U, outWindow.Size());
+
+    SleAutoConnectManager::GetInstance().enabled_.Erase(kMouseM);
 }
 
 /**

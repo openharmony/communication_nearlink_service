@@ -90,6 +90,8 @@ private:
     static int32_t GetDeviceAppearanceInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
     static int32_t ConnectAllowedProfilesInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
     static int32_t DisconnectAllowedProfilesInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
+    static int32_t EnableAutoConnectInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
+    static int32_t DisableAutoConnectInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
     static int32_t GetDeviceProductIdInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
     static int32_t GetDeviceVendorIdInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);
     static int32_t GetDeviceModelInner(NearlinkHostStub *stub, MessageParcel &data, MessageParcel &reply);

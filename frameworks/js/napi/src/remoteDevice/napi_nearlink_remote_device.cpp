@@ -47,6 +47,20 @@ namespace {
 
     std::shared_ptr<NapiRemoteDeviceCallback> g_nearlinkRemoteDeviceCallback =
         std::make_shared<NapiRemoteDeviceCallback>();
+
+    NlErrCode NormalizeAutoConnectErrCode(NlErrCode ret)
+    {
+        switch (ret) {
+            case NL_NO_ERROR:
+            case NL_ERR_PERMISSION_FAILED:
+            case NL_ERR_SYSTEM_PERMISSION_FAILED:
+            case NL_ERR_SLE_OFF:
+            case NL_ERR_UNBONDED_DEVICE:
+                return ret;
+            default:
+                return NL_ERR_INTERNAL_ERROR;
+        }
+    }
 }
 napi_value NapiNativeDeviceModel::ToNapiValue(napi_env env) const
 {
@@ -100,6 +114,8 @@ void NapiNearlinkRemoteDevice::DefineRemoteDeviceJSClass(napi_env env, napi_valu
         DECLARE_NAPI_FUNCTION("setPairingConfirmation", SetPairingConfirmation),
         DECLARE_NAPI_FUNCTION("connect", Connect),
         DECLARE_NAPI_FUNCTION("disconnect", Disconnect),
+        DECLARE_NAPI_FUNCTION("enableAutoConnect", EnableAutoConnect),
+        DECLARE_NAPI_FUNCTION("disableAutoConnect", DisableAutoConnect),
         DECLARE_NAPI_FUNCTION("getPairingState", GetPairingState),
         DECLARE_NAPI_FUNCTION("getDeviceName", GetDeviceName),
         DECLARE_NAPI_FUNCTION("getDeviceAlias", GetDeviceAlias),
@@ -534,6 +550,58 @@ napi_value NapiNearlinkRemoteDevice::Disconnect(napi_env env, napi_callback_info
         NlErrCode ret = NearlinkHost::GetInstance().DisconnectAllowedProfiles(device->GetDeviceAddr());
         HILOGI("ret: %{public}d", ret);
         return NapiAsyncWorkRet(ret);
+    };
+    auto asyncWork = NapiAsyncWorkFactory::CreateAsyncWork(env, info, func, context, ASYNC_WORK_NO_NEED_CALLBACK);
+    NAPI_HA_EXCEP_REPORT(asyncWork, context->apiName, beginTime, NL_ERR_INTERNAL_ERROR);
+    NAPI_NL_ASSERT_RETURN_UNDEF(env, asyncWork, NL_ERR_INTERNAL_ERROR);
+    asyncWork->Run();
+    return asyncWork->GetRet();
+}
+
+napi_value NapiNearlinkRemoteDevice::EnableAutoConnect(napi_env env, napi_callback_info info)
+{
+    int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
+    std::shared_ptr<AsyncWorkContext> context =
+        std::make_shared<AsyncWorkContext>("RemoteDevice.enableAutoConnect", beginTime, true);
+    NapiNearlinkRemoteDevice* remoteDevice = nullptr;
+    auto status = CheckRemoteDeviceNoArgc(env, info, &remoteDevice);
+    NAPI_HA_EXCEP_REPORT(status == napi_ok, context->apiName, beginTime, NL_ERR_INTERNAL_ERROR);
+    NAPI_NL_ASSERT_RETURN_FALSE(env, status == napi_ok, NL_ERR_INTERNAL_ERROR);
+
+    auto func = [device = remoteDevice->GetDevice()]() {
+        if (device == nullptr) {
+            HILOGE("nearlinkRemoteDevice is nullptr");
+            return NapiAsyncWorkRet(NL_ERR_INTERNAL_ERROR);
+        }
+        NlErrCode ret = NearlinkHost::GetInstance().EnableAutoConnect(device->GetDeviceAddr());
+        HILOGI("ret: %{public}d", ret);
+        return NapiAsyncWorkRet(NormalizeAutoConnectErrCode(ret));
+    };
+    auto asyncWork = NapiAsyncWorkFactory::CreateAsyncWork(env, info, func, context, ASYNC_WORK_NO_NEED_CALLBACK);
+    NAPI_HA_EXCEP_REPORT(asyncWork, context->apiName, beginTime, NL_ERR_INTERNAL_ERROR);
+    NAPI_NL_ASSERT_RETURN_UNDEF(env, asyncWork, NL_ERR_INTERNAL_ERROR);
+    asyncWork->Run();
+    return asyncWork->GetRet();
+}
+
+napi_value NapiNearlinkRemoteDevice::DisableAutoConnect(napi_env env, napi_callback_info info)
+{
+    int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
+    std::shared_ptr<AsyncWorkContext> context =
+        std::make_shared<AsyncWorkContext>("RemoteDevice.disableAutoConnect", beginTime, true);
+    NapiNearlinkRemoteDevice* remoteDevice = nullptr;
+    auto status = CheckRemoteDeviceNoArgc(env, info, &remoteDevice);
+    NAPI_HA_EXCEP_REPORT(status == napi_ok, context->apiName, beginTime, NL_ERR_INTERNAL_ERROR);
+    NAPI_NL_ASSERT_RETURN_FALSE(env, status == napi_ok, NL_ERR_INTERNAL_ERROR);
+
+    auto func = [device = remoteDevice->GetDevice()]() {
+        if (device == nullptr) {
+            HILOGE("nearlinkRemoteDevice is nullptr");
+            return NapiAsyncWorkRet(NL_ERR_INTERNAL_ERROR);
+        }
+        NlErrCode ret = NearlinkHost::GetInstance().DisableAutoConnect(device->GetDeviceAddr());
+        HILOGI("ret: %{public}d", ret);
+        return NapiAsyncWorkRet(NormalizeAutoConnectErrCode(ret));
     };
     auto asyncWork = NapiAsyncWorkFactory::CreateAsyncWork(env, info, func, context, ASYNC_WORK_NO_NEED_CALLBACK);
     NAPI_HA_EXCEP_REPORT(asyncWork, context->apiName, beginTime, NL_ERR_INTERNAL_ERROR);

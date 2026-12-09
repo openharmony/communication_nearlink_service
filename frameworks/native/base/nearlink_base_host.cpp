@@ -1041,6 +1041,26 @@ NlErrCode NearlinkBaseHost::DisconnectAllowedProfiles(const std::string &remoteA
     return proxy->DisconnectAllowedProfiles(remoteAddr);
 }
 
+NlErrCode NearlinkBaseHost::EnableAutoConnect(const std::string &remoteAddr) const
+{
+    NL_CHECK_RETURN_RET(IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT, "nearlink is not support.");
+    NL_CHECK_RETURN_RET(NearlinkBaseHost::GetInstance().IsSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
+    NL_CHECK_RETURN_RET(IsValidAddress(remoteAddr), NL_ERR_INVALID_ADDRESS, "Invalid sle remote device addr");
+    sptr<INearlinkHost> proxy = GetProxy<INearlinkHost>(NEARLINK_HOST);
+    NL_CHECK_RETURN_RET(proxy, NL_ERR_UNAVAILABLE_PROXY, "proxy is nullptr");
+    return proxy->EnableAutoConnect(remoteAddr);
+}
+
+NlErrCode NearlinkBaseHost::DisableAutoConnect(const std::string &remoteAddr) const
+{
+    NL_CHECK_RETURN_RET(IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT, "nearlink is not support.");
+    NL_CHECK_RETURN_RET(NearlinkBaseHost::GetInstance().IsSleEnabled(), NL_ERR_SLE_OFF, "nearlink is off.");
+    NL_CHECK_RETURN_RET(IsValidAddress(remoteAddr), NL_ERR_INVALID_ADDRESS, "Invalid sle remote device addr");
+    sptr<INearlinkHost> proxy = GetProxy<INearlinkHost>(NEARLINK_HOST);
+    NL_CHECK_RETURN_RET(proxy, NL_ERR_UNAVAILABLE_PROXY, "proxy is nullptr");
+    return proxy->DisableAutoConnect(remoteAddr);
+}
+
 NlErrCode NearlinkBaseHost::NearlinkFactoryReset()
 {
     HILOGD("enter");

@@ -131,6 +131,7 @@ ServiceAdapterSrc = [
   "src/adapter/SleProfileConnectManager.cpp",
   "src/adapter/SleFeature.cpp",
   "src/adapter/SleReconnectManager.cpp",
+  "src/adapter/SleAutoConnectManager.cpp",
 ]
 
 ServiceAdvertiserSrc = [
