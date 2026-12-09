@@ -478,15 +478,22 @@ static void ParseAudioAbl(ActmRemoteDevice_S *device, NLSTK_VariableData_S *valu
 
     abl->codec = (NLSTK_ActmCodecParam_S *)SDF_MemZalloc(abl->codecNum * sizeof(NLSTK_ActmCodecParam_S));
     NLSTK_CHECK_RETURN_VOID(abl->codec != NULL, "[ACTM] codec malloc error");
+    bool parseOk = true;
     for (uint8_t i = 0; i < abl->codecNum; i++) {
         uint16_t codecLen = ParseCodec(&abl->codec[i], buf, leftLen);
+        if (codecLen == 0) {
+            NLSTK_LOG_ERROR("[ACTM] parse codec error, index: %d", i);
+            parseOk = false;
+            break;
+        }
         buf += codecLen;
         leftLen -= codecLen;
     }
-    if (leftLen < sizeof(uint8_t) + sizeof(uint32_t)) {
-        NLSTK_LOG_ERROR("[ACTM] parse audio tbl no enough len for comm and supportType");
+    if (!parseOk || leftLen < sizeof(uint8_t) + sizeof(uint32_t)) {
+        NLSTK_LOG_ERROR("[ACTM] parse audio abl error, left len: %d", leftLen);
         SDF_MemFree(abl->codec);
         abl->codec = NULL;
+        abl->codecNum = 0;
         return;
     }
     abl->comm = *buf++;
