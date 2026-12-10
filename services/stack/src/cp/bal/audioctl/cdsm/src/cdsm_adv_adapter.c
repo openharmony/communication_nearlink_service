@@ -159,16 +159,16 @@ static void CdsmAdvAdapterEventTask(void *arg)
     }
     CdsmAdvStmParam_S event = {.result = param->result};
     switch (param->event) {
-        case CDSM_DEVD_CBK_EVENT_ENABLE_ADV:
+        case DEVD_CBK_EVENT_ENABLE_ADV:
             event.what = CDSM_ADV_STM_ENABLE_RESULT;
             break;
-        case CDSM_DEVD_CBK_EVENT_DISABLE_ADV:
+        case DEVD_CBK_EVENT_DISABLE_ADV:
             event.what = CDSM_ADV_STM_DISABLE_RESULT;
             break;
-        case CDSM_DEVD_CBK_EVENT_REMOVE_ADV:
+        case DEVD_CBK_EVENT_REMOVE_ADV:
             event.what = CDSM_ADV_STM_REMOVE_RESULT;
             break;
-        case CDSM_DEVD_CBK_EVENT_TERMINATED_ADV:
+        case DEVD_CBK_EVENT_TERMINATED_ADV:
             event.what = CDSM_ADV_STM_TERMINATED;
             break;
         default:
