@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "SleAutoConnectManager.h"
+#include "SleReconnectManager.h"
 #include "ThreadUtil.h"
 #include "log.h"
 
@@ -29,6 +30,12 @@ extern void ClearMockAutoConnState();
 
 namespace TEST {
 using namespace testing::ext;
+
+void AddReconnectDevice(const std::string &device)
+{
+    SleReconnectManager::GetInstance().AddDeviceToPairedQueue(
+        ReconnectDeviceInfo(device, {device}, 1));
+}
 
 class NearlinkAutoConnectTest : public testing::Test {
 public:
@@ -59,6 +66,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableDisable001, TestSize.L
     ClearMockAutoConnState();
     const std::string device = "00:11:22:33:44:66";
     constexpr int32_t uid = 10001;
+    AddReconnectDevice(device);
 
     manager.Enable(device, uid);
     EXPECT_TRUE(IsMockAutoConnEnabled(device));
@@ -86,6 +94,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerMultiApp001, TestSize.Level1
     const std::string device = "00:11:22:33:44:67";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
+    AddReconnectDevice(device);
 
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
@@ -113,6 +122,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerDisableUnknown001, TestSize.
     const std::string device = "00:11:22:33:44:6B";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
+    AddReconnectDevice(device);
 
     manager.Disable(device, uidA);
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 0);
@@ -139,6 +149,8 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnAppStopped001, TestSize.Le
     const std::string deviceB = "00:11:22:33:44:6E";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
+    AddReconnectDevice(deviceA);
+    AddReconnectDevice(deviceB);
 
     manager.Enable(deviceA, uidA);
     manager.Enable(deviceB, uidB);
@@ -185,6 +197,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnDeviceUnpaired001, TestSiz
     ClearMockAutoConnState();
     const std::string device = "00:11:22:33:44:6C";
     constexpr int32_t uid = 10001;
+    AddReconnectDevice(device);
 
     manager.Enable(device, uid);
     EXPECT_TRUE(manager.IsEnabled(device));
@@ -209,6 +222,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerAppStoppedKeepsOtherUid001, 
     const std::string device = "00:11:22:33:44:6A";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
+    AddReconnectDevice(device);
 
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
