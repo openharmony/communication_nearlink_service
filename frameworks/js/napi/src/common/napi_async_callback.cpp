@@ -58,24 +58,33 @@ void NapiCallbackEnvCleanupHook(void *data)
         return;
     }
 
-    NapiCallback *callback = static_cast<NapiCallback *>(data);
-    callback->SetNapiEnvValidity(false);
+    auto *arg = static_cast<NapiEnvCleanupArg *>(data);
+    arg->valid.store(false);
+    delete arg;
 }
 /*************************** env_cleanup_hook ********************************/
 
 napi_value NapiAsyncCallback::GetPromiseRet(void)
 {
-        return promise_;
+    return promise_;
 }
 
 NapiCallback::NapiCallback(napi_env env, napi_value callback) : env_(env)
 {
-    auto status = napi_create_reference(env, callback, 1, &callbackRef_);
+    napi_status status = napi_create_reference(env, callback, 1, &callbackRef_);
     if (status != napi_ok) {
         HILOGE("napi_create_reference failed, status: %{public}d", status);
+        callbackRef_ = nullptr;
+        return;
     }
-    // Used to clean up resources when env exit
-    napi_add_env_cleanup_hook(env, NapiCallbackEnvCleanupHook, this);
+
+    cleanupArg_ = new (std::nothrow) NapiEnvCleanupArg{isValid_};
+    if (cleanupArg_ == nullptr) {
+        HILOGE("alloc cleanup arg failed");
+        return;
+    }
+    // Used to clean up resources when env exit.
+    napi_add_env_cleanup_hook(env, NapiCallbackEnvCleanupHook, cleanupArg_);
 }
 
 NapiCallback::~NapiCallback()
@@ -83,9 +92,19 @@ NapiCallback::~NapiCallback()
     if (!IsValidNapiEnv()) {
         return;
     }
-    auto status = napi_delete_reference(env_, callbackRef_);
-    if (status != napi_ok) {
-        HILOGE("napi_delete_reference failed, status: %{public}d", status);
+
+    if (cleanupArg_ != nullptr) {
+        napi_remove_env_cleanup_hook(env_, NapiCallbackEnvCleanupHook, cleanupArg_);
+        delete cleanupArg_;
+        cleanupArg_ = nullptr;
+    }
+
+    if (callbackRef_ != nullptr) {
+        napi_status status = napi_delete_reference(env_, callbackRef_);
+        if (status != napi_ok) {
+            HILOGE("napi_delete_reference failed, status: %{public}d", status);
+        }
+        callbackRef_ = nullptr;
     }
 }
 

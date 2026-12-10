@@ -36,6 +36,11 @@ struct NapiAsyncCallback {
     napi_value promise_;
 };
 
+// 清理钩子的独立 key：绑定业务侧有效性标志，非空由类型系统保证
+struct NapiEnvCleanupArg {
+    std::atomic<bool> &valid;             // 必须绑定 NapiCallback::isValid_
+};
+
 class NapiCallback {
 public:
     NapiCallback(napi_env env, napi_value callback);
@@ -59,10 +64,11 @@ private:
     NapiCallback(NapiCallback &&) = delete;
     NapiCallback &operator=(NapiCallback &&) noexcept = delete;
 
-    napi_env env_;
-    napi_ref callbackRef_;
+    napi_env env_ = nullptr;
+    napi_ref callbackRef_ = nullptr;            // 补初值：避免创建失败时为野值
     /*************************** env_cleanup_hook ********************************/
-    std::atomic<bool> isValid_ = true;
+    std::atomic<bool> isValid_ = true;          // 保持值语义，不引入 shared_ptr
+    NapiEnvCleanupArg *cleanupArg_ = nullptr;   // 独立 key，不再用 this
     /*************************** env_cleanup_hook ********************************/
 };
 }  // namespace Nearlink
