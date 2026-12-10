@@ -1515,6 +1515,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableTimeoutRestoresTargetModeAfterDroppingPendin
     EXPECT_FALSE(set->advStm.isStartPending);
     EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
     EXPECT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    // 迟到的关闭结果落到RUNNING（被忽略），同时清掉DEVD的busy状态，后续Disable才能再次下发。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
     ChangeMode(CDSM_ADV_MODE_LONG);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
     EXPECT_EQ(stopRequests, 2);
