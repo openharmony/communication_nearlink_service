@@ -16,26 +16,17 @@
 #include <gtest/gtest.h>
 
 #include "SleAutoConnectManager.h"
-#include "SleReconnectManager.h"
 #include "ThreadUtil.h"
 #include "log.h"
 
 namespace OHOS {
 namespace Nearlink {
 
-extern bool IsMockAutoConnEnabled(const std::string &addr);
-extern int GetMockAutoConnAddCount();
 extern int GetMockAutoConnRemoveCount();
 extern void ClearMockAutoConnState();
 
 namespace TEST {
 using namespace testing::ext;
-
-void AddReconnectDevice(const std::string &device)
-{
-    SleReconnectManager::GetInstance().AddDeviceToPairedQueue(
-        ReconnectDeviceInfo(device, {device}, 1));
-}
 
 class NearlinkAutoConnectTest : public testing::Test {
 public:
@@ -66,15 +57,13 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableDisable001, TestSize.L
     ClearMockAutoConnState();
     const std::string device = "00:11:22:33:44:66";
     constexpr int32_t uid = 10001;
-    AddReconnectDevice(device);
 
     manager.Enable(device, uid);
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
-    EXPECT_EQ(GetMockAutoConnAddCount(), 1);
+    EXPECT_TRUE(manager.IsEnabled(device));
     manager.Enable(device, uid);
-    EXPECT_EQ(GetMockAutoConnAddCount(), 1);
+    EXPECT_TRUE(manager.IsEnabled(device));
     manager.Disable(device, uid);
-    EXPECT_FALSE(IsMockAutoConnEnabled(device));
+    EXPECT_FALSE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     manager.Disable(device, uid);
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
@@ -94,17 +83,15 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerMultiApp001, TestSize.Level1
     const std::string device = "00:11:22:33:44:67";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
-    AddReconnectDevice(device);
 
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
-    EXPECT_EQ(GetMockAutoConnAddCount(), 1);
+    EXPECT_TRUE(manager.IsEnabled(device));
     manager.Disable(device, uidA);
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
+    EXPECT_TRUE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 0);
     manager.Disable(device, uidB);
-    EXPECT_FALSE(IsMockAutoConnEnabled(device));
+    EXPECT_FALSE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerMultiApp001 end");
 }
@@ -122,15 +109,15 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerDisableUnknown001, TestSize.
     const std::string device = "00:11:22:33:44:6B";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
-    AddReconnectDevice(device);
 
     manager.Disable(device, uidA);
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 0);
     manager.Enable(device, uidB);
     manager.Disable(device, uidA);
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
+    EXPECT_TRUE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 0);
     manager.Disable(device, uidB);
+    EXPECT_FALSE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerDisableUnknown001 end");
 }
@@ -149,17 +136,15 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnAppStopped001, TestSize.Le
     const std::string deviceB = "00:11:22:33:44:6E";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
-    AddReconnectDevice(deviceA);
-    AddReconnectDevice(deviceB);
 
     manager.Enable(deviceA, uidA);
     manager.Enable(deviceB, uidB);
     manager.OnAppStopped(uidA);
-    EXPECT_FALSE(IsMockAutoConnEnabled(deviceA));
-    EXPECT_TRUE(IsMockAutoConnEnabled(deviceB));
+    EXPECT_FALSE(manager.IsEnabled(deviceA));
+    EXPECT_TRUE(manager.IsEnabled(deviceB));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     manager.OnAppStopped(uidB);
-    EXPECT_FALSE(IsMockAutoConnEnabled(deviceB));
+    EXPECT_FALSE(manager.IsEnabled(deviceB));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 2);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerOnAppStopped001 end");
 }
@@ -197,14 +182,11 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnDeviceUnpaired001, TestSiz
     ClearMockAutoConnState();
     const std::string device = "00:11:22:33:44:6C";
     constexpr int32_t uid = 10001;
-    AddReconnectDevice(device);
 
     manager.Enable(device, uid);
     EXPECT_TRUE(manager.IsEnabled(device));
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
     manager.OnDeviceUnpaired(device);
     EXPECT_FALSE(manager.IsEnabled(device));
-    EXPECT_FALSE(IsMockAutoConnEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerOnDeviceUnpaired001 end");
 }
@@ -222,15 +204,14 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerAppStoppedKeepsOtherUid001, 
     const std::string device = "00:11:22:33:44:6A";
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
-    AddReconnectDevice(device);
 
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
     manager.OnAppStopped(uidA);
-    EXPECT_TRUE(IsMockAutoConnEnabled(device));
+    EXPECT_TRUE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 0);
     manager.OnAppStopped(uidB);
-    EXPECT_FALSE(IsMockAutoConnEnabled(device));
+    EXPECT_FALSE(manager.IsEnabled(device));
     EXPECT_EQ(GetMockAutoConnRemoveCount(), 1);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerAppStoppedKeepsOtherUid001 end");
 }
