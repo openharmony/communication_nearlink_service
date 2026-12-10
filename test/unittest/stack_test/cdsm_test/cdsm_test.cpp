@@ -1472,6 +1472,55 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureKeepsRunningAndRetriesOnExpiry)
     CP_LOG_INFO("[UT_CDSM] end: DisableFailureKeepsRunningAndRetriesOnExpiry");
 }
 
+TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureRestoresTargetModeAfterDroppingPending)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DisableFailureRestoresTargetModeAfterDroppingPending");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    ASSERT_TRUE(set->advStm.isStartPending);
+    ASSERT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_LONG);
+    // 关闭失败回退RUNNING：待启动被丢弃，targetMode也要回到当前模式。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
+    // 同一个目标再次下发不能被判等跳过。
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EXPECT_EQ(stopRequests, 2);
+    CP_LOG_INFO("[UT_CDSM] end: DisableFailureRestoresTargetModeAfterDroppingPending");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, DisableTimeoutRestoresTargetModeAfterDroppingPending)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DisableTimeoutRestoresTargetModeAfterDroppingPending");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    ASSERT_TRUE(set->advStm.isStartPending);
+    ASSERT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_LONG);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 关闭超时同样回退RUNNING：丢弃待启动并恢复targetMode。
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
+    EXPECT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EXPECT_EQ(stopRequests, 2);
+    CP_LOG_INFO("[UT_CDSM] end: DisableTimeoutRestoresTargetModeAfterDroppingPending");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureEndsRoundLocally)
 {
     CP_LOG_INFO("[UT_CDSM] start: RemoveFailureEndsRoundLocally");

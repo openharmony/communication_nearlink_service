@@ -32,7 +32,7 @@ extern "C" {
 #define INVALID_ADV_HANDLE 0xFF
 #define CDSM_TIMER_NO_USED_HANDLE (-1)
 #define CDSM_ADV_TIMEOUT_MS (90UL * 1000UL)
-// 在途命令的等待上限：覆盖参数/数据/使能三次往返，与 NLSTK_API_TIME_OUT 对齐。
+// 在途命令的等待上限：覆盖参数/数据/使能三次 DEVD 异步往返。
 #define CDSM_ADV_CMD_TIMEOUT_MS (3UL * 1000UL)
 
 typedef enum {

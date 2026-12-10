@@ -185,16 +185,24 @@ static bool CdsmDoDisable(CdsmCoopSet_S *set)
 }
 
 /*
+ * 关闭失败时广播仍在播：回到RUNNING、恢复为当前模式，并放弃待启动请求，等后续重试。
+ */
+static bool CdsmDoRollbackToRunning(CdsmCoopSet_S *set)
+{
+    set->advStm.isStartPending = false;
+    set->advStm.targetMode = set->advStm.mode;
+    CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
+    return false;
+}
+
+/*
  * 进入STOPPING并提交关闭，执行本轮停止；Disable成功后仍需移除handle。
  */
 static bool CdsmDoStop(CdsmCoopSet_S *set)
 {
     CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
     if (!CdsmDoDisable(set)) {
-        // 关闭失败时广播仍在播：回到RUNNING保留句柄与定时器，等下一次Stop或到期重试。
-        CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
-        set->advStm.isStartPending = false;
-        return false;
+        return CdsmDoRollbackToRunning(set);
     }
     return true;
 }
@@ -207,9 +215,7 @@ static bool CdsmDoReconfigureDisable(CdsmCoopSet_S *set)
     if (CdsmDoDisable(set)) {
         return true;
     }
-    set->advStm.targetMode = set->advStm.mode;
-    CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
-    return false;
+    return CdsmDoRollbackToRunning(set);
 }
 
 /*
@@ -363,17 +369,14 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 }
 
 /*
- * 处理结束本轮时的Disable结果：失败保留当前状态，成功后进入handle移除。
- * 此时停止收尾尚未完成，仍需等待Remove结果。
+ * 处理结束本轮时的Disable结果：成功后进入handle移除，失败说明广播仍在播，回退RUNNING等待重试。
+ * 停止收尾尚未完成，成功路径仍需等待Remove结果。
  */
 static bool CdsmStopResultProc(CdsmCoopSet_S *set, uint32_t result)
 {
     if (result != NLSTK_ERRCODE_SUCCESS) {
         CdsmLogCommandFailure(set, result);
-        // 关闭结果失败时广播仍在播：回到RUNNING保留句柄与定时器，允许后续重试。
-        set->advStm.isStartPending = false;
-        CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
-        return false;
+        return CdsmDoRollbackToRunning(set);
     }
     return CdsmDoRemove(set);
 }
@@ -457,9 +460,7 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 关闭结果超时：广播状态未知，按仍在播处理，保留句柄与窗口等待后续重试。
             CP_LOG_ERROR("[CDSM] disable result timeout, gid: %u, handle: %u", set->gid, set->advHandle);
             set->advStm.pendingCmd = CDSM_ADV_CMD_NONE;
-            set->advStm.isStartPending = false;
-            CdsmAdvTransition(set, CDSM_ADV_STM_RUNNING);
-            return false;
+            return CdsmDoRollbackToRunning(set);
         default:
             CP_LOG_INFO("[CDSM] ignore event while stopping, gid: %u, event: %d", set->gid, event.what);
             return true;
