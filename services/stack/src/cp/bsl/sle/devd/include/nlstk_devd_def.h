@@ -369,28 +369,6 @@ typedef struct {
  * @brief 下发扫描过滤器
  */
 
-/*
- * Public DEVD advertising callback event values. CDSM must use these values
- * together with NLSTK_DevdAdvEventCbk and must not include DEVD internals.
- */
-typedef enum {
-    NLSTK_DEVD_CBK_EVENT_SET_ADV_PARAMS = 0,
-    NLSTK_DEVD_CBK_EVENT_SET_ADV_DATA,
-    NLSTK_DEVD_CBK_EVENT_SET_SCAN_RSP_DATA,
-    NLSTK_DEVD_CBK_EVENT_ENABLE_ADV,
-    NLSTK_DEVD_CBK_EVENT_DISABLE_ADV,
-    NLSTK_DEVD_CBK_EVENT_REMOVE_ADV,
-    NLSTK_DEVD_CBK_EVENT_CLEAR_ADV,
-    NLSTK_DEVD_CBK_EVENT_TERMINATED_ADV,
-    NLSTK_DEVD_CBK_EVENT_SET_SCAN_PARAMS,
-    NLSTK_DEVD_CBK_EVENT_ENABLE_SCAN,
-    NLSTK_DEVD_CBK_EVENT_DISABLE_SCAN,
-    NLSTK_DEVD_CBK_EVENT_ADV_REPORT,
-    NLSTK_DEVD_CBK_EVENT_SET_SCAN_FILTER,
-    NLSTK_DEVD_CBK_EVENT_GET_PUBLIC_ADDR,
-    NLSTK_DEVD_CBK_EVENT_MAX,
-} NLSTK_DevdCbkEventType_E;
-
 typedef struct {
     uint8_t event;
     uint8_t advHandle;
