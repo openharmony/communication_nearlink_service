@@ -257,9 +257,11 @@ void SleReconnectManager::AdjustWindowForSpace(uint32_t requiredSpace)
         for (const auto &memberAddr : deviceInfo.cdsmMembers_) {
             RawAddress memberDevice(memberAddr);
             if (recoverBgList) {
+                // RemoveBgConnDevice 内部已移除 peer device type
                 adapter->RemoveBgConnDevice(memberAddr);
+            } else {
+                SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(memberDevice);
             }
-            SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(memberDevice);
         }
         currentCount -= deviceInfo.cdsmMemberCount_;
         if (windowStartIndex_ >= pairedQueue_.size() - 1) {
@@ -317,9 +319,13 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
                 static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
             return;
         }
-        inBgListDevices_.insert(reportAddr.GetAddress());
         size_t appDeviceIndex = FindDeviceIndex(reportAddr.GetAddress());
-        if (appDeviceIndex != pairedQueue_.size() && IsDeviceIndexInWindow(appDeviceIndex)) {
+        if (appDeviceIndex == pairedQueue_.size()) {
+            HILOGW("auto connect device not in reconnect queue:%{public}s", GetEncryptAddr(device.GetAddress()).c_str());
+            return;
+        }
+        inBgListDevices_.insert(reportAddr.GetAddress());
+        if (IsDeviceIndexInWindow(appDeviceIndex)) {
             HILOGI("auto connect re-arm bg, addr:%{public}s", GetEncryptAddr(device.GetAddress()).c_str());
             SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(device.GetAddress());
         }
@@ -343,14 +349,13 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
     }
     std::string report = reportAddr.GetAddress();
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
-        inBgListDevices_.insert(report);
         size_t deviceIndex = FindDeviceIndex(report);
         if (deviceIndex == pairedQueue_.size()) {
-            std::vector<std::string> members = {report};
-            AddDeviceToPairedQueue(ReconnectDeviceInfo(report, members, 1));
-            deviceIndex = FindDeviceIndex(report);
+            HILOGW("auto connect device not in reconnect queue:%{public}s", GetEncryptAddr(address).c_str());
+            return;
         }
-        if (deviceIndex != pairedQueue_.size() && IsDeviceIndexInWindow(deviceIndex)) {
+        inBgListDevices_.insert(report);
+        if (IsDeviceIndexInWindow(deviceIndex)) {
             HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
             SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
         }
@@ -419,9 +424,8 @@ void SleReconnectManager::OnDeviceUnpaired(const RawAddress &device)
     NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
     cdsmService->CdsmGetReportAddr(device, reportAddr);
-    SleRemoteDeviceAdapter::GetInstance()->RemoveBgConnDevice(device.GetAddress());
+    // 解配只删重连队列，不删 CM bg；bg 由应用 disable 或系统策略管理，避免影响系统回连
     RemoveDeviceFromQueue(reportAddr.GetAddress());
-    inBgListDevices_.erase(reportAddr.GetAddress());
     SaveAddressListToConfig();
 }
 

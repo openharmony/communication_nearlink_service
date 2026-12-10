@@ -667,13 +667,14 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
             if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
                 continue;
             }
-            // 应用使能的已配对设备：豁免系统过滤，但仍受重连窗口限制
+            // 不在背景回连窗口里的设备不回连，授权设备同样受限
+            if (!reconnectList.empty() &&
+                std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) ==
+                    reconnectList.end()) {
+                continue;
+            }
+            // 应用使能的已配对设备：豁免系统过滤
             if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
-                if (!reconnectList.empty() &&
-                    std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) ==
-                        reconnectList.end()) {
-                    continue;
-                }
                 bgList.EnsureInsert(device);
                 continue;
             }
@@ -694,11 +695,6 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
                 continue;
             }
 
-            // 不在背景回连队列里的设备不回连
-            if (!reconnectList.empty() &&
-                std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) == reconnectList.end()) {
-                continue;
-            }
             bgList.EnsureInsert(device);
         }
         promise.set_value();
@@ -1893,10 +1889,13 @@ void SleRemoteDeviceAdapter::SendDirectConnListInner(NearlinkSafeList<RawAddress
 void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address)
 {
     RawAddress rawAddr(address);
+    // 与 Add 的 SET 对称，清理插件侧 peer device type；CM 白名单由下面的 Remove 单独删除
     ServiceManagerPluginLoader::GetInstance()->PeerDeviceTypeProc(
         PeerDeviceTypeProcType::PEERDEVICETYPE_PROC_REMOVE, rawAddr);
     SLE_Addr_S stackAddr = {};
     rawAddr.ConvertToUint8(stackAddr.addr);
+    // CM 的地址 key 包含 type，必须与 Add 时下发的地址类型一致
+    stackAddr.type = SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(rawAddr);
     uint32_t ret = CM_BackgroundConnectRemove(CM_MODULE_ADPT, &stackAddr);
     NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
     HILOGI("remove bg list, addr=%{public}s", GET_ENCRYPT_ADDR(rawAddr));
@@ -1908,7 +1907,8 @@ void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
     bool bgConnFlag = true;
     bool isNeedBypass = false;
     RawAddress rawAddr(address);
-    // 应用使能的已配对设备：只以配对状态为准，回连策略全部豁免
+    // 应用使能的已配对设备：豁免被动配对、车钥匙、路由器、不可用过滤；
+    // 窗口和用户断连策略由 SleReconnectManager / GetBgList 控制
     bool isPaired = SleRemoteDeviceManager::GetInstance()->GetPairState(rawAddr) ==
         static_cast<int>(SlePairState::SLE_PAIR_PAIRED);
     bool autoConnectEnabled = isPaired && SleAutoConnectManager::GetInstance().IsEnabled(address);
