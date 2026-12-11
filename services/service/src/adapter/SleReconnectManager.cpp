@@ -310,10 +310,9 @@ uint32_t SleReconnectManager::GetRequiredSpaceForPreviousDevice()
 void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool isNeedBgConn)
 {
     CdsmService *cdsmService = CdsmService::GetService();
+    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(device, reportAddr);
-    }
+    cdsmService->CdsmGetReportAddr(device, reportAddr);
     if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
         if (SleServiceManager::GetInstance()->GetState(SleTransport::ADAPTER_SLE) != STATE_TURN_ON ||
             SleRemoteDeviceManager::GetInstance()->GetPairState(device) !=
@@ -384,10 +383,9 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
 void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable)
 {
     CdsmService *cdsmService = CdsmService::GetService();
+    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(device, reportAddr);
-    }
+    cdsmService->CdsmGetReportAddr(device, reportAddr);
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         return;
@@ -407,9 +405,10 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
 {
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
+    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     std::vector<std::string> cdsmMembers;
     uint32_t cdsmMemberCount = 1;
-    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(device)) {
+    if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
         std::vector<NearlinkCdsmInfo> cdsmInfoList;
         if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
             cdsmMemberCount = cdsmInfoList.size();
@@ -421,9 +420,7 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
         cdsmMembers.push_back(device.GetAddress());
     }
     RawAddress reportAddr(device);
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(device, reportAddr);
-    }
+    cdsmService->CdsmGetReportAddr(device, reportAddr);
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
@@ -438,10 +435,9 @@ void SleReconnectManager::OnDeviceUnpaired(const RawAddress &device)
 {
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
+    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(device, reportAddr);
-    }
+    cdsmService->CdsmGetReportAddr(device, reportAddr);
     // 解配只删重连队列，不删 CM bg；bg 由应用 disable 或系统策略管理，避免影响系统回连
     RemoveDeviceFromQueue(reportAddr.GetAddress());
     SaveAddressListToConfig();
