@@ -341,7 +341,7 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_001, TestSize.Level1)
 
 /**
  * @tc.name: GetBgList_AuthWindow_001
- * @tc.desc: 应用授权设备独立于系统重连窗口，只受授权控制
+ * @tc.desc: 应用授权设备豁免系统过滤，但仍受重连窗口限制
  * @tc.type: FUNC
  */
 HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
@@ -358,7 +358,7 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
 
     NearlinkSafeList<RawAddress> outWindow;
     Adapter()->GetBgList(outWindow, {kHeadsetL});
-    EXPECT_EQ(1U, outWindow.Size());
+    EXPECT_EQ(0U, outWindow.Size());
 
     SleAutoConnectManager::GetInstance().enabled_.Erase(kMouseM);
 }

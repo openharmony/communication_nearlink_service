@@ -667,18 +667,18 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
             if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
                 continue;
             }
-            // 应用使能的已配对设备：独立于系统重连窗口，只受授权控制
-            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
-                bgList.EnsureInsert(device);
-                continue;
-            }
-            // 未使能设备沿用系统窗口和过滤策略
+            // 不在背景回连窗口里的设备不回连，授权设备同样受限
             if (!reconnectList.empty() &&
                 std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) ==
                     reconnectList.end()) {
                 continue;
             }
-            // 被动配对、车钥匙、路由器、不可用设备不回连
+            // 应用使能的已配对设备：豁免系统过滤
+            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
+                bgList.EnsureInsert(device);
+                continue;
+            }
+            // 未使能设备沿用系统策略：被动配对、车钥匙、路由器、不可用设备不回连
             int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(device);
             int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(device);
             bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(device);
