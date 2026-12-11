@@ -1524,6 +1524,127 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableTimeoutRestoresTargetModeAfterDroppingPendin
     CP_LOG_INFO("[UT_CDSM] end: DisableTimeoutRestoresTargetModeAfterDroppingPending");
 }
 
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopSubmitFailureRemovesHandle)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredStopSubmitFailureRemovesHandle");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failStop = true;
+    // 窗口到期后关闭提交失败：先尝试移除节点，再由移除结果收尾。
+    FireTimer(set->timer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->advHandle, handle);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredStopSubmitFailureRemovesHandle");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopResultFailureRemovesHandle)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredStopResultFailureRemovesHandle");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    // 关闭结果失败：走向移除节点，而不是直接本地清理。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredStopResultFailureRemovesHandle");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopTimeoutRemovesHandle)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredStopTimeoutRemovesHandle");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 关闭结果超时：同样先移除节点。
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredStopTimeoutRemovesHandle");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiryWhileStoppingRemovesHandleOnDisableFailure)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiryWhileStoppingRemovesHandleOnDisableFailure");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    // 停止期间窗口到期：TIMEOUT被忽略，但窗口已到期标记仍会置位。
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiryWhileStoppingRemovesHandleOnDisableFailure");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopRemoveTimeoutCleansUpLocally)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredStopRemoveTimeoutCleansUpLocally");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failStop = true;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 移除结果超时才落到本地清理，节点残留依赖模块复位。
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredStopRemoveTimeoutCleansUpLocally");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopRemoveResultFailureCleansUpLocally)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ExpiredStopRemoveResultFailureCleansUpLocally");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failStop = true;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_EQ(removeRequests, 1);
+    // 移除结果失败：无法确认节点已删除，本地清理收尾。
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: ExpiredStopRemoveResultFailureCleansUpLocally");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureEndsRoundLocally)
 {
     CP_LOG_INFO("[UT_CDSM] start: RemoveFailureEndsRoundLocally");

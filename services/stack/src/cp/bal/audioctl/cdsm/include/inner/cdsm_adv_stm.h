@@ -64,6 +64,7 @@ typedef struct {
      */
     bool isStartPending;            // STOPPING或REMOVING期间收到Start，当前轮次清理完成后开启新一轮
     CdsmAdvCmd_E pendingCmd;        // 在途命令类型，用于区分超时来源
+    bool isTimerExpired;            // 本轮窗口定时器是否已到期
 } CdsmAdvStmContext_S;
 
 typedef struct {
