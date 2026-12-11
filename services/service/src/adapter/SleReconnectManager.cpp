@@ -351,22 +351,8 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
         size_t deviceIndex = FindDeviceIndex(report);
         if (deviceIndex == pairedQueue_.size()) {
-            // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按真实 CDSM 成员补入
-            std::vector<std::string> members;
-            if (cdsmService != nullptr &&
-                cdsmService->CdsmCheckIsCooperationDevice(RawAddress(address))) {
-                std::vector<NearlinkCdsmInfo> memberInfos;
-                if (cdsmService->CdsmGetAllMemberInfo(RawAddress(address), memberInfos) == NL_NO_ERROR) {
-                    for (const auto &info : memberInfos) {
-                        members.push_back(info.addr_.GetAddress());
-                    }
-                }
-            }
-            if (members.empty()) {
-                members.push_back(report);
-            }
-            AddDeviceToPairedQueue(ReconnectDeviceInfo(report, members, members.size()));
-            deviceIndex = FindDeviceIndex(report);
+            HILOGW("auto connect device not in reconnect queue:%{public}s", GetEncryptAddr(address).c_str());
+            return;
         }
         inBgListDevices_.insert(report);
         if (IsDeviceIndexInWindow(deviceIndex)) {
