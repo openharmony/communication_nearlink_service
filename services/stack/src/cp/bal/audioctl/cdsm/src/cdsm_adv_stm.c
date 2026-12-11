@@ -116,6 +116,22 @@ static void CdsmStartCmdTimer(CdsmCoopSet_S *set, CdsmAdvCmd_E cmd)
         set->gid, set->cmdTimer, CDSM_ADV_CMD_TIMEOUT_MS, CdsmAdvStateName(set->advStm.state));
 }
 
+/*
+ * 结果与在途命令匹配时才结束该命令的等待：取消看门狗并清空pendingCmd。
+ * 迟到或不匹配的结果只记日志，由调用状态决定忽略，避免误清当前命令的超时。
+ */
+static bool CdsmFinishPendingCmd(CdsmCoopSet_S *set, CdsmAdvCmd_E cmd)
+{
+    if (set->advStm.pendingCmd != cmd) {
+        CP_LOG_INFO("[CDSM] ignore unexpected result, gid: %u, state: %s, pending: %d, cmd: %d",
+            set->gid, CdsmAdvStateName(set->advStm.state), set->advStm.pendingCmd, cmd);
+        return false;
+    }
+    CdsmDelCmdTimer(set);
+    set->advStm.pendingCmd = CDSM_ADV_CMD_NONE;
+    return true;
+}
+
 static void CdsmLogCommandFailure(CdsmCoopSet_S *set, uint32_t result)
 {
     CP_LOG_ERROR("[CDSM] adv command failed, gid: %u, handle: %u, state: %d, result: %u",
@@ -343,6 +359,9 @@ static bool CdsmStartingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 开启已提交，先保留本轮结束决定，等Enable结果到达后再关闭，避免命令重叠。
             return true;
         case CDSM_ADV_STM_ENABLE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_ENABLE)) {
+                return true;
+            }
             return CdsmEnableResultProc(set, event.result);
         case CDSM_ADV_STM_CMD_TIMEOUT:
             // 开启结果超时：按开启失败转移除收尾，等移除结果或下一个命令超时。
@@ -448,6 +467,9 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 旧轮次到期不取消后续显式Start，且不重复提交Disable。
             return true;
         case CDSM_ADV_STM_ENABLE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_ENABLE)) {
+                return true;
+            }
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CP_LOG_ERROR("[CDSM] enable failed while stopping, gid: %u, result: %u", set->gid, event.result);
                 return CdsmDoRemove(set);
@@ -457,6 +479,9 @@ static bool CdsmStoppingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         case CDSM_ADV_STM_TERMINATED:
             return CdsmHandleAdvTermination(set, event.result);
         case CDSM_ADV_STM_DISABLE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_DISABLE)) {
+                return true;
+            }
             return CdsmStopResultProc(set, event.result);
         case CDSM_ADV_STM_CMD_TIMEOUT:
             if (set->advStm.pendingCmd == CDSM_ADV_CMD_ENABLE) {
@@ -492,6 +517,9 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             CdsmAdvTransition(set, CDSM_ADV_STM_STOPPING);
             return true;
         case CDSM_ADV_STM_DISABLE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_DISABLE)) {
+                return true;
+            }
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CdsmLogCommandFailure(set, event.result);
                 // 关闭失败时旧广播仍在播：回到RUNNING并回退目标模式，允许同一目标重新下发。
@@ -502,6 +530,9 @@ static bool CdsmReconfiguringState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
             // 到期只由TIMEOUT事件结束本轮；旧广播关闭成功后按最新模式重开。
             return CdsmDoReconfigure(set);
         case CDSM_ADV_STM_ENABLE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_ENABLE)) {
+                return true;
+            }
             return CdsmEnableResultProc(set, event.result);
         case CDSM_ADV_STM_TERMINATED:
             return CdsmHandleAdvTermination(set, event.result);
@@ -538,6 +569,9 @@ static bool CdsmRemovingState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
                 set->gid, set->advHandle);
             return true;
         case CDSM_ADV_STM_REMOVE_RESULT:
+            if (!CdsmFinishPendingCmd(set, CDSM_ADV_CMD_REMOVE)) {
+                return true;
+            }
             if (event.result != NLSTK_ERRCODE_SUCCESS) {
                 CdsmLogCommandFailure(set, event.result);
             }
@@ -574,11 +608,6 @@ bool CdsmAdvStmCall(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
         "start pending: %u, result: %u", set->gid, set->advHandle,
         set->advStm.state, event.what, set->advStm.mode, set->advStm.targetMode,
         set->advStm.isStartPending, event.result);
-    if (event.what == CDSM_ADV_STM_ENABLE_RESULT || event.what == CDSM_ADV_STM_DISABLE_RESULT ||
-        event.what == CDSM_ADV_STM_REMOVE_RESULT || event.what == CDSM_ADV_STM_TERMINATED) {
-        CdsmDelCmdTimer(set);
-        set->advStm.pendingCmd = CDSM_ADV_CMD_NONE;
-    }
     return dispatch[set->advStm.state](set, event);
 }
 

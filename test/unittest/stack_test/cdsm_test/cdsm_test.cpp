@@ -1645,6 +1645,50 @@ TEST_F(CDSM_INVITE_ADV_TEST, ExpiredStopRemoveResultFailureCleansUpLocally)
     CP_LOG_INFO("[UT_CDSM] end: ExpiredStopRemoveResultFailureCleansUpLocally");
 }
 
+TEST_F(CDSM_INVITE_ADV_TEST, LateDisableResultDuringRemovalKeepsRemoveTimeout)
+{
+    CP_LOG_INFO("[UT_CDSM] start: LateDisableResultDuringRemovalKeepsRemoveTimeout");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failStop = true;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 迟到的关闭结果不属于当前在途的Remove，不能清掉移除看门狗。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: LateDisableResultDuringRemovalKeepsRemoveTimeout");
+}
+
+TEST_F(CDSM_INVITE_ADV_TEST, LateTerminatedDuringRemovalKeepsRemoveTimeout)
+{
+    CP_LOG_INFO("[UT_CDSM] start: LateTerminatedDuringRemovalKeepsRemoveTimeout");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failStop = true;
+    FireTimer(set->timer);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 移除期间的被动终止只忽略，不移除看门狗。
+    EmitEvent(handle, DEVD_CBK_EVENT_TERMINATED_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: LateTerminatedDuringRemovalKeepsRemoveTimeout");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureEndsRoundLocally)
 {
     CP_LOG_INFO("[UT_CDSM] start: RemoveFailureEndsRoundLocally");
