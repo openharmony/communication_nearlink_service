@@ -235,10 +235,11 @@ public:
         return params;
     }
 
-    // 序列化一帧数传数据(与产品 WriteData 下行格式一致)
-    std::vector<uint8_t> MakeSerializedPayload(uint16_t port, size_t dataLen)
+    // 序列化一帧数传数据(与产品 WriteData 下行格式一致)，uuid 必须与写入时一致
+    std::vector<uint8_t> MakeSerializedPayload(uint16_t port, size_t dataLen,
+        const std::string &uuid = TEST_UUID)
     {
-        DataTransferDataParams src(TEST_DEVICE_ADDR, TEST_UUID, port, std::vector<uint8_t>(dataLen, 0xAB));
+        DataTransferDataParams src(TEST_DEVICE_ADDR, uuid, port, std::vector<uint8_t>(dataLen, 0xAB));
         size_t totalLen = 0;
         std::unique_ptr<uint8_t[]> buf = NearlinkDataTransferDataParams::SerializeData(src, totalLen);
         EXPECT_NE(nullptr, buf.get());
@@ -741,11 +742,18 @@ HWTEST_F(SleDataTransferFrameworkTest, SleDataTransferFramework_PortLifecycle_00
     params.SetData(frame, sizeof(frame));
     EXPECT_EQ(NL_NO_ERROR, dt_->WriteData(params));
 
-    const size_t expectLen = MakeSerializedPayload(TEST_PORT, sizeof(frame)).size();
+    const size_t expectLen = MakeSerializedPayload(TEST_PORT, sizeof(frame), TEST_UUID_CUSTOM).size();
     uint8_t peerBuf[SOCKET_BUFFER_SIZE];
-    ASSERT_TRUE(WaitFor([sv, expectLen, &peerBuf]() {
-        return read(sv[1], peerBuf, sizeof(peerBuf)) == static_cast<ssize_t>(expectLen);
+    size_t received = 0;
+    // 非破坏性读取：累加已读长度，避免首次读到整帧后谓词永远不成立
+    ASSERT_TRUE(WaitFor([sv, expectLen, &peerBuf, &received]() {
+        ssize_t n = read(sv[1], peerBuf + received, sizeof(peerBuf) - received);
+        if (n > 0) {
+            received += static_cast<size_t>(n);
+        }
+        return received >= expectLen;
     })) << "peer frame timeout";
+    EXPECT_EQ(received, expectLen);
 
     EXPECT_EQ(NL_NO_ERROR, dt_->DestroyPort(TEST_UUID_CUSTOM));
     ClosePeerFd(sv[1]);

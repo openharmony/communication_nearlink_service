@@ -21,6 +21,7 @@
 #include "cm_icb_api.h"
 #include "cm_icb_mgr.h"
 #include "qosm_audio_dfx.h"
+#include "qosm_autorate_report.h"
 #include "qosm_errno.h"
 #include "qosm_icg_mgr.h"
 #include "qosm_log.h"
@@ -399,6 +400,10 @@ void QOSM_DfxUpdateConnected(uint16_t connHandle, uint16_t lcid)
 
 void QOSM_AudioDfxInfoSet(struct QOSM_AudioDfxInfo *dfxInfo, struct QosICGInfo *icgInfo)
 {
+    (void)icgInfo;
+    // 与产品 qosm_audio_dfx.c 对齐：InfoSet 负责挂 DSP 状态/流控回调
+    dfxInfo->dspStatusCb = QOSM_DspStatusCbk;
+    dfxInfo->flowCtrlCb = QOSM_DspFlowCtrlCbk;
 }
 
 void QOSM_AudioDfxGetDspStatusInner(void *arg)
