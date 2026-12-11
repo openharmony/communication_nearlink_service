@@ -33,6 +33,24 @@ namespace OHOS {
 namespace Nearlink {
 namespace {
 constexpr const char* NEARLINK_RECONN_DEVICE_BT_ADDR = "persist.nearlink.reconn_device_bluetooth_address";
+
+// 授权设备真正需要下发 bg 的成员地址：合作集取全部成员，普通设备或 CDSM 不可用取单地址
+std::vector<std::string> GetAutoConnectBgMembers(CdsmService *cdsmService, const std::string &address)
+{
+    std::vector<std::string> members;
+    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(RawAddress(address))) {
+        std::vector<NearlinkCdsmInfo> memberInfos;
+        if (cdsmService->CdsmGetAllMemberInfo(RawAddress(address), memberInfos) == NL_NO_ERROR) {
+            for (const auto &info : memberInfos) {
+                members.push_back(info.addr_.GetAddress());
+            }
+        }
+    }
+    if (members.empty()) {
+        members.push_back(address);
+    }
+    return members;
+}
 }
 SleReconnectManager& SleReconnectManager::GetInstance()
 {
@@ -322,8 +340,10 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
         }
         size_t appDeviceIndex = FindDeviceIndex(reportAddr.GetAddress());
         if (appDeviceIndex == pairedQueue_.size()) {
-            HILOGW("auto connect device not in reconnect queue:%{public}s", GetEncryptAddr(device.GetAddress()).c_str());
-            return;
+            // 授权设备连接成功时可能按 unavailable 被移出队列，断链时补回供本次补 bg
+            std::vector<std::string> members = GetAutoConnectBgMembers(cdsmService, device.GetAddress());
+            AddDeviceToPairedQueue(ReconnectDeviceInfo(reportAddr.GetAddress(), members, members.size()));
+            appDeviceIndex = FindDeviceIndex(reportAddr.GetAddress());
         }
         inBgListDevices_.insert(reportAddr.GetAddress());
         if (IsDeviceIndexInWindow(appDeviceIndex)) {
@@ -353,19 +373,7 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
         size_t deviceIndex = FindDeviceIndex(report);
         if (deviceIndex == pairedQueue_.size()) {
             // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按真实 CDSM 成员补入
-            std::vector<std::string> members;
-            if (cdsmService != nullptr &&
-                cdsmService->CdsmCheckIsCooperationDevice(RawAddress(address))) {
-                std::vector<NearlinkCdsmInfo> memberInfos;
-                if (cdsmService->CdsmGetAllMemberInfo(RawAddress(address), memberInfos) == NL_NO_ERROR) {
-                    for (const auto &info : memberInfos) {
-                        members.push_back(info.addr_.GetAddress());
-                    }
-                }
-            }
-            if (members.empty()) {
-                members.push_back(report);
-            }
+            std::vector<std::string> members = GetAutoConnectBgMembers(cdsmService, address);
             AddDeviceToPairedQueue(ReconnectDeviceInfo(report, members, members.size()));
             deviceIndex = FindDeviceIndex(report);
         }
