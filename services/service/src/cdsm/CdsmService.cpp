@@ -26,7 +26,8 @@
 #include "IRemoteDeviceQuery.h"
 #include "nlstk_public_define_ext.h"
 #include "common_ext_func_wrapper.h"
-#include "ASCService.h"
+#include "SleInterfaceProfileASC.h"
+#include "SleInterfaceProfileManager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -289,7 +290,9 @@ void CdsmService::StartUp()
     }
 
     // 服务在通话期间启用时，从ASC补齐当前快照，避免等待下一次CallFlag变化。
-    ASCService *ascService = ASCService::GetService();
+    // 只依赖ProfileASC接口，避免无音频配置时硬依赖ASCService实现。
+    ProfileASC *ascService = static_cast<ProfileASC *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     if (ascService != nullptr) {
         isCalling_ = ascService->IsCalling();
     }
