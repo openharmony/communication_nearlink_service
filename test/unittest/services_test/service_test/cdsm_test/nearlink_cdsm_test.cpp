@@ -15,6 +15,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstring>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <thread>
@@ -43,6 +44,9 @@ static std::atomic<uint32_t> g_inviteAdvStartCount {0};
 static std::atomic<uint32_t> g_inviteAdvStopCount {0};
 static std::atomic<NLSTK_CdsmAdvMode_E> g_inviteAdvStartMode {CDSM_ADV_MODE_DEFAULT};
 static std::atomic<bool> g_needChangeCdsmAdvInterval {true};
+// 记录下发给Stack的目标地址，用于断言"用成员地址而非上报地址"发起邀请。
+static SLE_Addr_S g_inviteAdvStartAddr = {};
+static SLE_Addr_S g_inviteAdvStopAddr = {};
 using InviteIntervalRequest = NLSTK_CdsmAdvMode_E;
 static std::mutex g_inviteIntervalMutex;
 static std::vector<InviteIntervalRequest> g_inviteIntervalRequests;
@@ -78,6 +82,7 @@ extern "C" void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode)
         return;
     }
     g_inviteAdvStartMode = mode;
+    g_inviteAdvStartAddr = *addr;
     ++g_inviteAdvStartCount;
 }
 
@@ -86,6 +91,7 @@ extern "C" void NLSTK_CdsmStopAdv(SLE_Addr_S *addr)
     if (addr == nullptr) {
         return;
     }
+    g_inviteAdvStopAddr = *addr;
     ++g_inviteAdvStopCount;
 }
 
@@ -206,6 +212,8 @@ void NearlinkCdsmTest::SetUp()
     HILOGI("SetUp NearlinkCdsmTest.");
     g_inviteAdvStartCount = 0;
     g_inviteAdvStopCount = 0;
+    g_inviteAdvStartAddr = {};
+    g_inviteAdvStopAddr = {};
     ResetInviteIntervalRequests();
     // 测试目的：与产品注册路径同构（ProfileServiceManager SetProfile）直接注入自有服务，
     // 使 GetService() 命中；NOT_SWITCH_THREAD 让服务任务在测试线程同步执行，无需 sleep。
@@ -223,6 +231,8 @@ void NearlinkCdsmTest::TearDown()
     ClearMockSetPeerDeviceTypeCount();
     g_inviteAdvStartCount = 0;
     g_inviteAdvStopCount = 0;
+    g_inviteAdvStartAddr = {};
+    g_inviteAdvStopAddr = {};
     ResetInviteIntervalRequests();
     HILOGI("TearDown NearlinkCdsmTest.");
     // 测试目的：先解绑注册表再销毁服务，并恢复线程调度默认态，防单例状态跨例残留。
@@ -1474,6 +1484,38 @@ HWTEST_F(NearlinkCdsmTest, ClientInviteAdvSubmitsStackRequests, TestSize.Level1)
         EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
     }));
     HILOGI("NearlinkCdsmTest:ClientInviteAdvSubmitsStackRequests end");
+}
+
+/**
+ * @tc.name: InviteAdvTargetsRequestingMemberAddress
+ * @tc.desc: 邀请启停下发给 Stack 的目标地址是请求成员地址，而不是合作集上报地址
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkCdsmTest, InviteAdvTargetsRequestingMemberAddress, TestSize.Level1)
+{
+    HILOGI("NearlinkCdsmTest:InviteAdvTargetsRequestingMemberAddress start");
+    auto service = std::make_shared<MockCdsmService>();
+    auto info = AddInviteAdvTestGroup(*service);
+    const std::string first = info->reportAddr_;
+    const std::string second = "11:22:33:44:55:77";
+    service->cdsmClients_.EnsureInsert(first, std::make_shared<MockCdsmClient>(first));
+    service->cdsmClients_.EnsureInsert(second, std::make_shared<MockCdsmClient>(second));
+
+    // 以非上报成员发起：若实现误用上报地址，此断言失败。
+    service->ProcessInviteAdvRequest(RawAddress(second), CdsmService::InviteAdvRequestType::START);
+    EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
+    RawAddress secondAddr(second);
+    SLE_Addr_S expectedSecond = {};
+    secondAddr.ConvertToUint8(expectedSecond.addr, sizeof(expectedSecond.addr));
+    EXPECT_EQ(std::memcmp(&g_inviteAdvStartAddr, &expectedSecond, sizeof(SLE_Addr_S)), 0);
+
+    service->ProcessInviteAdvRequest(RawAddress(first), CdsmService::InviteAdvRequestType::STOP);
+    EXPECT_EQ(g_inviteAdvStopCount.load(), 1u);
+    RawAddress firstAddr(first);
+    SLE_Addr_S expectedFirst = {};
+    firstAddr.ConvertToUint8(expectedFirst.addr, sizeof(expectedFirst.addr));
+    EXPECT_EQ(std::memcmp(&g_inviteAdvStopAddr, &expectedFirst, sizeof(SLE_Addr_S)), 0);
+    HILOGI("NearlinkCdsmTest:InviteAdvTargetsRequestingMemberAddress end");
 }
 
 class CdsmClientCallbackCounter : public InterfaceCdsmClientServiceCallback {

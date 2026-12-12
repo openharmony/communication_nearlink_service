@@ -219,6 +219,25 @@ NlErrCode CdsmService::DeregisterCdsmClientCallback()
 
 namespace {
 bool g_mockCoMemberEnabled = false;
+bool g_mockCdsmIsCalling = false;
+uint32_t g_mockCdsmSetIsCallingCount = 0;
+}
+
+/* 供 asc_test 断言 ASCService::SetIsCallingFlag 是否转发到 CDSM。 */
+void ResetMockCdsmIsCallingState()
+{
+    g_mockCdsmIsCalling = false;
+    g_mockCdsmSetIsCallingCount = 0;
+}
+
+bool GetMockCdsmIsCalling()
+{
+    return g_mockCdsmIsCalling;
+}
+
+uint32_t GetMockCdsmSetIsCallingCount()
+{
+    return g_mockCdsmSetIsCallingCount;
 }
 
 void SetMockCdsmCoMemberEnabled(bool enabled)
@@ -276,6 +295,8 @@ void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 
 void CdsmService::SetIsCallingFlag(bool isCalling)
 {
+    g_mockCdsmIsCalling = isCalling;
+    ++g_mockCdsmSetIsCallingCount;
 }
 
 void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)

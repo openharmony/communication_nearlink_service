@@ -53,14 +53,41 @@ static uint32_t GenGroupId(void)
     return newId;
 }
 
+/*
+ * 同地址新建请求与未完成的删除冲突时，撤销删除并复用该组。
+ * 清空旧成员后把本次地址重新加入，语义等价于"在原对象上重建"：
+ * - 清空成员：新组只认本次重建的成员表，避免旧成员残留，也避免
+ *   CdsmRecoverMeb 的"已存在"判断把随后恢复的新成员挡掉；
+ * - 加回本次地址：ConnectCdsmInterface 只做 CreateSet、不走 CdsmRecoverStackData，
+ *   必须保证该成员已在组内；其余成员由 RecoverMeb 或服务发现补齐。
+ * 已提交的停播/移除仍由状态机收尾：RemoveComplete 看到 deletePending 为假会保留该组。
+ * 仅从 CP 线程调用，与删除、恢复任务串行，无需加锁。
+ */
+static void CdsmCancelPendingDelete(CdsmCoopSet_S *set, SLE_Addr_S *addr)
+{
+    CP_LOG_INFO("[CDSM] create cancels pending deletion, gid: %u, handle: %u, state: %d, old members: %zu",
+        set->gid, set->advHandle, set->advStm.state, set->mebs->size);
+    set->deletePending = false;
+    while (set->mebs->size > 0) {
+        SDF_VectorRemoveLast(set->mebs);
+    }
+    set->num = 0;
+    (void)memcpy_s(&set->reportAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    CdsmCoopSetMeb_S meb = {0};
+    (void)memcpy_s(&meb.addr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    if (!CdsmAddCoopSetMember(set->gid, &meb)) {
+        CP_LOG_ERROR("[CDSM] re-add creating member failed, gid: %u", set->gid);
+    }
+}
+
 static void CdsmCreateSetInner(void *arg)
 {
     SLE_Addr_S *addr = (SLE_Addr_S *)arg;
     CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
     if (set != NULL) {
-        CP_CHECK_LOG_RETURN_VOID(!set->deletePending,
-            "[CDSM] create rejected: group cleanup pending; retry later, gid: %u, handle: %u, state: %d",
-            set->gid, set->advHandle, set->advStm.state);
+        if (set->deletePending) {
+            CdsmCancelPendingDelete(set, addr);
+        }
         CP_LOG_DEBUG("[CDSM] already in coop set, gid = 0x%x", set->gid);
         g_createId = set->gid;
         return;

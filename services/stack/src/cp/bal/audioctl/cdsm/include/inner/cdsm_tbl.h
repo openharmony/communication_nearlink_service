@@ -63,7 +63,7 @@ typedef struct CdsmCoopSet {
     int timer;                 // 本轮90秒邀请窗口
     int cmdTimer;              // 在途命令结果等待上限
     CdsmAdvStmContext_S advStm;
-    bool deletePending;        // 广播收尾完成后才能释放集合
+    bool deletePending;        // 广播收尾完成后才能释放集合；同地址新建请求会撤销该标记并复用集合
 } CdsmCoopSet_S;
 
 typedef struct {

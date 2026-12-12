@@ -67,6 +67,9 @@ extern void SetMockBtOut(bool isBtOut);
 extern void ClearMockVendorAudioDevice();
 extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
+extern void ResetMockCdsmIsCallingState();
+extern bool GetMockCdsmIsCalling();
+extern uint32_t GetMockCdsmSetIsCallingCount();
 extern void SetMockTwsSingleEarMode(bool enabled);
 extern void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled);
 extern void ClearMockManuAbility();
@@ -3129,6 +3132,29 @@ HWTEST_F(ASCServiceTest, ChangeIsoParamIfNeed_001, TestSize.Level1)
     asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
     asc->ChangeIsoParamIfNeed();
     HILOGI("ChangeIsoParamIfNeed_001 end");
+}
+
+/**
+ * @tc.name: SetIsCallingFlag_001
+ * @tc.desc: ASCService::SetIsCallingFlag 必须把通话状态转发给 CDSM 服务（删除转发即失败）
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, SetIsCallingFlag_001, TestSize.Level1)
+{
+    HILOGI("SetIsCallingFlag_001 enter");
+    ResetMockCdsmIsCallingState();
+    ASCService *asc = new ASCService();
+    asc->SetIsCallingFlag(true);
+    EXPECT_TRUE(asc->IsCalling());
+    EXPECT_TRUE(GetMockCdsmIsCalling());
+    EXPECT_EQ(GetMockCdsmSetIsCallingCount(), 1u);
+    asc->SetIsCallingFlag(false);
+    EXPECT_FALSE(asc->IsCalling());
+    EXPECT_FALSE(GetMockCdsmIsCalling());
+    EXPECT_EQ(GetMockCdsmSetIsCallingCount(), 2u);
+    delete asc;
+    ResetMockCdsmIsCallingState();
+    HILOGI("SetIsCallingFlag_001 end");
 }
 
 /**

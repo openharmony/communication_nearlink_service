@@ -298,11 +298,17 @@ protected:
     uint32_t lastInterval = 0;
     std::vector<uint8_t> lastAdvPayload;
     std::vector<uint8_t> lastScanRspPayload;
+    SLE_Addr_S lastPeerAddr = {};
+    uint8_t lastAdvMode = 0;
+    uint8_t lastAccessMode = 0;
     bool failStart = false;
     uint32_t startFailureResult = NLSTK_ERRCODE_FAIL;
     bool failStop = false;
     bool failRemove = false;
     bool failLifetimeTimer = false;
+    bool failCmdTimer = false;
+    // DEVD在广播节点非IDLE时会静默丢弃任务（devd_adv.c:206），此处复现"提交成功但无回调"。
+    bool dropStartCommand = false;
 
     void SetUp() override
     {
@@ -316,6 +322,9 @@ protected:
         };
         EXPECT_CALL(scheduleMock, ScheduleTimerAdd).WillRepeatedly([this](int *handle, SDF_TimerParam *param) {
             if (param->callback == CdsmInviteAdvTimeoutCbk && failLifetimeTimer) {
+                return static_cast<uint32_t>(NLSTK_ERRCODE_FAIL);
+            }
+            if (param->callback == CdsmAdvCmdTimeoutCbk && failCmdTimer) {
                 return static_cast<uint32_t>(NLSTK_ERRCODE_FAIL);
             }
             *handle = nextTimer++;
@@ -335,17 +344,24 @@ protected:
                     ++startRequests;
                     auto params = static_cast<DevdSetAdvParams_S *>(arg);
                     lastInterval = params->param.basic.advMinInterval;
+                    lastPeerAddr = params->param.basic.peerAddr;
+                    lastAdvMode = params->param.basic.advMode;
+                    lastAccessMode = params->accessMode;
                     if (params->data.advData != nullptr && params->data.scanRspData != nullptr) {
                         lastAdvPayload.assign(params->data.advData, params->data.advData + params->data.advDataLen);
                         lastScanRspPayload.assign(params->data.scanRspData,
                             params->data.scanRspData + params->data.scanRspDataLen);
                     }
                     handles.insert(params->param.handle);
-                    ret = failStart ? startFailureResult : NLSTK_ERRCODE_SUCCESS;
-                    if (!failStart) {
-                        auto node = DevdGetAdvNode(params->param.handle, DEVD_ADV_LIST);
-                        if (node != nullptr) {
-                            node->status = DEVD_SLE_STATUS_ENABLE_ADV;
+                    if (dropStartCommand) {
+                        ret = NLSTK_ERRCODE_SUCCESS;
+                    } else {
+                        ret = failStart ? startFailureResult : NLSTK_ERRCODE_SUCCESS;
+                        if (!failStart) {
+                            auto node = DevdGetAdvNode(params->param.handle, DEVD_ADV_LIST);
+                            if (node != nullptr) {
+                                node->status = DEVD_SLE_STATUS_ENABLE_ADV;
+                            }
                         }
                     }
                 } else if (cb == DevdEnableAdv) {
@@ -497,7 +513,7 @@ protected:
 
     void TearDown() override
     {
-        failStart = failStop = failRemove = failLifetimeTimer = false;
+        failStart = failStop = failRemove = failLifetimeTimer = failCmdTimer = dropStartCommand = false;
         DrainTasks();
         CdsmClearSet();
         DrainTasks();
@@ -1006,9 +1022,180 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionDuringRemovalCancelsNewStart)
     CP_LOG_INFO("[UT_CDSM] end: GroupDeletionDuringRemovalCancelsNewStart");
 }
 
-TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureDropsPendingStartAndEndsRound)
+/*
+ * 删除组 + Disable 结果失败：删除请求不能再等 90 秒窗口，必须立即进入移除收尾；
+ * 收尾完成后同地址可以重新建组。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionWithDisableResultFailureRemovesImmediately)
 {
-    CP_LOG_INFO("[UT_CDSM] start: RemoveFailureDropsPendingStartAndEndsRound");
+    CP_LOG_INFO("[UT_CDSM] start: GroupDeletionWithDisableResultFailureRemovesImmediately");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto gid = set->gid;
+    const auto handle = set->advHandle;
+    NLSTK_CdsmRemoveSet(gid);
+    DrainTasks();
+    ASSERT_TRUE(set->deletePending);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(removeRequests, 1);
+    // 只剩移除看门狗，不再保留 90 秒邀请窗口。
+    EXPECT_EQ(timers.size(), 1u);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(CdsmFindCoopSetById(gid), nullptr);
+    EXPECT_TRUE(timers.empty());
+    // 删除即收尾：同地址可立即重新建组，不需要等窗口到期。
+    EXPECT_NE(NLSTK_CdsmCreateSet(&g_addr1), 0xFFFFFFFFu);
+    CP_LOG_INFO("[UT_CDSM] end: GroupDeletionWithDisableResultFailureRemovesImmediately");
+}
+
+/*
+ * 删除组 + Disable 提交失败：与结果失败一致，立即移除而不是回退 RUNNING 等窗口到期。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionWithDisableSubmitFailureRemovesImmediately)
+{
+    CP_LOG_INFO("[UT_CDSM] start: GroupDeletionWithDisableSubmitFailureRemovesImmediately");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto gid = set->gid;
+    const auto handle = set->advHandle;
+    failStop = true;
+    NLSTK_CdsmRemoveSet(gid);
+    DrainTasks();
+    EXPECT_TRUE(set->deletePending);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(stopRequests, 1);
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_EQ(timers.size(), 1u);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(CdsmFindCoopSetById(gid), nullptr);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: GroupDeletionWithDisableSubmitFailureRemovesImmediately");
+}
+
+/*
+ * 删除收尾（STOPPING）期间同地址新建：撤销删除、复用 gid，已提交的停播/移除继续完成，
+ * 组在收尾后保留；成员表重置为本次新建的地址，重复新建幂等。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, CreateSetDuringStoppingCancelsDeletion)
+{
+    CP_LOG_INFO("[UT_CDSM] start: CreateSetDuringStoppingCancelsDeletion");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto gid = set->gid;
+    const auto handle = set->advHandle;
+    NLSTK_CdsmRemoveSet(gid);
+    DrainTasks();
+    ASSERT_TRUE(set->deletePending);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), gid);
+    EXPECT_FALSE(set->deletePending);
+    ASSERT_EQ(set->mebs->size, 1u);
+    auto meb = static_cast<CdsmCoopSetMeb_S *>(SDF_VectorElementAt(set->mebs, 0));
+    ASSERT_NE(meb, nullptr);
+    EXPECT_EQ(memcmp(&meb->addr, &g_addr1, sizeof(SLE_Addr_S)), 0);
+    EXPECT_EQ(set->num, 0);
+    // 重复新建幂等：仍是同一 gid，不重复加成员。
+    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), gid);
+    EXPECT_EQ(set->mebs->size, 1u);
+    // 已提交的清理不中断：Disable→Remove 继续执行，收尾后组保留。
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(CdsmFindCoopSetById(gid), set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_TRUE(timers.empty());
+    // 复用后可直接开始新一轮。
+    StartGroup(set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(startRequests, 2);
+    CP_LOG_INFO("[UT_CDSM] end: CreateSetDuringStoppingCancelsDeletion");
+}
+
+/*
+ * 删除收尾（REMOVING）期间同地址新建：同样撤销删除并保留组，移除结果只做句柄清理。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, CreateSetDuringRemovingCancelsDeletion)
+{
+    CP_LOG_INFO("[UT_CDSM] start: CreateSetDuringRemovingCancelsDeletion");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto gid = set->gid;
+    const auto handle = set->advHandle;
+    NLSTK_CdsmRemoveSet(gid);
+    DrainTasks();
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_TRUE(set->deletePending);
+    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), gid);
+    EXPECT_FALSE(set->deletePending);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(CdsmFindCoopSetById(gid), set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: CreateSetDuringRemovingCancelsDeletion");
+}
+
+/*
+ * 移除结果失败（节点已释放）：本地收尾后必须立即重开期间保存的待启动轮次。
+ * 这里先释放节点再投递失败结果，使"重开成功"这一分支可确定性到达，
+ * 不依赖"节点未释放导致建句柄失败"的副作用。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveResultFailureReopensPendingRoundWhenHandleAvailable)
+{
+    CP_LOG_INFO("[UT_CDSM] start: RemoveResultFailureReopensPendingRoundWhenHandleAvailable");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto oldHandle = set->advHandle;
+    StopGroup();
+    EmitEvent(oldHandle, DEVD_CBK_EVENT_DISABLE_ADV);
+    // 移除在途时收到新一轮Start：保存目标模式，等清理完成后开启。
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
+    DrainTasks();
+    ASSERT_TRUE(set->advStm.isStartPending);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    ASSERT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    // 失败结果只表示"无法确认节点已删除"；释放节点后投递失败结果。
+    DevdRemoveAdvNode(oldHandle, DEVD_ADV_LIST);
+    CdsmAdvStmParam_S event = {};
+    event.what = CDSM_ADV_STM_REMOVE_RESULT;
+    event.result = 1;
+    EXPECT_TRUE(CdsmAdvStmCall(set, event));
+    DrainTasks();
+    // 待启动轮次被消费：进入STARTING，复用保存的目标模式并重新建立窗口。
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_LONG);
+    EXPECT_NE(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(timers.size(), 2u); // 新一轮窗口 + 开启看门狗
+    EXPECT_EQ(startRequests, 2);
+    EXPECT_EQ(lastInterval, 0x320u);
+    EmitEvent(set->advHandle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(timers.size(), 1u);
+    CP_LOG_INFO("[UT_CDSM] end: RemoveResultFailureReopensPendingRoundWhenHandleAvailable");
+}
+
+/*
+ * 移除结果失败（节点仍占用唯一广播实例）：待启动轮次无法建句柄，
+ * 本轮直接本地收尾，且不提交新的开启命令、不残留定时器。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveResultFailureEndsRoundWhenHandleUnavailable)
+{
+    CP_LOG_INFO("[UT_CDSM] start: RemoveResultFailureEndsRoundWhenHandleUnavailable");
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
     StartGroup(set);
@@ -1018,14 +1205,48 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureDropsPendingStartAndEndsRound)
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_LONG);
     DrainTasks();
     ASSERT_TRUE(set->advStm.isStartPending);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    // 结果失败不释放节点；默认只有一个广播实例，重开时建句柄必然失败。
     EmitEvent(oldHandle, DEVD_CBK_EVENT_REMOVE_ADV, 1);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
     EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
     EXPECT_FALSE(set->advStm.isStartPending);
+    EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
+    // 没有提交新的开启命令，也没有残留定时器；节点数即"建句柄失败"的可观测原因。
     EXPECT_EQ(startRequests, 1);
     EXPECT_EQ(removeRequests, 1);
     EXPECT_TRUE(timers.empty());
-    CP_LOG_INFO("[UT_CDSM] end: RemoveFailureDropsPendingStartAndEndsRound");
+    EXPECT_EQ(SDF_DListCount(DEVD_ADV_LIST), 1u);
+    CP_LOG_INFO("[UT_CDSM] end: RemoveResultFailureEndsRoundWhenHandleUnavailable");
+}
+
+/*
+ * 移除命令提交失败：不再等待移除结果，直接本地收尾，且不创建移除看门狗。
+ * 覆盖 CdsmDoRemove 的提交失败分支。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, RemoveSubmissionFailureCleansUpWithoutWatchdog)
+{
+    CP_LOG_INFO("[UT_CDSM] start: RemoveSubmissionFailureCleansUpWithoutWatchdog");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    StopGroup();
+    // 关闭成功后才提交移除；让移除提交失败，验证立刻收尾。
+    failRemove = true;
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->advStm.pendingCmd, CDSM_ADV_CMD_NONE);
+    EXPECT_EQ(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(removeRequests, 1);
+    EXPECT_EQ(startRequests, 1);
+    EXPECT_TRUE(timers.empty());
+    failRemove = false;
+    // 提交失败时节点未释放，由用例自行回收。
+    DrainAdvNodes();
+    EXPECT_EQ(SDF_DListCount(DEVD_ADV_LIST), 0u);
+    CP_LOG_INFO("[UT_CDSM] end: RemoveSubmissionFailureCleansUpWithoutWatchdog");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, StopIgnoresLaterModeChanges)
@@ -1271,7 +1492,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveGroupWaitsForInFlightStart)
     DrainTasks();
     EXPECT_EQ(CdsmFindCoopSetById(gid), set);
     EXPECT_TRUE(set->deletePending);
-    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), 0xFFFFFFFFu);
+    // 删除收尾期间的新建请求会撤销删除（见 CreateSetDuring*CancelsDeletion），此处只验证删除本身。
     EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
     EXPECT_EQ(stopRequests, 1);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
@@ -1496,6 +1717,40 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureRestoresTargetModeAfterDroppingPendin
     CP_LOG_INFO("[UT_CDSM] end: DisableFailureRestoresTargetModeAfterDroppingPending");
 }
 
+/*
+ * 改频关闭旧广播失败：旧广播仍在播，回退 targetMode 并回到 RUNNING，
+ * 同一目标可再次下发；此时不应进入停止或移除。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, ReconfigureDisableFailureRestoresTargetMode)
+{
+    CP_LOG_INFO("[UT_CDSM] start: ReconfigureDisableFailureRestoresTargetMode");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    const auto timer = set->timer;
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    ASSERT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    ASSERT_EQ(stopRequests, 1);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV, 1);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(set->advStm.mode, CDSM_ADV_MODE_DEFAULT);
+    EXPECT_EQ(set->advStm.targetMode, CDSM_ADV_MODE_DEFAULT);
+    EXPECT_EQ(set->advHandle, handle);
+    EXPECT_EQ(set->timer, timer);
+    // 同一目标可再次下发，不被"模式未变"跳过。
+    ChangeMode(CDSM_ADV_MODE_LONG);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RECONFIGURING);
+    EXPECT_EQ(stopRequests, 2);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(startRequests, 2);
+    EXPECT_EQ(lastInterval, 0x320u);
+    EmitEvent(handle, DEVD_CBK_EVENT_ENABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    EXPECT_EQ(set->timer, timer);
+    CP_LOG_INFO("[UT_CDSM] end: ReconfigureDisableFailureRestoresTargetMode");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, DisableTimeoutRestoresTargetModeAfterDroppingPending)
 {
     CP_LOG_INFO("[UT_CDSM] start: DisableTimeoutRestoresTargetModeAfterDroppingPending");
@@ -1710,17 +1965,28 @@ TEST_F(CDSM_INVITE_ADV_TEST, RemoveFailureEndsRoundLocally)
 TEST_F(CDSM_INVITE_ADV_TEST, InvalidArgumentsAndSubmissionFailureDoNotSubmitCommands)
 {
     CP_LOG_INFO("[UT_CDSM] start: InvalidArgumentsAndSubmissionFailureDoNotSubmitCommands");
+    // 非法参数必须在入口被拦截：不投递任务，因此不会有任何命令下发。
+    const auto pendingBefore = tasks.size();
     NLSTK_CdsmStartAdv(nullptr, CDSM_ADV_MODE_DEFAULT);
     NLSTK_CdsmStartAdv(&g_addr1, static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
-    NLSTK_CdsmChangeInviteAdvInterval(CDSM_ADV_MODE_LONG);
     NLSTK_CdsmChangeInviteAdvInterval(static_cast<NLSTK_CdsmAdvMode_E>(0xFF));
     NLSTK_CdsmStopAdv(nullptr);
+    EXPECT_EQ(tasks.size(), pendingBefore);
+    EXPECT_EQ(startRequests, 0);
+    EXPECT_EQ(stopRequests, 0);
+    EXPECT_EQ(removeRequests, 0);
+
     auto set = CreateGroup();
     ASSERT_NE(set, nullptr);
+    // 合法请求但任务投递失败：同样不产生命令，状态与定时器保持初始值。
     EXPECT_CALL(scheduleMock, SchedulePostTask).WillOnce(TEST_SchedulePostTaskStubFail).RetiresOnSaturation();
     NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
+    EXPECT_TRUE(tasks.empty());
     EXPECT_EQ(startRequests, 0);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_EQ(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_TRUE(timers.empty());
     CP_LOG_INFO("[UT_CDSM] end: InvalidArgumentsAndSubmissionFailureDoNotSubmitCommands");
 }
 
@@ -1937,6 +2203,42 @@ TEST_F(CDSM_INVITE_ADV_TEST, AdapterBuildsCompleteAdvertisingAndScanPayloads)
     EXPECT_EQ(lastAdvPayload, expected);
     EXPECT_EQ(lastScanRspPayload, expected);
     CP_LOG_INFO("[UT_CDSM] end: AdapterBuildsCompleteAdvertisingAndScanPayloads");
+}
+
+/*
+ * 邀请目标地址必须取"首个未连接成员"，而不是固定使用上报地址。
+ * 这里第一个成员即上报地址且未连接，断言 peerAddr/advMode/accessMode 的完整下发参数。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, InviteTargetUsesFirstDisconnectedMember)
+{
+    CP_LOG_INFO("[UT_CDSM] start: InviteTargetUsesFirstDisconnectedMember");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    EXPECT_EQ(memcmp(&lastPeerAddr, &g_addr1, sizeof(SLE_Addr_S)), 0);
+    EXPECT_EQ(lastAdvMode, ADV_MODE_CONNECTABLE_DIRECTED);
+    // CDSM_SLE_ADV_ACCESS_MODE_SLE（0x02）为适配层私有宏，按协议约定断言字面量。
+    EXPECT_EQ(lastAccessMode, 0x02);
+    CP_LOG_INFO("[UT_CDSM] end: InviteTargetUsesFirstDisconnectedMember");
+}
+
+/*
+ * 首个成员已连接时，邀请目标必须跳过它选择下一个未连接成员，
+ * 为"首个未连接成员"选择逻辑提供回归保护。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, InviteTargetSkipsConnectedMember)
+{
+    CP_LOG_INFO("[UT_CDSM] start: InviteTargetSkipsConnectedMember");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    for (size_t i = 0; i < set->mebs->size; ++i) {
+        auto member = static_cast<CdsmCoopSetMeb_S *>(SDF_VectorElementAt(set->mebs, i));
+        ASSERT_NE(member, nullptr);
+        member->state = i == 0 ? CDSM_CONNECTED : CDSM_DISCONNECTED;
+    }
+    StartGroup(set);
+    EXPECT_EQ(memcmp(&lastPeerAddr, &g_addr2, sizeof(SLE_Addr_S)), 0);
+    CP_LOG_INFO("[UT_CDSM] end: InviteTargetSkipsConnectedMember");
 }
 
 TEST_F(CDSM_INVITE_ADV_TEST, DuplicateEnableResultWhileRunningIsIgnored)
@@ -2171,6 +2473,66 @@ TEST_F(CDSM_INVITE_ADV_TEST, EnableResultTimeoutGoesThroughRemoval)
     CP_LOG_INFO("[UT_CDSM] end: EnableResultTimeoutGoesThroughRemoval");
 }
 
+/*
+ * 命令看门狗创建失败：当前实现只记日志（I4 已知项，本次不修），
+ * 用例锁定"看门狗不可用但结果正常到达时仍能推进"这一降级行为，避免创建失败路径无覆盖。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, CommandTimerCreationFailureStillCompletesOnResult)
+{
+    CP_LOG_INFO("[UT_CDSM] start: CommandTimerCreationFailureStillCompletesOnResult");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set);
+    const auto handle = set->advHandle;
+    failCmdTimer = true;
+    StopGroup();
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
+    EXPECT_EQ(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    EXPECT_EQ(stopRequests, 1);
+    // 只剩本轮邀请窗口；看门狗创建失败不影响命令继续等待真实结果。
+    EXPECT_EQ(timers.size(), 1u);
+    EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    failCmdTimer = false;
+    CP_LOG_INFO("[UT_CDSM] end: CommandTimerCreationFailureStillCompletesOnResult");
+}
+
+/*
+ * DEVD 在广播节点非 IDLE 时静默丢弃任务、不产生回调（devd_adv.c:206）。
+ * 用例复现该行为，验证开启命令只能靠 3 秒看门狗收尾，且后续可正常重新开启。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, DevdBusyDroppedCommandRecoversByWatchdog)
+{
+    CP_LOG_INFO("[UT_CDSM] start: DevdBusyDroppedCommandRecoversByWatchdog");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    dropStartCommand = true;
+    NLSTK_CdsmStartAdv(&g_addr1, CDSM_ADV_MODE_DEFAULT);
+    DrainTasks();
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STARTING);
+    EXPECT_EQ(startRequests, 1);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    // 无回调：看门狗按开启失败转移除收尾。
+    FireTimer(set->cmdTimer);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_REMOVING);
+    EXPECT_EQ(removeRequests, 1);
+    const auto staleHandle = set->advHandle;
+    EmitEvent(staleHandle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_IDLE);
+    EXPECT_EQ(set->advHandle, INVALID_ADV_HANDLE);
+    EXPECT_TRUE(timers.empty());
+    // 节点恢复后重新开启可正常完成。
+    dropStartCommand = false;
+    StartGroup(set);
+    EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_RUNNING);
+    CP_LOG_INFO("[UT_CDSM] end: DevdBusyDroppedCommandRecoversByWatchdog");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, DisableResultTimeoutReturnsToRunning)
 {
     CP_LOG_INFO("[UT_CDSM] start: DisableResultTimeoutReturnsToRunning");
@@ -2237,6 +2599,45 @@ TEST_F(CDSM_INVITE_ADV_TEST, CommandTimerCanceledByResult)
     EXPECT_EQ(timers.size(), 1u);
     CP_LOG_INFO("[UT_CDSM] end: CommandTimerCanceledByResult");
 }
+
+/*
+ * 时长与回调绑定断言：90 秒邀请窗口、3 秒命令看门狗。
+ * 直接断言字面量规格值，避免"期望值跟着宏一起改"导致改常量不失败。
+ */
+TEST_F(CDSM_INVITE_ADV_TEST, TimersUseDocumentedDurationAndCallback)
+{
+    CP_LOG_INFO("[UT_CDSM] start: TimersUseDocumentedDurationAndCallback");
+    auto set = CreateGroup();
+    ASSERT_NE(set, nullptr);
+    StartGroup(set, false);
+    ASSERT_NE(set->timer, CDSM_TIMER_NO_USED_HANDLE);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    const auto lifetime = timers.at(set->timer);
+    EXPECT_EQ(lifetime.expires, static_cast<time_t>(90 * 1000));
+    EXPECT_FALSE(lifetime.period);
+    EXPECT_EQ(lifetime.callback, CdsmInviteAdvTimeoutCbk);
+    EXPECT_EQ(lifetime.args, set);
+    const auto enableCmd = timers.at(set->cmdTimer);
+    EXPECT_EQ(enableCmd.expires, static_cast<time_t>(3 * 1000));
+    EXPECT_FALSE(enableCmd.period);
+    EXPECT_EQ(enableCmd.callback, CdsmAdvCmdTimeoutCbk);
+    EXPECT_EQ(enableCmd.args, set);
+    EmitEvent(set->advHandle, DEVD_CBK_EVENT_ENABLE_ADV);
+    StopGroup();
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    const auto disableCmd = timers.at(set->cmdTimer);
+    EXPECT_EQ(disableCmd.expires, static_cast<time_t>(3 * 1000));
+    EXPECT_EQ(disableCmd.callback, CdsmAdvCmdTimeoutCbk);
+    EmitEvent(set->advHandle, DEVD_CBK_EVENT_DISABLE_ADV);
+    ASSERT_NE(set->cmdTimer, CDSM_TIMER_NO_USED_HANDLE);
+    const auto removeCmd = timers.at(set->cmdTimer);
+    EXPECT_EQ(removeCmd.expires, static_cast<time_t>(3 * 1000));
+    EXPECT_EQ(removeCmd.callback, CdsmAdvCmdTimeoutCbk);
+    EmitEvent(set->advHandle, DEVD_CBK_EVENT_REMOVE_ADV);
+    EXPECT_TRUE(timers.empty());
+    CP_LOG_INFO("[UT_CDSM] end: TimersUseDocumentedDurationAndCallback");
+}
+
 TEST_F(CDSM_INVITE_ADV_TEST, EnableTimeoutWhileStoppingGoesThroughRemoval)
 {
     CP_LOG_INFO("[UT_CDSM] start: EnableTimeoutWhileStoppingGoesThroughRemoval");
@@ -2300,10 +2701,9 @@ TEST_F(CDSM_INVITE_ADV_TEST, GroupDeletionDuringReconfigureReleasesAfterCleanup)
     EXPECT_EQ(CdsmFindCoopSetById(gid), set);
     EXPECT_TRUE(set->deletePending);
     EXPECT_EQ(set->advStm.state, CDSM_ADV_STM_STOPPING);
-    EXPECT_EQ(NLSTK_CdsmCreateSet(&g_addr1), 0xFFFFFFFFu);
     EmitEvent(handle, DEVD_CBK_EVENT_DISABLE_ADV);
     EmitEvent(handle, DEVD_CBK_EVENT_REMOVE_ADV);
-    // 收尾完成后释放集合，期间的新建请求一律被拒绝。
+    // 收尾完成后释放集合；新建请求撤销删除的场景见 CreateSetDuring*CancelsDeletion。
     EXPECT_EQ(CdsmFindCoopSetById(gid), nullptr);
     EXPECT_TRUE(timers.empty());
     CP_LOG_INFO("[UT_CDSM] end: GroupDeletionDuringReconfigureReleasesAfterCleanup");

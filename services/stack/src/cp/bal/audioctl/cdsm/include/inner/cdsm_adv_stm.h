@@ -58,10 +58,6 @@ typedef struct {
     CdsmAdvStmState_E state;
     NLSTK_CdsmAdvMode_E mode;       // 当前已提交的广播模式
     NLSTK_CdsmAdvMode_E targetMode; // 当前重配置或待启动新轮次使用的最新模式
-    /*
-     * 本轮邀请广播进行期间，是否已经决定结束并进入收尾。
-     * 普通改频延续同一轮，不改变这个决定；一旦决定结束，后续改频不能撤销，收尾完成后清零。
-     */
     bool isStartPending;            // STOPPING或REMOVING期间收到Start，当前轮次清理完成后开启新一轮
     CdsmAdvCmd_E pendingCmd;        // 在途命令类型，用于区分超时来源
     bool isTimerExpired;            // 本轮窗口定时器是否已到期

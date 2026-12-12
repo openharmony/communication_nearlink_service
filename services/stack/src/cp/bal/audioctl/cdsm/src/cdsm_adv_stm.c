@@ -203,14 +203,14 @@ static bool CdsmDoDisable(CdsmCoopSet_S *set)
 
 /*
  * 关闭失败时广播仍在播：回到RUNNING、恢复为当前模式，并放弃待启动请求。
- * 窗口已到期说明本轮周期结束，不再回退：转移除节点，移除失败或超时才本地清理。
+ * 窗口已到期说明本轮周期结束；删除组请求下不能再等窗口到期，必须立即进入移除收尾。
+ * 到期与删除都先尝试移除节点：移除结果失败或超时由移除看门狗本地清理。
  */
 static bool CdsmHandleStopFailure(CdsmCoopSet_S *set)
 {
-    if (set->advStm.isTimerExpired) {
-        // 到期后关闭失败：先尝试移除节点；只有移除失败或移除超时才由RemoveComplete本地清理。
-        CP_LOG_ERROR("[CDSM] stop failed after round expired, remove handle, gid: %u, handle: %u",
-            set->gid, set->advHandle);
+    if (set->advStm.isTimerExpired || set->deletePending) {
+        CP_LOG_ERROR("[CDSM] stop failed, remove handle, gid: %u, handle: %u, expired: %u, removing group: %u",
+            set->gid, set->advHandle, set->advStm.isTimerExpired, set->deletePending);
         return CdsmDoRemove(set);
     }
     set->advStm.isStartPending = false;
