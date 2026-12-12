@@ -1382,8 +1382,14 @@ void TwsService::ResumePlayIfNeeded(const RawAddress &devAddr, int action, int64
         pauseRecordMap_.Erase(devAddr.GetAddress());
         return;
     }
+    // 本设备存在暂停中的分流流时，说明本次暂停由按 uid 方案执行，跳过全局音乐活跃拦截以便恢复
+    ProfileASC *ascService = static_cast<ProfileASC *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
+    SleDevicePlaybackInfo playbackInfo;
+    bool hasPausedSplitStream = (ascService != nullptr) &&
+        ascService->GetDevicePlaybackInfo(devAddr, playbackInfo) && playbackInfo.hasPausedSplitStream;
 
-    bool isNoNeedResume = IsMusicActive() && currentTime > pauseRecord.pauseTime &&
+    bool isNoNeedResume = !hasPausedSplitStream && IsMusicActive() && currentTime > pauseRecord.pauseTime &&
                           currentTime - pauseRecord.pauseTime > DOUBLE_REMOVE_CHECK_TIME;
     if (isNoNeedResume) {
         HILOGW("[Tws Service]: do nothing, current audio music active");
@@ -1591,6 +1597,16 @@ bool TwsService::IsActiveDeviceNow(const RawAddress &devAddr)
             OHOS::AudioStandard::AudioDevicesClientManager::GetInstance().GetActiveOutputDevice();
         isActiveDevNow = (deviceType == OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) &&
             (device.GetAddress() == reportAddr.GetAddress());
+        // 分流场景音频框架会把本设备移出激活设备/连接列表，按"本设备存在活跃分流流"兜底，
+        // 否则摘下事件会因 device not active 被丢弃、不触发暂停
+        if (!isActiveDevNow) {
+            SleDevicePlaybackInfo playbackInfo;
+            isActiveDevNow = ascService->GetDevicePlaybackInfo(reportAddr, playbackInfo) &&
+                playbackInfo.isSplitCastMode;
+            if (isActiveDevNow) {
+                HILOGI("[Tws Service]: split media active on device, treat as active");
+            }
+        }
     }
     return isActiveDevNow;
 }

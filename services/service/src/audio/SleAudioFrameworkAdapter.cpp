@@ -402,7 +402,15 @@ static bool CollectDevicePlaybackInfo(
     bool isThisDeviceActive = false;
     bool isThisDeviceSplit = false;
     for (const auto &stream : rendererInfos) {
-        if (stream == nullptr || stream->clientUID < 0) {
+        if (stream == nullptr) {
+            continue;
+        }
+        // 暂停中的分流流：佩戴恢复时用于旁路全局音乐活跃判断（对齐蓝牙 IsPausedSplitMediaOnDevice）
+        if (stream->rendererState == AudioStandard::RendererState::RENDERER_PAUSED &&
+            stream->outputDeviceInfo.isSplitDevice_ && IsRendererOnDevice(*stream, normalizedDevAddr)) {
+            info.hasPausedSplitStream = true;
+        }
+        if (stream->clientUID < 0) {
             continue;
         }
         // 排除STOPPED/RELEASED，避免已停但未释放的陈旧renderer造成误判
