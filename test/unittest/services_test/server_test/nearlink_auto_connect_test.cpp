@@ -89,7 +89,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerMultiApp001, TestSize.Level1
 
 /**
  * @tc.name: AutoConnectManagerDisableUnknown
- * @tc.desc: 验证未使能地址或未授权 uid 调用 disable 无背景连接动作
+ * @tc.desc: 验证未使能地址或未授权 uid 调用 disable 不影响授权状态
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerDisableUnknown001, TestSize.Level1)
@@ -155,7 +155,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerIsEnabled001, TestSize.Level
 
 /**
  * @tc.name: AutoConnectManagerOnDeviceUnpaired
- * @tc.desc: 验证取消配对清理授权和背景连接
+ * @tc.desc: 验证取消配对清理授权状态
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnDeviceUnpaired001, TestSize.Level1)
@@ -196,7 +196,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerAppStoppedKeepsOtherUid001, 
 
 /**
  * @tc.name: AutoConnectManagerUnpairWithoutAuth
- * @tc.desc: 验证未使能设备解配对不触发 bg 清理
+ * @tc.desc: 验证未使能设备解配对为空操作
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerUnpairWithoutAuth001, TestSize.Level1)
