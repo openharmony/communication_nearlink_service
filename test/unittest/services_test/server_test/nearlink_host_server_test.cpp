@@ -829,7 +829,7 @@ HWTEST_F(NearlinkHostServerStubTest, DisconnectAllowedProfiles001, TestSize.Leve
 
 /**
  * @tc.name: EnableAutoConnect
- * @tc.desc: 测试未配对设备使能自动连接，返回 36100099 的未配对内部码
+ * @tc.desc: 测试未配对设备使能自动连接，服务端返回 NL_ERR_UNBONDED_DEVICE，API 层折叠为 36100099
  * @tc.type: FUNC
  */
 HWTEST_F(NearlinkHostServerStubTest, EnableAutoConnect001, TestSize.Level1)
