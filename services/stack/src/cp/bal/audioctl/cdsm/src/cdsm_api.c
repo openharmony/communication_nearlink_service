@@ -61,7 +61,7 @@ static uint32_t GenGroupId(void)
 
 static void CdsmCreateSetInner(void *arg)
 {
-    AddrGidParam_S *addr = (AddrGidParam_S *)arg;
+    AddrGidParam_S *param = (AddrGidParam_S *)arg;
     SLE_Addr_S *addr = &param->addr;
     CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
     if (set != NULL) {
@@ -255,7 +255,7 @@ uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr)
     (void)memcpy_s(&param->addr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
     param->gid = INVALID_GROUP_ID;
     uint32_t ret = CP_PostTaskBlocked(CdsmFindGidByAddrInner, param, NULL, SEM_ALWAYS_WAIT);
-    if (ret = NLSTK_ERRCODE_TASK_TIMEOUT) {
+    if (ret == NLSTK_ERRCODE_TASK_TIMEOUT) {
         (void)CP_PostTask(NULL, param, SDF_MemFree);
         return INVALID_GROUP_ID;
     } else if (ret != CP_OK) {
