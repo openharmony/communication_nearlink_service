@@ -25,8 +25,10 @@
 
 #define INVALID_GROUP_ID 0xFFFFFFFF
 
-uint32_t g_createId;
-uint32_t g_findId;
+typedef struct {
+    SLE_Addr_S addr;
+    uint32_t gid;
+} AddrGidParam_S;
 
 typedef struct {
     uint32_t gid;
@@ -59,11 +61,12 @@ static uint32_t GenGroupId(void)
 
 static void CdsmCreateSetInner(void *arg)
 {
-    SLE_Addr_S *addr = (SLE_Addr_S *)arg;
+    AddrGidParam_S *addr = (AddrGidParam_S *)arg;
+    SLE_Addr_S *addr = &param->addr;
     CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
     if (set != NULL) {
         CP_LOG_DEBUG("[CDSM] already in coop set, gid = 0x%x", set->gid);
-        g_createId = set->gid;
+        param->gid = set->gid;
         return;
     }
     uint32_t gid = GenGroupId();
@@ -78,19 +81,27 @@ static void CdsmCreateSetInner(void *arg)
         CdsmDeleteCoopSet(set->gid);
         return;
     }
-    g_createId = gid;
+    param->gid = gid;
 }
 
 uint32_t NLSTK_CdsmCreateSet(SLE_Addr_S *addr)
 {
     CP_CHECK_LOG_RETURN(addr != NULL, INVALID_GROUP_ID, "[CDSM] addr is null");
-    SLE_Addr_S *tempAddr = SDF_MemZalloc(sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN(tempAddr != NULL, INVALID_GROUP_ID, "[CDSM] addr malloc error");
-    (void)memcpy_s(tempAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
-    g_createId = INVALID_GROUP_ID;
-    CP_CHECK_LOG_RETURN(CP_PostTaskBlocked(CdsmCreateSetInner, tempAddr, SDF_MemFree, SEM_ALWAYS_WAIT) == CP_OK,
-        INVALID_GROUP_ID, "[CDSM] post task error");
-    return g_createId;
+    AddrGidParam_S *param = (AddrGidParam_S *)SDF_MemZalloc(sizeof(AddrGidParam_S));
+    CP_CHECK_LOG_RETURN(param != NULL, INVALID_GROUP_ID, "[CDSM] param malloc error");
+    (void)memcpy_s(&param->addr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    param->gid = INVALID_GROUP_ID;
+    uint32_t ret = CP_PostTaskBlocked(CdsmCreateSetInner, param, NULL, SEM_ALWAYS_WAIT);
+    if (ret == NLSTK_ERRCODE_TASK_TIMEOUT) {
+        (void)CP_PostTask(NULL, param, SDF_MemFree);
+        return INVALID_GROUP_ID;
+    } else if (ret != CP_OK) {
+        SDF_MemFree(param);
+        return INVALID_GROUP_ID;
+    }
+    uint32_t gid = param->gid;
+    SDF_MemFree(param);
+    return gid;
 }
 
 void CdsmRecoverMebInner(void *arg)
@@ -230,22 +241,30 @@ uint32_t NLSTK_CdsmDisconnect(SLE_Addr_S *addr)
 
 static void CdsmFindGidByAddrInner(void *arg)
 {
-    SLE_Addr_S *addr = (SLE_Addr_S *)arg;
-    CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
+    AddrGidParam_S *param = (AddrGidParam_S *)arg;
+    CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(&param->addr);
     CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] not find set");
-    g_findId = set->gid;
+    param->gid = set->gid;
 }
 
 uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr)
 {
     CP_CHECK_LOG_RETURN(addr != NULL, INVALID_GROUP_ID, "[CDSM] addr is null");
-    SLE_Addr_S *tempAddr = (SLE_Addr_S *)SDF_MemZalloc(sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN(tempAddr != NULL, INVALID_GROUP_ID, "[CDSM] tempAddr is null");
-    (void)memcpy_s(tempAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
-    g_findId = INVALID_GROUP_ID;
-    CP_CHECK_LOG_RETURN(CP_PostTaskBlocked(CdsmFindGidByAddrInner, tempAddr, SDF_MemFree,
-        SEM_ALWAYS_WAIT) == CP_OK, INVALID_GROUP_ID, "[CDSM] post task error");
-    return g_findId;
+    AddrGidParam_S *param = (AddrGidParam_S *)SDF_MemZalloc(sizeof(AddrGidParam_S));
+    CP_CHECK_LOG_RETURN(param != NULL, INVALID_GROUP_ID, "[CDSM] param is null");
+    (void)memcpy_s(&param->addr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    param->gid = INVALID_GROUP_ID;
+    uint32_t ret = CP_PostTaskBlocked(CdsmFindGidByAddrInner, param, NULL, SEM_ALWAYS_WAIT);
+    if (ret = NLSTK_ERRCODE_TASK_TIMEOUT) {
+        (void)CP_PostTask(NULL, param, SDF_MemFree);
+        return INVALID_GROUP_ID;
+    } else if (ret != CP_OK) {
+        SDF_MemFree(param);
+        return INVALID_GROUP_ID;
+    }
+    uint32_t gid = param->gid;
+    SDF_MemFree(param);
+    return gid;
 }
 
 static void CdsmFindAllAddrByGidInner(void *arg)
