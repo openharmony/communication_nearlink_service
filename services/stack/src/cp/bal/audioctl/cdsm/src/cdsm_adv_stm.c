@@ -56,7 +56,7 @@ static void CdsmAdvTransition(CdsmCoopSet_S *set, CdsmAdvStmState_E next)
 static bool CdsmStartInviteAdvTimer(CdsmCoopSet_S *set)
 {
     CP_CHECK_LOG_RETURN(set != NULL, false, "[CDSM] coop set is null");
-    // 90秒包含开启等待时间；重复请求和改频沿用本轮计时，不延长邀请窗口。
+    // 90秒包含开启等待时间；重复请求和调整广播间隔沿用本轮计时，不延长邀请窗口。
     if (set->timer != CDSM_TIMER_NO_USED_HANDLE) {
         CP_LOG_INFO("[CDSM] keep existing invite timer, gid: %u, timer: %d", set->gid, set->timer);
         return true;
@@ -184,8 +184,8 @@ static bool CdsmDoRemove(CdsmCoopSet_S *set)
 }
 
 /*
- * 提交关闭当前广播，供停止本轮和改频共用；保留当前状态，等待Disable结果。
- * Stop和改频只会在非IDLE状态下调用；不变量被破坏时只记日志并拒绝下发。
+ * 提交关闭当前广播，供停止本轮和调整广播间隔共用；保留当前状态，等待Disable结果。
+ * Stop和调整广播间隔只会在非IDLE状态下调用；不变量被破坏时只记日志并拒绝下发。
  */
 static bool CdsmDoDisable(CdsmCoopSet_S *set)
 {
@@ -232,7 +232,7 @@ static bool CdsmDoStop(CdsmCoopSet_S *set)
 }
 
 /*
- * 改频关闭旧广播。投递失败时旧广播仍在播，回到RUNNING并回退目标模式，允许同一目标重新下发。
+ * 调整广播间隔时关闭旧广播。投递失败时旧广播仍在播，回到RUNNING并回退目标模式，允许同一目标重新下发。
  */
 static bool CdsmDoReconfigureDisable(CdsmCoopSet_S *set)
 {
@@ -244,7 +244,7 @@ static bool CdsmDoReconfigureDisable(CdsmCoopSet_S *set)
 
 /*
  * 保存最新目标模式并进入RECONFIGURING，准备关闭旧模式。
- * 若原Enable仍在途，先等待其结果；否则提交Disable，再由结果继续改频。
+ * 若原Enable仍在途，先等待其结果；否则提交Disable，再由结果继续调整广播间隔。
  */
 static bool CdsmPreReconfigure(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E targetMode)
 {
@@ -298,7 +298,7 @@ static bool CdsmHandleAdvTermination(CdsmCoopSet_S *set, uint32_t result)
 
 /*
  * 准备新一轮邀请：设置目标模式，创建90秒窗口，再调用CdsmDoStart。
- * 仅用于新轮次；普通改频不经过此处，不重新创建本轮定时器。
+ * 仅用于新轮次；普通调整广播间隔不经过此处，不重新创建本轮定时器。
  */
 static bool CdsmPreStart(CdsmCoopSet_S *set, NLSTK_CdsmAdvMode_E mode)
 {
@@ -327,7 +327,7 @@ static bool CdsmIdleState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
 }
 
 /*
- * 处理首次开启或改频重开的Enable结果，根据失败和最新目标模式继续流转。
+ * 处理首次开启或调整广播间隔后重开的Enable结果，根据失败和最新目标模式继续流转。
  * 到达此处时本轮尚未决定结束：STOP/TIMEOUT会先把状态切到STOPPING，由该状态处理开启结果。
  */
 static bool CdsmEnableResultProc(CdsmCoopSet_S *set, uint32_t result)
@@ -383,7 +383,7 @@ static bool CdsmRunningState(CdsmCoopSet_S *set, CdsmAdvStmParam_S event)
                 CP_LOG_INFO("[CDSM] skip unchanged adv mode, gid: %u, mode: %d", set->gid, event.mode);
                 return true;
             }
-            // 改频请求到达即进入RECONFIGURING；关闭旧参数的回调只负责推进该状态。
+            // 调整广播间隔的请求到达即进入RECONFIGURING；关闭旧参数的回调只负责推进该状态。
             return CdsmPreReconfigure(set, event.mode);
         case CDSM_ADV_STM_STOP_REQUEST:
         case CDSM_ADV_STM_TIMEOUT:

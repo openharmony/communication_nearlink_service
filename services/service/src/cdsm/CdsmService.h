@@ -149,7 +149,7 @@ private:
     /* CDSM服务内部状态列表 */
     std::atomic_bool isStarted_ = ATOMIC_FLAG_INIT;
     std::atomic_bool isShuttingDown_ = ATOMIC_FLAG_INIT;
-    bool isCalling_ = false; /* 仅在CDSM线程访问，缓存ASC通话状态供改频和新一轮启动使用 */
+    bool isCalling_ = false; /* 仅在CDSM线程访问，缓存ASC通话状态供调整广播间隔和新一轮启动使用 */
     /* 合作集成员状态 */
     NearlinkSafeMap<std::string, std::shared_ptr<CdsmClient>> cdsmClients_ {};
 

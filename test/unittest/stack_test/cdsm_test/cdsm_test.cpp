@@ -1718,7 +1718,7 @@ TEST_F(CDSM_INVITE_ADV_TEST, DisableFailureRestoresTargetModeAfterDroppingPendin
 }
 
 /*
- * 改频关闭旧广播失败：旧广播仍在播，回退 targetMode 并回到 RUNNING，
+ * 调整广播间隔时关闭旧广播失败：旧广播仍在播，回退 targetMode 并回到 RUNNING，
  * 同一目标可再次下发；此时不应进入停止或移除。
  */
 TEST_F(CDSM_INVITE_ADV_TEST, ReconfigureDisableFailureRestoresTargetMode)

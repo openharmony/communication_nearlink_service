@@ -53,7 +53,7 @@ typedef enum {
     CDSM_ADV_STM_EVENT_BUTT,
 } CdsmAdvStmEvent_E;
 
-/* 状态和目标模式只由CP线程修改；改频请求到达即进入RECONFIGURING。 */
+/* 状态和目标模式只由CP线程修改；调整广播间隔的请求到达即进入RECONFIGURING。 */
 typedef struct {
     CdsmAdvStmState_E state;
     NLSTK_CdsmAdvMode_E mode;       // 当前已提交的广播模式
