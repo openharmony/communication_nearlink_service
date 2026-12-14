@@ -44,6 +44,10 @@ CdsmService *CdsmService::GetService()
 
 void CdsmInfo::CdsmAddMemberInfo(const std::string& devAddr, uint8_t devState)
 {
+    if (devAddr.empty() || devAddr == INVALID_MAC_ADDRESS) {
+        HILOGI("[Cdsm Service Mocker]:add member failed, invalid addr, cdsm group id:%{public}u", cdsmGrpId_);
+        return;
+    }
     memberList_.EnsureInsert(devAddr, devState);
     if (!membersProfileState_.FindIf(devAddr)) {
         HILOGI("cdsm add member in membersProfileState_, addr:%{public}s", GetEncryptAddr(devAddr).c_str());

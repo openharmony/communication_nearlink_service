@@ -21,7 +21,7 @@
 
 namespace OHOS {
 namespace Nearlink {
-uint8_t ASCUtils::GetEncodeSoundChannelNum()
+uint8_t ASCUtils::GetEncodeSoundChannelNum(uint8_t channelMode)
 {
     /*
         编码输出声道数 0：单声道 1：双声道
@@ -32,7 +32,7 @@ uint8_t ASCUtils::GetEncodeSoundChannelNum()
         通话    组播通话        0
                单播通话         0
     */
-    return 0;
+    return (channelMode == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) ? 1 : 0;
 }
 
 uint8_t ASCUtils::GetDecodeSoundChannelNum()
@@ -63,7 +63,7 @@ uint8_t ASCUtils::GetDecodeCodecClan(const RawAddress& device, const ASCToDSPInf
     return ascToDspInfo.encodeCodecClan;
 }
 
-uint8_t ASCUtils::GetCustomizeDownChannelNum(uint8_t pointType, uint8_t enCodecId)
+uint8_t ASCUtils::GetCustomizeDownChannelNum(uint8_t pointType, uint8_t enCodecId, uint8_t channelMode)
 {
     uint8_t downChannelNum = 0;
     // 单播/组播：媒体0 通话1
@@ -77,6 +77,11 @@ uint8_t ASCUtils::GetCustomizeDownChannelNum(uint8_t pointType, uint8_t enCodecI
         downChannelNum = 0; // 不需要编码
     } else {
         HILOGE("[ASCUtils] pointType illegeal %{public}d", pointType);
+    }
+    // 媒体立体声场景下，channelNum固定传1；源点位不需要编码，保持为0
+    if ((mcast == ASC_COMM_TYPE_UNICAST) && (channelMode == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) &&
+        (pointType != NLSTK_ACTM_SOURCE_POINT)) {
+        downChannelNum = ASC_ICB_NUM_ONE;
     }
     return downChannelNum;
 }
@@ -98,53 +103,70 @@ uint8_t ASCUtils::GetCustomizeUpChannelNum(uint8_t pointType, Qos cos)
     return upChannelNum;
 }
 
-uint8_t ASCUtils::GetBpsBitIndexByBps(uint16_t bps)
+uint8_t ASCUtils::GetDoubleBpsBitIndexByBps(uint16_t bps)
 {
-    uint8_t index = 0;
+    switch (bps) {
+        case BPS_96:
+            return L2HC_BPS_D_96_BIT;
+        case BPS_192:
+            return L2HC_BPS_D_192_BIT;
+        case BPS_320:
+            return L2HC_BPS_D_320_BIT;
+        case BPS_640:
+            return L2HC_BPS_D_640_BIT;
+        case BPS_960:
+            return L2HC_BPS_D_960_BIT;
+        case BPS_1500:
+            return L2HC_BPS_D_1500_BIT;
+        case BPS_2300:
+            return L2HC_BPS_D_2300_BIT;
+        case BPS_4600:
+            return L2HC_BPS_D_4600_BIT;
+        default:
+            HILOGE("[ASCUtils]GetBpsBitIndexByBps error D bps %{public}d", bps);
+            return L2HC_BPS_D_320_BIT;
+    }
+}
+
+uint8_t ASCUtils::GetSingleBpsBitIndexByBps(uint16_t bps)
+{
     switch (bps) {
         case BPS_48:
-            index = L2HC_BPS_S_48_BIT;
-            break;
+            return L2HC_BPS_S_48_BIT;
         case BPS_64:
-            index = L2HC_BPS_S_64_BIT;
-            break;
+            return L2HC_BPS_S_64_BIT;
         case BPS_96:
-            index = L2HC_BPS_S_96_BIT;
-            break;
+            return L2HC_BPS_S_96_BIT;
         case BPS_128:
-            index = L2HC_BPS_S_128_BIT;
-            break;
+            return L2HC_BPS_S_128_BIT;
         case BPS_160:
-            index = L2HC_BPS_S_160_BIT;
-            break;
+            return L2HC_BPS_S_160_BIT;
         case BPS_240:
-            index = L2HC_BPS_S_240_BIT;
-            break;
+            return L2HC_BPS_S_240_BIT;
         case BPS_320:
-            index = L2HC_BPS_S_320_BIT;
-            break;
+            return L2HC_BPS_S_320_BIT;
         case BPS_480:
-            index = L2HC_BPS_S_480_BIT;
-            break;
+            return L2HC_BPS_S_480_BIT;
         case BPS_750:
-            index = L2HC_BPS_S_750_BIT;
-            break;
+            return L2HC_BPS_S_750_BIT;
         case BPS_960:
-            index = L2HC_BPS_S_960_BIT;
-            break;
+            return L2HC_BPS_S_960_BIT;
         case BPS_1150:
-            index = L2HC_BPS_S_1150_BIT;
-            break;
+            return L2HC_BPS_S_1150_BIT;
         case BPS_2300:
-            index = L2HC_BPS_S_2300_BIT;
-            break;
+            return L2HC_BPS_S_2300_BIT;
         default:
-            index = L2HC_BPS_S_64_BIT;
             HILOGE("[ASCUtils]GetBpsBitIndexByBps error bps %{public}d", bps);
-            break;
+            return L2HC_BPS_S_64_BIT;
     }
+}
 
-    return index;
+uint8_t ASCUtils::GetBpsBitIndexByBps(uint16_t bps, uint8_t channelConf)
+{
+    if (channelConf == static_cast<uint8_t>(ASC_CHANNEL_DOUBLE)) {
+        return GetDoubleBpsBitIndexByBps(bps);
+    }
+    return GetSingleBpsBitIndexByBps(bps);
 }
 
 void ASCUtils::SetQosmInfo(const NLSTK_ActmQosmInfo_S& infoActm, AscQosmInfo& infoAsc)

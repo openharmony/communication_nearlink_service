@@ -291,7 +291,8 @@ private:
     bool IsStopDoing(const RawAddress &device) const;
     void SetStopDoingFlag(const RawAddress &device, bool isStopDoing);
     bool GetAutoRateBps(const RawAddress &device, uint16_t& autoRateBps) const;
-    void SetAutoRateBps(const RawAddress &device, uint16_t autoRateBps);
+    void SetAutoRateBps(const RawAddress &device, uint16_t autoRateBps,
+        uint8_t channelConf = static_cast<uint8_t>(ASC_CHANNEL_SINGLE));
     void SetPlayRecord(const RawAddress &device, Qos qos, uint8_t codecId, uint8_t autoRateBpsBit);
     bool IsSync(const RawAddress &device) const;
     void SetSyncFlag(const RawAddress &device, bool isSync);
@@ -300,6 +301,7 @@ private:
     bool IsCoSetDeviceExist(const RawAddress& device, RawAddress& coSetDevice);
     bool IsCoSetDeviceStarted(const RawAddress& device, RawAddress& coSetDevice);
     int GetConnectedCnt(const RawAddress& device);
+    int GetCoSetMemberCnt(const RawAddress& device);
     void GetAllReportAddr(std::map<std::string, RawAddress>& reportAddrMap);
     void GetAllVirtualAudioAddr(std::set<std::string>& virtualAddrSet);
     int GetCoSetNum();
@@ -567,7 +569,8 @@ private:
     void ClearDualRecCodecInfo(const RawAddress &device);
     bool FindBps(const AscProp& prop, uint8_t codecId, uint64_t& bps);
     uint64_t GetSupportBps(const RawAddress &device, NLSTK_ActmPointType_E pointType, uint8_t codecId);
-    uint8_t GetBpsBitIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos);
+    uint8_t GetBpsBitIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos,
+        uint8_t channelConf);
 
     void SaveStreamQosmInfo(const RawAddress &device, const AscQosmInfo &info);
     void SetQosmInfoUpdateFlag(const RawAddress &device, bool isUpdated);
@@ -619,9 +622,15 @@ private:
         uint8_t                 codecId;
         AudioStreamType         streamType;
     } JudgeL2HCParamStru;
-    bool IsVidoeExist(const RawAddress &device, AudioStreamType streamType);
-    uint64_t ChooseBps(const RawAddress &device, JudgeL2HCParamStru paramIn, uint64_t& bpsRange);
-    uint64_t GetDefineBps(const RawAddress &device, const JudgeL2HCParamStru &paramIn);
+    bool IsVideoExist(const RawAddress &device, AudioStreamType streamType);
+    uint64_t ChooseBps(const RawAddress &device, JudgeL2HCParamStru paramIn, uint8_t channelConf, uint64_t& bpsRange);
+    uint64_t GetDefineBps(const RawAddress &device, const JudgeL2HCParamStru &paramIn,
+        uint8_t channelConf = static_cast<uint8_t>(ASC_CHANNEL_SINGLE));
+    uint64_t GetUsableSBps(const RawAddress &device, Qos qos, AudioStreamType streamType);
+    uint64_t GetUsableDBps(const RawAddress &device, Qos qos, AudioStreamType streamType);
+    uint8_t GetDBpsStartIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos);
+    uint8_t GetSBpsStartIndex(const RawAddress &device, uint64_t resultBps, uint8_t codecId, Qos qos);
+    uint8_t ScanHighestBpsBit(uint64_t resultBps);
     uint64_t GetVoiceCallDefineBps(const RawAddress &device, NLSTK_ActmPointType_E pointType);
     void SetPeerCodecParamConfig(const RawAddress &device, AscCodecIdKey codec, JudgeL2HCParamStru paramIn,
         NLSTK_L2HCConfig_S &l2hcParam);
@@ -639,7 +648,7 @@ private:
     uint8_t GetPeerCodecBitDepthCap(const RawAddress &device, AscCodecIdKey codec);
     uint8_t GetLocalCodecBitDepthCap(AscCodecIdKey codec);
     uint8_t SelectCodecBitDepthPolicy(const RawAddress &device, AscCodecIdKey codec, JudgeL2HCParamStru paramIn);
-    uint8_t GetPeerCodecChannelCap(const RawAddress &device, AscCodecIdKey codec);
+    uint16_t GetPeerCodecChannelCap(const RawAddress &device, AscCodecIdKey codec);
     uint8_t GetLocalCodecChannelCap(AscCodecIdKey codec);
     uint8_t SelectCodecChannelPolicy(const RawAddress &device, AscCodecIdKey codec, JudgeL2HCParamStru paramIn);
     inline bool IsVoiceCallService(Qos qos)

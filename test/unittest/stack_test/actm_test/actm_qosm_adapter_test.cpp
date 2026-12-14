@@ -42,6 +42,7 @@
 #include "actm_api.h"
 #include "actm.h"
 #include "actm_tbl.h"
+#include "actm_l2hc.h"
 #include "actm_callback.h"
 #include "actm_qosm_adapter.h"
 #include "actm_control.h"
@@ -774,4 +775,39 @@ TEST_F(ActmQosmAdapterTest, UT_ACTM_QOSM_033)
     ArmGroupConnected(device, stream);
     TEST_QOSM_NotifyConnection(TEST_GID + 1, QOSM_CONNECTION_ADDED, QOSM_SUCCESS);
     EXPECT_EQ(g_eventCount, 1);
+}
+
+// 流的声道配置透传到QOSM参数: 双声道置位
+TEST_F(ActmQosmAdapterTest, UT_ACTM_QOSM_034_DoubleChannel)
+{
+    ActmRemoteDevice_S *device = CreateGroupedDevice(&g_addrA, TEST_GID);
+    ActmStream_S *stream = CreateDeviceStream(device, NLSTK_ACTM_SINK_POINT);
+
+    bool capturedDouble = false;
+    EXPECT_CALL(qosmMock, QOSM_AutoRateSetAutorateParam).WillOnce(
+        Invoke([&capturedDouble](const QOSM_AutoRateParam *param) {
+            capturedDouble = param->isDoubleChannel;
+            return (uint32_t)QOSM_SUCCESS;
+        }));
+    stream->codec.l2hc.channelConf = L2HC_CHANNEL_DOUBLE;
+    ActmSetQosmParam(device, stream);
+    EXPECT_TRUE(capturedDouble);
+}
+
+// 流的声道配置透传到QOSM参数: 单声道置零
+TEST_F(ActmQosmAdapterTest, UT_ACTM_QOSM_034_SingleChannel)
+{
+    ActmRemoteDevice_S *device = CreateGroupedDevice(&g_addrA, TEST_GID);
+    ActmStream_S *stream = CreateDeviceStream(device, NLSTK_ACTM_SINK_POINT);
+
+    bool capturedDouble = true;
+    device->qosmState = ACTM_QOSM_IDLE;
+    EXPECT_CALL(qosmMock, QOSM_AutoRateSetAutorateParam).WillOnce(
+        Invoke([&capturedDouble](const QOSM_AutoRateParam *param) {
+            capturedDouble = param->isDoubleChannel;
+            return (uint32_t)QOSM_SUCCESS;
+        }));
+    stream->codec.l2hc.channelConf = L2HC_CHANNEL_SINGLE;
+    ActmSetQosmParam(device, stream);
+    EXPECT_FALSE(capturedDouble);
 }

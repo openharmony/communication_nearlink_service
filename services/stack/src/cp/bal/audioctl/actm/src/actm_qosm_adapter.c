@@ -32,7 +32,8 @@
 #define QOSM_DOWN 0
 #define QOSM_UP   1
 
-#define MAX_BITRATE_LEVEL 14
+/* 扫描范围覆盖单双声道 */
+#define MAX_BITRATE_LEVEL 34
 
 static SDF_DListHead_S g_groupList;
 
@@ -201,9 +202,9 @@ uint16_t ActmGetConnHandle(SLE_Addr_S *addr, uint16_t icgId)
 static uint8_t GetSupportedBitrate(uint8_t codecId, uint64_t bps, uint16_t *bitrates)
 {
     uint8_t count = 0;
-    NLSTK_LOG_DEBUG("[ACTM] bps: 0x%x", bps);
+    NLSTK_LOG_DEBUG("[ACTM] bps: 0x%llx", bps);
     for (uint8_t i = 0; i < MAX_BITRATE_LEVEL && count < QOSM_AUTORATE_MAX_SUPPORTED_BITRATE_CNT; i++) {
-        if ((bps & (1UL << i)) == 0) {
+        if ((bps & (1ULL << i)) == 0) {
             continue;
         }
         uint16_t bitrate = L2HCGetBps(codecId, i);
@@ -343,6 +344,11 @@ static void OpenAudioChannel(ActmQosmGroup_S *group)
     SDF_MemFree(connHandle);
 }
 
+static bool IsDoubleChannelStream(const ActmStream_S *stream)
+{
+    return stream->codec.l2hc.channelConf == L2HC_CHANNEL_DOUBLE;
+}
+
 void ActmSetQosmParam(ActmRemoteDevice_S *device, ActmStream_S *stream)
 {
     ActmQosmGroup_S *group = ActmFindQosmGroupById(device->groupId);
@@ -359,7 +365,8 @@ void ActmSetQosmParam(ActmRemoteDevice_S *device, ActmStream_S *stream)
     }
     QOSM_AutoRateParam param = {0};
     param.qosId = group->icgId;
-    param.qosIndex = stream->qosIndex;
+    param.qosIndex = (QOSM_QosIndex)stream->qosIndex;
+    param.isDoubleChannel = IsDoubleChannelStream(stream);
     param.linkCnt = group->linkCnt;
     param.bitrate = L2HCGetBps(stream->codec.codecId, stream->codec.l2hc.bpsConf);
     param.supportedBitrateCnt = GetSupportedBitrate(stream->codec.codecId, stream->codec.l2hc.bpsRange,
@@ -658,6 +665,16 @@ static uint8_t CountConnNum(ActmQosmGroup_S *group)
     return count;
 }
 
+static bool ActmGetQosmIcgParam(ActmStream_S *stream, QOSM_ICBParam *param)
+{
+    if (stream->qosIndex == QOSINDEX_5) {
+        return QOSM_AutoRateGetICGT2GParam((QOSM_QosIndex)stream->qosIndex, param,
+            IsDoubleChannelStream(stream)) == QOSM_SUCCESS;
+    }
+    return QOSM_AutoRateGetICGG2TParam((QOSM_QosIndex)stream->qosIndex, param,
+            IsDoubleChannelStream(stream)) == QOSM_SUCCESS;
+}
+
 void ActmNotifyConnState(ActmRemoteDevice_S *device)
 {
     NLSTK_CHECK_RETURN_VOID(device != NULL, "[ACTM] device is null");
@@ -668,13 +685,7 @@ void ActmNotifyConnState(ActmRemoteDevice_S *device)
     ActmStream_S *stream = ActmFindStreamById(device, device->curStreamId);
     NLSTK_CHECK_RETURN_VOID(stream != NULL, "[ACTM] not find stream");
     QOSM_ICBParam param = {0};
-    if (stream->qosIndex == QOSINDEX_5) {
-        NLSTK_CHECK_RETURN_VOID(QOSM_AutoRateGetICGT2GParam(stream->qosIndex, &param) == QOSM_SUCCESS,
-            "[ACTM] qosm get icg t2g param failed");
-    } else {
-        NLSTK_CHECK_RETURN_VOID(QOSM_AutoRateGetICGG2TParam(stream->qosIndex, &param) == QOSM_SUCCESS,
-            "[ACTM] qosm get icg g2t param failed");
-    }
+    NLSTK_CHECK_RETURN_VOID(ActmGetQosmIcgParam(stream, &param), "[ACTM] qosm get icg param failed");
     NLSTK_ActmQosmInfo_S info = {0};
     info.qosIndex = stream->qosIndex;
     info.gHandle = group->gHandle;
@@ -925,6 +936,7 @@ static void QosmRateChangedCbk(const QOSM_BitrateParamCb *param, uint8_t paramCn
     bitrate.labelId = param->labelId;
     bitrate.downBitrate = param->downwardBitrate;
     bitrate.upBitrate = param->upwardBitrate;
+    bitrate.channelMode = param->channelMode;
     bitrate.qosIndex = param->qosIndex;
     bitrate.qosLevel = param->qosLevel;
     bitrate.dutyCycle = param->dutyCycle;

@@ -115,6 +115,7 @@ typedef enum {
 typedef struct {
     uint8_t qosId;                     /* 全局只有一个调用方，qosId充当icgId */
     QOSM_QosIndex qosIndex;            /* 星闪QoS索引 */
+    bool isDoubleChannel;              /* 是否双声道 */
     uint16_t supportedBitrate[QOSM_AUTORATE_MAX_SUPPORTED_BITRATE_CNT];    /* 支持的码率 */
     uint32_t supportedBitrateCnt;      /* 支持的码率数 */
     uint16_t bitrate;                  /* 单设备的起播码率 */
@@ -245,6 +246,7 @@ typedef struct {
     uint8_t labelId;                   /* 变化后的labelId */
     uint16_t downwardBitrate;          /* 变化后的单设备下行码率 */
     uint16_t upwardBitrate;            /* 变化后的单设备上行码率 */
+    uint8_t channelMode;               /* 声道模式(单/双) */
     uint8_t qosIndex;                  /* 指示本条链路使用的QOS */
     uint8_t qosLevel;                  /* 变化后的码率档位 */
     uint8_t dutyCycle;                 /* 变化后的占空比 */
@@ -328,6 +330,11 @@ typedef struct {
     QOSM_HighPowerModeChangedCallback highPowerModeChangedCbk;
     QOSM_AutoRateSendMsgCallback callBitrateUpDownCbk;
 } QOSM_AutoRateCallback;
+
+typedef enum {
+    QOSM_CHANNEL_MODE_SINGLE = 1,
+    QOSM_CHANNEL_MODE_DOUBLE = 2,
+} QOSM_AutoRateChannelMode;
 
 #ifdef __cplusplus
 }

@@ -398,9 +398,9 @@ TEST_F(UT_QOSM_AUTORATE_DECISION_TEST, EntryParamGuards)
     EXPECT_EQ(QOSM_AutoRateSetCoexistSuggestion(&coexist), QOSM_INVALID_PARAM_ERR);
 
     QOSM_ICBParam icbParam = {};
-    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_AUDIO, nullptr), QOSM_NULL_PTR_ERR);
-    EXPECT_EQ(QOSM_AutoRateGetICGT2GParam(QOSM_QOSINDEX_AUDIO, nullptr), QOSM_NULL_PTR_ERR);
-    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_MAX, &icbParam) == QOSM_SUCCESS, false);
+    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_AUDIO, nullptr, false), QOSM_NULL_PTR_ERR);
+    EXPECT_EQ(QOSM_AutoRateGetICGT2GParam(QOSM_QOSINDEX_AUDIO, nullptr, false), QOSM_NULL_PTR_ERR);
+    EXPECT_EQ(QOSM_AutoRateGetICGG2TParam(QOSM_QOSINDEX_MAX, &icbParam, false) == QOSM_SUCCESS, false);
 }
 
 /*
@@ -418,4 +418,46 @@ TEST_F(UT_QOSM_AUTORATE_DECISION_TEST, ExecuteBitrateChangeDecisionGuards)
     TestQualityCbk(g_connHandle1, 10, -40, 0, 0);
     EXPECT_EQ(QOSM_ExecuteBitrateChangeDecision(g_connHandle1, QOSM_QOSINDEX_AUDIO, LEVEL_DOWN,
         QOS_LEVEL_1), false);
+}
+
+/*
+ * @tc.desc: 双声道立体声降码率: QOSM_GetRealBitrate双声道语义下码率为流码率(不乘链数)，
+ *           耳机上报流码率{192, 320}即命中L1(192)/L2(320)档，差质量上报可降档L1/192
+ */
+TEST_F(UT_QOSM_AUTORATE_DECISION_TEST, QualityReportDowngradeInDoubleChannel)
+{
+    TestConnectIcgDouble(g_qosId);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
+
+    // 双声道模式下耳机直接上报流码率(未按链数均分): L1(192)/L2(320)可用, L0(96)不可用
+    const uint16_t streamBitRate[2] = { 192, 320 };
+    TestParamNotifyEarphone(streamBitRate, 2);
+    ASSERT_EQ(g_bitrateCbkCnt, 1);
+    EXPECT_EQ(g_bitrateCbk[0].direction, LEVEL_NONE);
+
+    // 差质量上报: 从L3起播沿降档链命中受支持的L1(192)
+    TestQualityCbk(g_connHandle1, 10, -40, 0, 0);
+    ASSERT_EQ(g_bitrateCbkCnt, 2);
+    EXPECT_EQ(g_bitrateCbk[1].direction, LEVEL_DOWN);
+    EXPECT_EQ(g_bitrateCbk[1].downwardBitrate, 192);
+    EXPECT_EQ(g_bitrateCbk[1].qosLevel, QOS_LEVEL_1);
+}
+
+/*
+ * @tc.desc: 单声道对照: 同样的耳机码率上报{192,320}在单声道语义下换算为{384,640}
+ *           (乘链数)， 不命中任何双声道表档位，差质量上报无档可降
+ */
+TEST_F(UT_QOSM_AUTORATE_DECISION_TEST, QualityReportNoDowngradeForSameBitrateInSingleChannel)
+{
+    TestConnectIcg(g_qosId);
+    EXPECT_EQ(g_bitrateCbkCnt, 0);
+
+    const uint16_t streamBitRate[2] = { 192, 320 };
+    TestParamNotifyEarphone(streamBitRate, 2);
+    ASSERT_EQ(g_bitrateCbkCnt, 1);
+    EXPECT_EQ(g_bitrateCbk[0].direction, LEVEL_NONE);
+
+    // 单声道语义real={384,640}, 全部档位不受支持，本轮不降档
+    TestQualityCbk(g_connHandle1, 10, -40, 0, 0);
+    EXPECT_EQ(g_bitrateCbkCnt, 1);
 }

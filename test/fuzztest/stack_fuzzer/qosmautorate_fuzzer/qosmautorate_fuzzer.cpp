@@ -115,6 +115,7 @@ void FuzzQosmSetParam(const uint8_t *fuzzData, size_t size)
         param.supportedBitrate[i] = fdp.ConsumeIntegral<uint16_t>();
     }
     param.bitrate = fdp.ConsumeIntegral<uint16_t>();
+    param.isDoubleChannel = fdp.ConsumeBool();
     param.linkCnt = fdp.ConsumeIntegral<uint8_t>() % QOSM_AUTORATE_MAX_LINK_CNT;
     param.lcidCnt = fdp.ConsumeIntegral<uint8_t>() % QOSM_AUTORATE_MAX_LINK_CNT;
     for (int i = 0; i < param.lcidCnt; i++) {
@@ -201,9 +202,10 @@ void FuzzQosmGetIcbParam(const uint8_t *fuzzData, size_t size)
 {
     FuzzedDataProvider fdp(fuzzData, size);
     QOSM_QosIndex qosIndex = ConsumeQosIndex(fdp);
+    bool isDoubleChannel = fdp.ConsumeBool();
     QOSM_ICBParam param = {};
-    (void)QOSM_AutoRateGetICGG2TParam(qosIndex, &param);
-    (void)QOSM_AutoRateGetICGT2GParam(qosIndex, &param);
+    (void)QOSM_AutoRateGetICGG2TParam(qosIndex, &param, isDoubleChannel);
+    (void)QOSM_AutoRateGetICGT2GParam(qosIndex, &param, isDoubleChannel);
 }
 
 void FuzzQosmRecvAutoRateMsg(const uint8_t *fuzzData, size_t size)
@@ -269,6 +271,7 @@ void FuzzQosmConsistentLifecycle(const uint8_t *fuzzData, size_t size)
     setParam.supportedBitrateCnt = 1;
     setParam.supportedBitrate[0] = bitrate;
     setParam.bitrate = bitrate;
+    setParam.isDoubleChannel = fdp.ConsumeBool();
     setParam.linkCnt = 1;
     setParam.lcidCnt = 1;
     setParam.lcid[0] = static_cast<uint8_t>(lcid);

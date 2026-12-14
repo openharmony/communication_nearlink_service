@@ -41,6 +41,7 @@
 #include "actm_api.h"
 #include "actm.h"
 #include "actm_tbl.h"
+#include "actm_l2hc.h"
 #include "actm_qosm_adapter.h"
 #include "actm_control.h"
 
@@ -649,4 +650,56 @@ TEST_F(ActmControlTest, UT_ACTM_CTL_025)
     SDF_MemFree(rsp);
     EXPECT_EQ(device->ssapState, (uint8_t)ACTM_CONFIG_COMPL);
     EXPECT_EQ(g_eventCount, 0);
+}
+
+// 双声道L2HC配置报文的channel段携带左右声道位图，单声道时位图全0
+TEST_F(ActmControlTest, UT_ACTM_CTL_026)
+{
+    ActmRemoteDevice_S *device = CreateGroupedDevice(&g_addrA, TEST_GID, TEST_APP_A);
+    ActmAccessPoint_S *point = ActmFindPointById(device, 1);
+    ASSERT_NE(point, nullptr);
+    ActmStream_S *stream = ActmCreateStream(device, NLSTK_ACTM_SINK_POINT, NLSTK_ACTM_UNICAST);
+    ASSERT_NE(stream, nullptr);
+    device->curStreamId = stream->streamId;
+    NLSTK_ActmConfig_S config = {0};
+    config.codec.codecId = L2HC_CODEC_NORMAL;
+    config.channel.qosId = QOSINDEX_3;
+    config.channel.trans = 1;
+
+    // 双声道: channel TLV后跟随8字节位图，正负30度声道均置位（0x08|0x10）
+    config.codec.l2hc.channelConf = L2HC_CHANNEL_DOUBLE;
+    ActmPointControlInfo_S info = {0};
+    ActmConfigPoint(device, stream, point, &config, &info);
+    ASSERT_NE(info.data, nullptr);
+    int chanPos = -1;
+    for (uint8_t i = 0; i + 3U < info.dataLen; i++) {
+        if (info.data[i] == L2HC_TYPE_CHANNEL && info.data[i + 1] == 9) { // len = type(1) + bitmap(8)
+            chanPos = i;
+            break;
+        }
+    }
+    ASSERT_GE(chanPos, 0);
+    EXPECT_EQ(info.data[chanPos + 2], 0x01); // MULTI_CHANNEL_TYPE
+    EXPECT_EQ(info.data[chanPos + 3], 0x18); // 左右声道位图，小端首字节
+    for (uint8_t j = 4; j < 4 + 8 - 1; j++) {
+        EXPECT_EQ(info.data[chanPos + j], 0);
+    }
+    SDF_MemFree(info.data);
+
+    // 单声道: 位图全0
+    config.codec.l2hc.channelConf = L2HC_CHANNEL_SINGLE;
+    ActmConfigPoint(device, stream, point, &config, &info);
+    ASSERT_NE(info.data, nullptr);
+    chanPos = -1;
+    for (uint8_t i = 0; i + 3U < info.dataLen; i++) {
+        if (info.data[i] == L2HC_TYPE_CHANNEL && info.data[i + 1] == 9) {
+            chanPos = i;
+            break;
+        }
+    }
+    ASSERT_GE(chanPos, 0);
+    for (uint8_t j = 2; j < 2 + 9; j++) {
+        EXPECT_EQ(info.data[chanPos + j], (j == 2) ? 0x01 : 0);
+    }
+    SDF_MemFree(info.data);
 }

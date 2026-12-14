@@ -201,6 +201,7 @@ typedef struct QosICGInfo {
     int changeLableTimerId;               /* 升降码率定时器 */
     uint8_t recommendEnter5GTimes;        /* 触发推荐芯片进5G的计数 */
     bool isSupportFrame4;                 /* 是否支持帧4通话 & 通话 Autorate*/
+    bool isDoubleChannel;                 /* 是否是双声道 */
 } QOSM_ICGInfo;
 
 typedef enum {

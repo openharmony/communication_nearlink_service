@@ -87,12 +87,12 @@ extern "C" {
 #define CODEC_L2HC_PARAM_LEN 24
 
 typedef struct {
-    uint8_t version; // 版本
-    uint16_t rate;   // 采样率
-    uint8_t depth;   // 采样深度
-    uint8_t channel; // 音频通道类型
-    uint16_t frame;  // 帧长模式
-    uint64_t bps;    // 编码速率
+    uint8_t version;  // 版本
+    uint16_t rate;    // 采样率
+    uint8_t depth;    // 采样深度
+    uint16_t channel; // 音频通道类型
+    uint8_t frame;    // 帧长模式
+    uint64_t bps;     // 编码速率
 } NLSTK_L2HCParam_S;
 
 #define L2HC_CODEC_NORMAL 0x01

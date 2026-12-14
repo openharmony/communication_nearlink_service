@@ -345,9 +345,13 @@ void QosMGearFuzzTest(const uint8_t *fuzzData, size_t size)
     (void)qosM.DeleteQos(device, qos, isStopStream, isStopImmediately);
     qosM.ClearQosM(device);
 
-    (void)ASCUtils::GetEncodeSoundChannelNum();
+    (void)ASCUtils::GetEncodeSoundChannelNum(provider.ConsumeIntegral<uint8_t>());
     (void)ASCUtils::GetEncodeCodecClan(provider.ConsumeIntegral<uint8_t>());
-    (void)ASCUtils::GetBpsBitIndexByBps(provider.ConsumeIntegral<uint16_t>());
+    (void)ASCUtils::GetBpsBitIndexByBps(provider.ConsumeIntegral<uint16_t>(), provider.ConsumeIntegral<uint8_t>());
+    (void)ASCUtils::GetDoubleBpsBitIndexByBps(provider.ConsumeIntegral<uint16_t>());
+    (void)ASCUtils::GetSingleBpsBitIndexByBps(provider.ConsumeIntegral<uint16_t>());
+    (void)ASCUtils::GetCustomizeDownChannelNum(provider.ConsumeIntegral<uint8_t>(),
+        provider.ConsumeIntegral<uint8_t>(), provider.ConsumeIntegral<uint8_t>());
     (void)ASCUtils::IsNeedSetDirection(qos);
     (void)ASCUtils::GetDirection(provider.ConsumeBool(), qos);
     (void)ASCUtils::GetAutorateTargetFrameType(provider.ConsumeBool());

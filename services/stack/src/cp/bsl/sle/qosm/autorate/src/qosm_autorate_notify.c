@@ -37,9 +37,12 @@
 
 static atomic_uint_least16_t g_maxBitrate = QOSM_MAX_BITRATE;
 
-static uint16_t QOSM_GetRealBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt)
+static uint16_t QOSM_GetRealBitrate(CM_ICBType icbType, uint16_t bitrate, uint8_t linkCnt, bool isDoubleChannel)
 {
-    return icbType == CM_IOB ? bitrate * linkCnt : bitrate;
+    if (icbType == CM_IMB) {
+        return bitrate;
+    }
+    return isDoubleChannel ? bitrate : bitrate * linkCnt;
 }
 
 static bool QOSM_IsBitrateAvailable(QOSM_ICGInfo *icgInfo, uint16_t downwardBitrate)
@@ -86,7 +89,7 @@ void QOSM_SetLevelSupported(QOSM_ICGInfo *icgInfo, struct QosLevelLabel *level, 
     }
     for (uint8_t i = 0; i < supportedBitrateCnt && i < QOSM_AUTORATE_MAX_SUPPORTED_BITRATE_CNT; i++) {
         if (level->qosParam->downwardBitrate ==
-            QOSM_GetRealBitrate(icgInfo->icbType, supportedBitrate[i], icgInfo->linkCnt)) {
+            QOSM_GetRealBitrate(icgInfo->icbType, supportedBitrate[i], icgInfo->linkCnt, icgInfo->isDoubleChannel)) {
 
             if ((!QOSM_IsAutorateEnabled() || !icgInfo->supportAutorate) && level->qosParam->qosLevel != targetLevel) {
                 QOSM_LOGI("level %u bitrate %u not match start level %u, ignore it",
@@ -327,7 +330,8 @@ static void QOSM_SetLevelAvailable(QOSM_ICGInfo *icgInfo, struct QosLevelLabel *
     for (uint8_t i = 0; i < icgInfo->earphoneBitrate.supportedBitrateCnt &&
         i < QOSM_AUTORATE_MAX_SUPPORTED_BITRATE_CNT; i++) {
         if (level->qosParam->downwardBitrate ==
-            QOSM_GetRealBitrate(icgInfo->icbType, icgInfo->earphoneBitrate.supportedBitrate[i], icgInfo->linkCnt) &&
+            QOSM_GetRealBitrate(icgInfo->icbType, icgInfo->earphoneBitrate.supportedBitrate[i], icgInfo->linkCnt,
+                icgInfo->isDoubleChannel) &&
             QOSM_IsBitrateAvailable(icgInfo, level->qosParam->downwardBitrate) &&
             QOSM_ICGMgrIsDutyCycleMatch(level->qosParam->dutyCycle)) {
             QOSM_LOGI("SetLevelAvailable, qos level %hu, bit rate %hu is available", level->qosParam->qosLevel,
@@ -346,7 +350,8 @@ static bool QOSM_IsSupportedBitrateValid(QOSM_ICGInfo *icgInfo, QOSM_ICGMgrNotif
     for (uint8_t i = 0; i < notifyParam->supportedBitrateCnt; i++) {
         for (uint8_t j = 0; j < icgInfo->totalLevelCnt; j++) {
             if (icgInfo->level[j].qosParam->downwardBitrate ==
-                QOSM_GetRealBitrate(icgInfo->icbType, notifyParam->supportedBitrate[i], icgInfo->linkCnt) &&
+                 QOSM_GetRealBitrate(icgInfo->icbType, notifyParam->supportedBitrate[i], icgInfo->linkCnt,
+                    icgInfo->isDoubleChannel) &&
                 !icgInfo->level[j].isSupported) {
                 QOSM_LOGE("bitrate %u is invalid", notifyParam->supportedBitrate[i]);
                 return false;

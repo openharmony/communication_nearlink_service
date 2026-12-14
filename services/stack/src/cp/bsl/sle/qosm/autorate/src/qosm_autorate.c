@@ -62,7 +62,8 @@ static uint32_t QOSM_AutoRateSetParamInner(const QOSM_AutoRateParam *param, void
     QOSM_LOGI("set param, qos id: %hhu, qos index: %d, link count: %d",
         param->qosId, param->qosIndex, param->linkCnt);
 
-    QOSM_StartParam *startParam = QOSM_GetStartParamByIndex(param->qosIndex, param->bitrate, param->linkCnt);
+    QOSM_StartParam *startParam = QOSM_GetStartParamByIndex(param->qosIndex, param->bitrate, param->linkCnt,
+        param->isDoubleChannel);
     QOSM_CHECK_RETURN_RET(startParam != NULL, QOSM_NOT_FOUND_ERR, "find start param failed, qosIndex:%u",
         param->qosIndex);
     QOSM_LOGI("get start param, level: %d, band: %d, duty cycle: %d, level cnt: %u",
@@ -330,14 +331,14 @@ uint32_t QOSM_AutoRateSetCoexistSuggestion(const QOSM_AutoRateCoexistSuggestionP
     return QOSM_SUCCESS;
 }
 
-uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     QOSM_CHECK_RETURN_RET(param != NULL, QOSM_NULL_PTR_ERR, "param is null");
-    return QOSM_GetICBG2TParamByIndex(qosIndex, param);
+    return QOSM_GetICBG2TParamByIndex(qosIndex, param, isDoubleChannel);
 }
 
-uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param)
+uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel)
 {
     QOSM_CHECK_RETURN_RET(param != NULL, QOSM_NULL_PTR_ERR, "param is null");
-    return QOSM_GetICBT2GParamByIndex(qosIndex, param);
+    return QOSM_GetICBT2GParamByIndex(qosIndex, param, isDoubleChannel);
 }

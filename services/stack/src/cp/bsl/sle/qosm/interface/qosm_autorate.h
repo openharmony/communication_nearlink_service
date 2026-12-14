@@ -109,17 +109,19 @@ uint32_t QOSM_AutoRateSetCoexistSuggestion(const QOSM_AutoRateCoexistSuggestionP
  * @brief  获取ICG G2T参数
  * @param  [in]  < qosIndex > qos码率自适应索引
  * @param  [out]  < param > ICG G2T参数
+ * @param  [in]  < isDoubleChannel > 是否是双声道
  * @return QOSM_SUCCESS: 成功, OTHER: 失败
  */
-uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param);
+uint32_t QOSM_AutoRateGetICGG2TParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel);
 
 /**
  * @brief  获取ICG T2G参数
  * @param  [in]  < qosIndex > qos码率自适应索引
  * @param  [out]  < param > ICG T2G参数
+ * @param  [in]  < isDoubleChannel > 是否是双声道
  * @return QOSM_SUCCESS: 成功, OTHER: 失败
  */
-uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param);
+uint32_t QOSM_AutoRateGetICGT2GParam(QOSM_QosIndex qosIndex, QOSM_ICBParam *param, bool isDoubleChannel);
 
 /**
  * @brief  调用方设置组播升码率参数
