@@ -289,13 +289,6 @@ void CdsmService::StartUp()
         return;
     }
 
-    // 服务在通话期间启用时，从ASC补齐当前快照，避免等待下一次CallFlag变化。
-    // 只依赖ProfileASC接口，避免无音频配置时硬依赖ASCService实现。
-    ProfileASC *ascService = static_cast<ProfileASC *>(
-        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
-    if (ascService != nullptr) {
-        isCalling_ = ascService->IsCalling();
-    }
     GetContext()->OnEnable(PROFILE_NAME_CDSM, true);
     isStarted_.store(true);
 }
@@ -748,21 +741,23 @@ void CdsmService::CdsmStackProfileCallback(NLSTK_CdsmEvent_S *eventMsg)
 
 NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
 {
+    ProfileASC *ascService = static_cast<ProfileASC *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
+    bool isCalling = false;
+    if (ascService != nullptr) {
+        isCalling = ascService->IsCalling();
+    }
     const bool needChangeCdsmAdvInterval = COMMON_IsNeedChangeCdsmAdvInterval();
-    const auto mode = (isCalling_ && needChangeCdsmAdvInterval) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
+    const auto mode = (isCalling && needChangeCdsmAdvInterval) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
     HILOGI("[Cdsm Service]invite interval policy, isCalling:%{public}d, needChangeCdsmAdvInterval:%{public}d, "
-        "mode:%{public}d", isCalling_, needChangeCdsmAdvInterval, mode);
+        "mode:%{public}d", isCalling, needChangeCdsmAdvInterval, mode);
     return mode;
 }
 
-void CdsmService::SetIsCallingFlag(bool isCalling)
+void CdsmService::NotifyCallStateChange()
 {
-    DoInCdsmThread([this, isCalling]() {
-        if (isCalling_ == isCalling) {
-            return;
-        }
-        isCalling_ = isCalling;
-        // 服务未启用时仍保存快照；当前合作集和模式选择均由Service负责。
+    DoInCdsmThread([this]() {
+        // 服务未启用或正在关闭时不提交改频；启用后按 ASC 当前状态重新查询。
         if (!isStarted_.load() || isShuttingDown_.load()) {
             return;
         }

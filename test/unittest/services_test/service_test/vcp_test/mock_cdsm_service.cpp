@@ -324,6 +324,9 @@ void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)
 {}
 
+void CdsmService::NotifyCallStateChange()
+{}
+
 void CdsmService::CdsmRecoverFromConf()
 {}
 

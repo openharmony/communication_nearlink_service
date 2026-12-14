@@ -2106,11 +2106,6 @@ void SleAdapter::DisconnectionCompleteTask(uint16_t lcid, const RawAddress &peer
     }
     pimpl->sleProfileConnectManager_.SetSilentPortState(peerAddr, false);
     OnAcbStateChanged(peerAddr, static_cast<int>(SleConnState::SLE_CONNECTION_STATE_DISCONNECTED), reason);
-
-    CdsmService *cdsmService = CdsmService::GetService();
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmStopInviteAdv(peerAddr);
-    }
 }
 
 void SleAdapter::HandlePairStateOnDisconnect(const RawAddress &peerAddr, int pairState,

@@ -16,6 +16,8 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <list>
+#include <map>
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 #include <thread>
@@ -29,6 +31,7 @@
 #include "nlstk_public_define_ext.h"
 #include "nearlink_asc_audio_stream_info.h"
 #include "SleInterfaceManager.h"
+#include "SleInterfaceProfileASC.h"
 #include "SleServiceManager.h"
 #include "TwsService.h"
 #include "TwsDefines.h"
@@ -182,6 +185,67 @@ public:
     void SetState(CdsmClientState newState) { cdsmClientState_ = newState;}
 };
 
+// 测试目的：CDSM 不再缓存通话状态，GetInviteAdvMode 实时查询 ProfileASC；
+// 用最小 ASC 桩提供 IsCalling，并模拟 ASCService 在状态变化时通知。
+class FakeAscService : public ProfileASC {
+public:
+    int AudioControl(const RawAddress &, AudioStreamType, int) override { return 0; }
+    void StopSink() override {}
+    int GetAudioDeviceList(std::vector<NearlinkRawAddress> &) override { return 0; }
+    int GetVirtualAudioDeviceList(std::vector<NearlinkRawAddress> &) override { return 0; }
+    int GetSupportStreamType(const NearlinkRawAddress &, uint32_t &) override { return 0; }
+    int GetAudioDeviceCodecInfo(const NearlinkRawAddress &, std::map<AudioStreamType, AudioStreamCodecInfo> &) override
+    {
+        return 0;
+    }
+    int SetActiveSinkDevice(const NearlinkRawAddress &, uint32_t) override { return 0; }
+    int UpdateDeviceRole(const RawAddress &, uint8_t) override { return 0; }
+    int RegisterApplication(const std::shared_ptr<InterfaceASCCallback> &) override { return 0; }
+    int DeregisterApplication() override { return 0; }
+    int DeregisterApplication(const std::shared_ptr<InterfaceASCCallback> &) override { return 0; }
+    void RegisterObserver(ASCObserver &) override {}
+    void DeregisterObserver(ASCObserver &) override {}
+    const NearlinkRawAddress GetActiveSinkDevice() const override { return NearlinkRawAddress(); }
+    bool IsCalling() override { return calling_; }
+    bool IsPlaying(const RawAddress &) override { return false; }
+    bool GetAscQosmInfo(const RawAddress &, AscQosmInfo &) override { return false; }
+    void SleAudioDeviceActionChanged(const NearlinkRawAddress &, int) override {}
+    bool UpdateSleVirtualDevice(int32_t, const RawAddress &) override { return false; }
+    void SetIsCallingFlag(bool isCalling) override { calling_ = isCalling; }
+    void SleAudioDeviceActionChanged(const NearlinkRawAddress &, const std::vector<struct AudioStreamInfo> &,
+        int) override {}
+    void SendPlayOrPauseByWearDetection(const RawAddress &, uint8_t) override {}
+    void AcbSubrateChanged(const RawAddress &, uint32_t) override {}
+    void AcbSubrateChangeReq(const RawAddress &, const SleAcbSubrateParam &) override {}
+    bool GetDualRecordAbility(const RawAddress &) override { return false; }
+    void PhyChanged(RawAddress, uint8_t, uint8_t, uint8_t) override {}
+    bool GetKaraokeAbility(const RawAddress &) override { return false; }
+    bool GetLocalDualRecordAbility() override { return false; }
+    bool GetLocalKaraokeAbility() override { return false; }
+    bool GetLocalVocieCallFrameFourAbility() override { return false; }
+    bool GetLocalVoiceCallAutorateAbility() override { return false; }
+
+    int Connect(const RawAddress &) override { return 0; }
+    int Disconnect(const RawAddress &) override { return 0; }
+    std::list<RawAddress> GetConnectDevices() override { return {}; }
+    int GetConnectState() override { return 0; }
+    utility::Context *GetContext() override { return nullptr; }
+
+    bool calling_ = false;
+};
+
+static FakeAscService g_fakeAscService;
+
+// 模拟 ASCService：只在通话状态变化时通知 CDSM，避免测试重复驱动同一状态。
+static void SetCallingAndNotify(CdsmService &service, bool calling)
+{
+    if (g_fakeAscService.calling_ == calling) {
+        return;
+    }
+    g_fakeAscService.calling_ = calling;
+    service.NotifyCallStateChange();
+}
+
 class NearlinkCdsmTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -222,6 +286,9 @@ void NearlinkCdsmTest::SetUp()
     service_ = std::make_unique<CdsmService>();
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, service_.get());
+    g_fakeAscService.calling_ = false;
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
+        SleTransport::ADAPTER_SLE, PROFILE_NAME_ASC, &g_fakeAscService);
     ASSERT_EQ(service_.get(), CdsmService::GetService());
 }
 
@@ -238,6 +305,9 @@ void NearlinkCdsmTest::TearDown()
     // 测试目的：先解绑注册表再销毁服务，并恢复线程调度默认态，防单例状态跨例残留。
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, nullptr);
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
+        SleTransport::ADAPTER_SLE, PROFILE_NAME_ASC, nullptr);
+    g_fakeAscService.calling_ = false;
     service_.reset();
     ThreadUtil::GetInstance().InitThreadStateMap();
 }
@@ -984,11 +1054,11 @@ HWTEST_F(NearlinkCdsmTest, CallStateTriggersStackIntervalUpdate, TestSize.Level1
     auto allConnected = AddIntervalTestGroup(service, 6);
     allConnected->CdsmUpdateDevState("11:22:33:44:55:77", CDSM_STACK_CLIENT_CONNECTED);
     service.cdsmList_.EnsureInsert(7, nullptr);
-    service.SetIsCallingFlag(true);
+    SetCallingAndNotify(service, true);
     EXPECT_THAT(GetInviteIntervalRequests(), UnorderedElementsAre(CDSM_ADV_MODE_LONG));
-    service.SetIsCallingFlag(true);
+    SetCallingAndNotify(service, true);
     EXPECT_EQ(GetInviteIntervalRequests().size(), 1u);
-    service.SetIsCallingFlag(false);
+    SetCallingAndNotify(service, false);
     EXPECT_THAT(GetInviteIntervalRequests(), UnorderedElementsAre(
         CDSM_ADV_MODE_LONG, CDSM_ADV_MODE_DEFAULT));
     EXPECT_EQ(g_inviteAdvStartCount.load(), 0u);
@@ -1002,9 +1072,9 @@ HWTEST_F(NearlinkCdsmTest, NoIntervalChangePolicyKeepsDefaultMode, TestSize.Leve
     service_->isStarted_ = true;
     AddIntervalTestGroup(*service_, 1);
     g_needChangeCdsmAdvInterval = false;
-    service_->SetIsCallingFlag(true);
+    SetCallingAndNotify(*service_, true);
     EXPECT_EQ(service_->GetInviteAdvMode(), CDSM_ADV_MODE_DEFAULT);
-    service_->SetIsCallingFlag(false);
+    SetCallingAndNotify(*service_, false);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
         CDSM_ADV_MODE_DEFAULT, CDSM_ADV_MODE_DEFAULT));
     HILOGI("NearlinkCdsmTest:NoIntervalChangePolicyKeepsDefaultMode end");
@@ -1014,15 +1084,15 @@ HWTEST_F(NearlinkCdsmTest, NewRoundUsesServiceCallStateAndIntervalPolicy, TestSi
 {
     auto info = AddIntervalTestGroup(*service_, 1);
     service_->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
-    // 尚未启用时收到的通话快照也必须用于下一轮启动。
-    service_->SetIsCallingFlag(true);
+    // 尚未启用时 ASC 已处于通话：启动时 GetInviteAdvMode 实时查询，不依赖 CDSM 缓存。
+    SetCallingAndNotify(*service_, true);
     service_->isStarted_ = true;
     service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
     EXPECT_EQ(g_inviteAdvStartMode.load(), CDSM_ADV_MODE_LONG);
     for (bool needChange : {false, true}) {
         g_needChangeCdsmAdvInterval = needChange;
         for (bool isCalling : {false, true}) {
-            service_->SetIsCallingFlag(isCalling);
+            SetCallingAndNotify(*service_, isCalling);
             service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
             const auto mode = (isCalling && needChange) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
             EXPECT_EQ(g_inviteAdvStartMode.load(), mode);
@@ -1039,11 +1109,11 @@ HWTEST_F(NearlinkCdsmTest, CallChangeAfterStartSubmitsModeWithoutAdvCallback, Te
     service_->cdsmClients_.EnsureInsert(info->reportAddr_, std::make_shared<MockCdsmClient>(info->reportAddr_));
     service_->ProcessInviteAdvRequest(RawAddress(info->reportAddr_), CdsmService::InviteAdvRequestType::START);
     EXPECT_EQ(g_inviteAdvStartMode.load(), CDSM_ADV_MODE_DEFAULT);
-    service_->SetIsCallingFlag(true);
+    SetCallingAndNotify(*service_, true);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(CDSM_ADV_MODE_LONG));
-    service_->SetIsCallingFlag(true);
+    SetCallingAndNotify(*service_, true);
     EXPECT_EQ(GetInviteIntervalRequests().size(), 1u);
-    service_->SetIsCallingFlag(false);
+    SetCallingAndNotify(*service_, false);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
         CDSM_ADV_MODE_LONG, CDSM_ADV_MODE_DEFAULT));
     EXPECT_EQ(g_inviteAdvStartCount.load(), 1u);
@@ -1056,8 +1126,8 @@ HWTEST_F(NearlinkCdsmTest, ModeRequestsDoNotStartOrStopInvitation, TestSize.Leve
     HILOGI("NearlinkCdsmTest:ModeRequestsDoNotStartOrStopInvitation start");
     service_->isStarted_ = true;
     AddIntervalTestGroup(*service_, 1);
-    service_->SetIsCallingFlag(true);
-    service_->SetIsCallingFlag(false);
+    SetCallingAndNotify(*service_, true);
+    SetCallingAndNotify(*service_, false);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
         CDSM_ADV_MODE_LONG, CDSM_ADV_MODE_DEFAULT));
     EXPECT_EQ(g_inviteAdvStartCount.load(), 0u);
@@ -1065,16 +1135,17 @@ HWTEST_F(NearlinkCdsmTest, ModeRequestsDoNotStartOrStopInvitation, TestSize.Leve
     HILOGI("NearlinkCdsmTest:ModeRequestsDoNotStartOrStopInvitation end");
 }
 
-HWTEST_F(NearlinkCdsmTest, DisabledAndShuttingDownServiceOnlyCacheCallState, TestSize.Level1)
+HWTEST_F(NearlinkCdsmTest, DisabledAndShuttingDownServiceIgnoresCallStateChange, TestSize.Level1)
 {
     AddIntervalTestGroup(*service_, 1);
-    service_->SetIsCallingFlag(true);
-    EXPECT_TRUE(service_->isCalling_);
+    g_fakeAscService.calling_ = true;
+    service_->NotifyCallStateChange();
     EXPECT_TRUE(GetInviteIntervalRequests().empty());
+
     service_->isStarted_ = true;
     service_->isShuttingDown_ = true;
-    service_->SetIsCallingFlag(false);
-    EXPECT_FALSE(service_->isCalling_);
+    g_fakeAscService.calling_ = false;
+    service_->NotifyCallStateChange();
     EXPECT_TRUE(GetInviteIntervalRequests().empty());
 }
 
@@ -1082,9 +1153,9 @@ HWTEST_F(NearlinkCdsmTest, PolicyChangeStillAllowsDefaultModeOnCallEnd, TestSize
 {
     service_->isStarted_ = true;
     AddIntervalTestGroup(*service_, 1);
-    service_->SetIsCallingFlag(true);
+    SetCallingAndNotify(*service_, true);
     g_needChangeCdsmAdvInterval = false;
-    service_->SetIsCallingFlag(false);
+    SetCallingAndNotify(*service_, false);
     EXPECT_THAT(GetInviteIntervalRequests(), ElementsAre(
         CDSM_ADV_MODE_LONG, CDSM_ADV_MODE_DEFAULT));
 }

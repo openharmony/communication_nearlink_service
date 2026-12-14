@@ -263,7 +263,7 @@ bool CdsmService::CdsmCheckIsSameCooperation(const std::vector<RawAddress> &devA
 void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 {}
 
-void CdsmService::SetIsCallingFlag(bool isCalling)
+void CdsmService::NotifyCallStateChange()
 {
 }
 
