@@ -149,5 +149,14 @@ void SleAutoConnectManager::NotifyAutoConnectAuthChanged(const std::string &addr
     });
 }
 
+void SleAutoConnectManager::OnAutoConnectBgApplied(const std::string &address)
+{
+    // 仅转发；ACL/profile 状态由 SleAdapter 在 ADAPTER 线程校验，避免跨线程读取
+    auto *sleAdapter = static_cast<SleInterfaceAdapterSub *>(
+        SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+    NL_CHECK_RETURN(sleAdapter, "start auto connect profile failed, sleAdapter is nullptr");
+    sleAdapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
+}
+
 } // namespace Nearlink
 } // namespace OHOS

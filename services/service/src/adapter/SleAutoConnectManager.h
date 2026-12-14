@@ -36,6 +36,8 @@ public:
     void OnDeviceUnpaired(const std::string &address);
     bool IsEnabled(const std::string &address);
     void InitPairStateObserver();
+    // ADAPTER 调用：enable 设备 bg 下发完成后触发一次 profile 补启动检查
+    void OnAutoConnectBgApplied(const std::string &address);
 
 private:
     SleAutoConnectManager() = default;

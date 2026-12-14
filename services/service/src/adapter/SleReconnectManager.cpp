@@ -381,6 +381,8 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
         if (IsDeviceIndexInWindow(deviceIndex)) {
             HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
             SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
+            // bg 下发后给一次 profile 补启动机会；非 enable 设备由 AutoConnectManager/adapter 过滤
+            SleAutoConnectManager::GetInstance().OnAutoConnectBgApplied(address);
         }
         return;
     }
