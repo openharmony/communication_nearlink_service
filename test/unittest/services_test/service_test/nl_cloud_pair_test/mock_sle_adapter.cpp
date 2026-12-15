@@ -18,11 +18,16 @@
 #include "interface_cloud_pair_service.h"
 #include "log.h"
 #include "log_util.h"
+#include "mock_sle_adapter_record.h"
+
+#include <string>
+#include <vector>
 
 namespace OHOS {
 namespace Nearlink {
 namespace {
 static SleAdapter *g_sleAdapterImpl = nullptr;
+std::vector<std::string> g_removePairAddrList;
 }
 
 struct SleAdapter::impl {
@@ -302,6 +307,9 @@ bool SleAdapter::IsBondedFromLocal(const RawAddress &device) const
 
 bool SleAdapter::RemovePair(const RawAddress &device)
 {
+    g_removePairAddrList.push_back(device.GetAddress());
+    HILOGI("[SleAdapter Mocker]:addr:%{public}s call RemovePair",
+        GetEncryptAddr(device.GetAddress()).c_str());
     return true;
 }
 
@@ -503,6 +511,17 @@ void SleAdapter::EncryptionComplete(const RawAddress &device, const int status) 
 void SleAdapter::CancelPairComplete(const RawAddress &device, const int status, const int unpairedReason) const
 {}
 
+namespace TEST {
+std::vector<std::string> GetMockRemovePairAddrList()
+{
+    return g_removePairAddrList;
+}
+
+void ClearMockRemovePairAddrList()
+{
+    g_removePairAddrList.clear();
+}
+} // namespace TEST
 
 } // namespace Nearlink
 } // namespace OHOS

@@ -19,9 +19,11 @@
 #include "SleInterfaceAdapterSub.h"
 #include "nearlink_verification_manager.h"
 #include "SleRemoteDeviceAdapter.h"
+#include "CdsmService.h"
 
 #include "SleConfig.h"
 #include "log.h"
+#include "mock_sle_adapter_record.h"
 #include <thread>
 
 namespace OHOS {
@@ -32,6 +34,8 @@ using namespace testing::ext;
 
 const char* DEVICE_SLE_REPORT_ADDR = "11:22:33:44:55:66";
 const char* DEVICE_SLE_MEMBER_ADDR = "AA:BB:CC:DD:EE:FF";
+const char* DEVICE_SLE_NEW_REPORT_ADDR = "A1:B2:C3:D4:E5:F6";
+const char* DEVICE_SLE_OTHER_REPORT_ADDR = "FF:EE:DD:CC:BB:AA";
 const char* DEVICE_BT_ADDR = "12:34:56:78:9A:BC";
 const char* DEVICE_NAME = "cloudDevice";
 const char* DEVICE_MODEL = "cloudDeviceModel";
@@ -940,6 +944,97 @@ HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest036, TestSize.Level1)
     SleCloudPairService::GetInstance().GetCloudPairState(DEVICE_SLE_REPORT_ADDR, cloudPairState);
     EXPECT_EQ(cloudPairState, NL_CLOUD_PAIR_STATE::CLOUD_PAIR_PAIRED);
     HILOGI("SleCloudPairServiceTest036 end");
+}
+
+/**
+ * @tc.name: SleCloudPairServiceTest037
+ * @tc.desc: 云侧删除设备时缓存report地址已失效, 经cdsm映射为当前report地址后按新地址删除
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest037, TestSize.Level1)
+{
+    HILOGI("SleCloudPairServiceTest037 start");
+    ClearMockRemovePairAddrList();
+    ProcDownCloudDevice(DEVICE_NAME, DEVICE_TOKEN);
+    SleCloudPairService::GetInstance().UpdateCloudState(DEVICE_SLE_REPORT_ADDR,
+        NL_CLOUD_PAIR_STATE::CLOUD_PAIR_PAIRED);
+
+    // 同一合作集内 report 地址由缓存地址切换到新地址, 缓存地址仍为合作集成员
+    std::vector<RawAddress> members = {RawAddress(DEVICE_SLE_REPORT_ADDR)};
+    CdsmService::GetService()->CdsmCreateGroup(RawAddress(DEVICE_SLE_NEW_REPORT_ADDR), members, true);
+
+    // 云侧删除该设备, 下云列表中不再包含该设备
+    std::vector<NearlinkCloudPairDevice> cloudDeviceInfos = {};
+    SleCloudPairService::GetInstance().UpdateCloudDeviceInfoList(cloudDeviceInfos);
+
+    std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
+    ASSERT_EQ(removePairAddrs.size(), 1);
+    EXPECT_EQ(removePairAddrs[0], DEVICE_SLE_NEW_REPORT_ADDR);
+    HILOGI("SleCloudPairServiceTest037 end");
+}
+
+/**
+ * @tc.name: SleCloudPairServiceTest038
+ * @tc.desc: 云侧删除设备时合作集report地址与缓存一致, 按缓存地址删除
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest038, TestSize.Level1)
+{
+    HILOGI("SleCloudPairServiceTest038 start");
+    ClearMockRemovePairAddrList();
+    ProcDownCloudDevice(DEVICE_NAME, DEVICE_TOKEN);
+    SleCloudPairService::GetInstance().UpdateCloudState(DEVICE_SLE_REPORT_ADDR,
+        NL_CLOUD_PAIR_STATE::CLOUD_PAIR_PAIRED);
+
+    std::vector<NearlinkCloudPairDevice> cloudDeviceInfos = {};
+    SleCloudPairService::GetInstance().UpdateCloudDeviceInfoList(cloudDeviceInfos);
+
+    std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
+    ASSERT_EQ(removePairAddrs.size(), 1);
+    EXPECT_EQ(removePairAddrs[0], DEVICE_SLE_REPORT_ADDR);
+    HILOGI("SleCloudPairServiceTest038 end");
+}
+
+/**
+ * @tc.name: SleCloudPairServiceTest039
+ * @tc.desc: 云侧删除设备时缓存地址不在合作集内, 映射失败保持原有删除逻辑
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest039, TestSize.Level1)
+{
+    HILOGI("SleCloudPairServiceTest039 start");
+    ClearMockRemovePairAddrList();
+    ProcDownCloudDevice(DEVICE_NAME, DEVICE_TOKEN);
+    SleCloudPairService::GetInstance().UpdateCloudState(DEVICE_SLE_REPORT_ADDR,
+        NL_CLOUD_PAIR_STATE::CLOUD_PAIR_PAIRED);
+
+    // 合作集内只剩其他设备, 缓存地址已不在合作集成员表内
+    std::vector<RawAddress> members = {RawAddress(DEVICE_SLE_OTHER_REPORT_ADDR)};
+    CdsmService::GetService()->CdsmCreateGroup(RawAddress(DEVICE_SLE_OTHER_REPORT_ADDR), members, true);
+
+    std::vector<NearlinkCloudPairDevice> cloudDeviceInfos = {};
+    SleCloudPairService::GetInstance().UpdateCloudDeviceInfoList(cloudDeviceInfos);
+
+    std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
+    ASSERT_EQ(removePairAddrs.size(), 1);
+    EXPECT_EQ(removePairAddrs[0], DEVICE_SLE_REPORT_ADDR);
+    HILOGI("SleCloudPairServiceTest039 end");
+}
+
+/**
+ * @tc.name: SleCloudPairServiceTest040
+ * @tc.desc: 设备仍在下云列表中, 不触发删除流程
+ * @tc.type: FUNC
+ */
+HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest040, TestSize.Level1)
+{
+    HILOGI("SleCloudPairServiceTest040 start");
+    ClearMockRemovePairAddrList();
+    ProcDownCloudDevice(DEVICE_NAME, DEVICE_TOKEN);
+
+    std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
+    EXPECT_TRUE(removePairAddrs.empty());
+    HILOGI("SleCloudPairServiceTest040 end");
 }
 
 } // namespace TEST
