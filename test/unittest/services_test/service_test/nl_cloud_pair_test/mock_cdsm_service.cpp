@@ -271,11 +271,12 @@ void CdsmService::NotifyCallStateChange()
 {
 }
 
-void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+CdsmService::CdsmCallStateQueryHandle CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
 {
+    return 0;
 }
 
-void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQueryHandle handle)
 {
 }
 

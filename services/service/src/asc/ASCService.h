@@ -236,6 +236,8 @@ private:
 
     void StartUp();
     void ShutDown();
+    void RegisterCdsmCallStateQuery();
+    void UnregisterCdsmCallStateQuery();
     void ProcessConnectEvent(const ASCMessage &event);
     void ProcessDisConnectEvent(const ASCMessage &event);
     void ProcessStartPlayingEvent(const ASCMessage &event);
@@ -788,6 +790,7 @@ private:
     std::atomic<bool> isListenerRegistered_ = false;
     std::shared_ptr<AudioSceneChangedListener> extAudioSceneListener_;
     std::atomic<bool> isCalling_ = false;
+    std::atomic<uint64_t> cdsmCallStateQueryHandle_{0};
     std::atomic<bool> isColAudioEnabled_ = false;
     std::atomic<bool> isColAudioBeforeEnabled_ = false;
     AscMicStateObserver micStateObserver_;

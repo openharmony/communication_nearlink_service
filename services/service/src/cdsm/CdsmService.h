@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <map>
 #include <list>
 #include <mutex>
@@ -106,8 +107,9 @@ public:
     void NotifyCallStateChange();
     /* 通话状态查询函数：由ASC在启动时注册，CDSM只按需实时查询，不保存通话状态 */
     using CdsmCallStateQuery = bool (*)();
-    void RegisterCallStateQuery(CdsmCallStateQuery query);
-    void DeregisterCallStateQuery(CdsmCallStateQuery query);
+    using CdsmCallStateQueryHandle = uint64_t;
+    CdsmCallStateQueryHandle RegisterCallStateQuery(CdsmCallStateQuery query);
+    void DeregisterCallStateQuery(CdsmCallStateQueryHandle handle);
 
     /* 服务内部模块接口 */
     static CdsmService *GetService();
@@ -155,6 +157,9 @@ private:
     std::atomic_bool isShuttingDown_ = ATOMIC_FLAG_INIT;
     /* 通话状态查询函数，仅在GetInviteAdvMode中实时调用，不缓存通话状态 */
     std::atomic<CdsmCallStateQuery> callStateQuery_{nullptr};
+    std::mutex callStateQueryMutex_;
+    CdsmCallStateQueryHandle callStateQueryHandle_ = 0;
+    CdsmCallStateQueryHandle nextCallStateQueryHandle_ = 0;
     /* 合作集成员状态 */
     NearlinkSafeMap<std::string, std::shared_ptr<CdsmClient>> cdsmClients_ {};
 
