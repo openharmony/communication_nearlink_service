@@ -394,14 +394,15 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
             continue;
         }
         std::string delReportAddr = it.first;
-        RawAddress delDev(delReportAddr);
+        RawAddress cachedDev(delReportAddr);
+        RawAddress delDev(cachedDev);
         // 本地缓存的report地址可能已失效(如耳机恢厂后report地址变化)，通过合作集映射出当前的report地址
         CdsmService *cdsmService = CdsmService::GetService();
         if (cdsmService != nullptr) {
             RawAddress curReportAddr;
-            if (cdsmService->CdsmGetReportAddr(delDev, curReportAddr) && curReportAddr != delDev) {
-                HILOGI("[CLOUD PAIR] delete device use current reportAddr %{public}s, cached reportAddr : %{public}s",
-                    GET_ENCRYPT_ADDR(curReportAddr), GET_ENCRYPT_ADDR(delDev));
+            if (cdsmService->CdsmGetReportAddr(cachedDev, curReportAddr) && curReportAddr != cachedDev) {
+                HILOGI("[CLOUD PAIR] delete device use current reportAddr %{public}s, cached reportAddr : "
+                    "%{public}s", GET_ENCRYPT_ADDR(curReportAddr), GET_ENCRYPT_ADDR(cachedDev));
                 delDev = curReportAddr;
             }
         }
@@ -413,6 +414,16 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
             HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d",
                 GET_ENCRYPT_ADDR(delDev), pairState);
             NearlinkDftUe::GetInstance().WriteAudioSourceDeviceUe(delDev, delDev, CLOUD_PAIR, DELETE_DEVICE);
+            // 删除按映射后的地址执行，删除回调按该地址反查不到旧记录时(协议栈后续新增的成员不会同步到缓存成员表)，
+            // 旧地址对应的缓存记录不会被回调清理，按旧地址补一次清理
+            if (delDev != cachedDev && GetReportAddr(delDev) != cachedDev && !IsInRepairing(cachedDev)) {
+                HILOGI("[CLOUD PAIR] remove stale cache record %{public}s, current reportAddr : %{public}s",
+                    GET_ENCRYPT_ADDR(cachedDev), GET_ENCRYPT_ADDR(delDev));
+                cloudDevicesMap_.Erase(delReportAddr);
+                tokenChkTimersMap_.Erase(delReportAddr);
+                SleConfig::GetInstance().RemoveSpecificCloudDevice(delReportAddr);
+                SleConfig::GetInstance().Save();
+            }
         }
     }
 }
