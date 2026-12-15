@@ -577,7 +577,7 @@ TargetedControlResult McpServerServiceManager::impl::SendTargetedControlCommand(
     SleDevicePlaybackInfo playbackInfo;
     if (!ascService->GetDevicePlaybackInfo(device, playbackInfo)) {
         // 查询失败属基础设施故障，回退原路径
-        HILOGI("[McpServer]query device playback info fail, fallback");
+        HILOGE("[McpServer]query device playback info fail, fallback");
         return TargetedControlResult::FALLBACK;
     }
     if (!playbackInfo.isSplitCastMode) {

@@ -189,8 +189,7 @@ public:
     /**
      * @brief 查询该星闪设备上的播放快照（音频框架实时快照，一次拉取）。
      *        分流态按"本设备存在 RUNNING/PAUSED 活跃流，且至少一条活跃流带音频框架下发的
-     *        outputDeviceInfo.isSplitDevice_ 分流标记"判定。该标记由音频框架分流路由下发，
-     *        IPC 序列化仅对系统/蓝牙权限调用方放行；本服务为 native SA，满足系统权限。
+     *        outputDeviceInfo.isSplitDevice_ 分流标记"判定。
      * @param info 输出：分流标志、本设备在播(RUNNING)/活跃(RUNNING∪PAUSED)应用uid列表
      * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无活跃流）
      */

@@ -51,6 +51,12 @@ enum class StreamMuteType : uint8_t {
     VOLUME,
 };
 
+// 目标设备活跃流计数，仅用于诊断日志
+struct TargetStreamStats {
+    uint32_t activeCount = 0;
+    uint32_t splitCount = 0;
+};
+
 class SleAudioFrameworkAdapter {
 public:
     explicit SleAudioFrameworkAdapter() {}
