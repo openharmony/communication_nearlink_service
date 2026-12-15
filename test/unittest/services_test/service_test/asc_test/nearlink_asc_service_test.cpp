@@ -235,6 +235,23 @@ HWTEST_F(ASCServiceTest, Enable_001, TestSize.Level1)
 }
 
 /**
+ * @tc.name: CallStateQuery_001
+ * @tc.desc: ASCService StartUp/ShutDown 注册与注销 CDSM 通话状态查询函数
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, CallStateQuery_001, TestSize.Level1)
+{
+    HILOGI("CallStateQuery_001 enter");
+    ASCService *asc = new ASCService();
+    ResetMockCdsmCallStateQuery();
+    asc->StartUp();
+    EXPECT_NE(GetMockCdsmCallStateQuery(), nullptr);
+    asc->ShutDown();
+    EXPECT_EQ(GetMockCdsmCallStateQuery(), nullptr);
+    HILOGI("CallStateQuery_001 end");
+}
+
+/**
  * @tc.name: DisconnProcAction_001
  * @tc.desc: DisconnProcAction
  * @tc.type: FUNC

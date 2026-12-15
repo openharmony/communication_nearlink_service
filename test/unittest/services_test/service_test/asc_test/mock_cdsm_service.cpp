@@ -224,6 +224,7 @@ NlErrCode CdsmService::DeregisterCdsmClientCallback()
 namespace {
 bool g_mockCoMemberEnabled = false;
 uint32_t g_mockCdsmNotifyCount = 0;
+CdsmService::CdsmCallStateQuery g_mockCallStateQuery = nullptr;
 }
 
 /* 供 asc_test 断言 ASCService::SetIsCallingFlag 是否通知 CDSM 重新查询通话状态。 */
@@ -235,6 +236,17 @@ void ResetMockCdsmNotifyState()
 uint32_t GetMockCdsmNotifyCount()
 {
     return g_mockCdsmNotifyCount;
+}
+
+/* 供 asc_test 断言 ASCService 启停时是否注册/注销通话状态查询函数。 */
+void ResetMockCdsmCallStateQuery()
+{
+    g_mockCallStateQuery = nullptr;
+}
+
+CdsmService::CdsmCallStateQuery GetMockCdsmCallStateQuery()
+{
+    return g_mockCallStateQuery;
 }
 
 void SetMockCdsmCoMemberEnabled(bool enabled)
@@ -293,6 +305,18 @@ void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
 void CdsmService::NotifyCallStateChange()
 {
     ++g_mockCdsmNotifyCount;
+}
+
+void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+{
+    g_mockCallStateQuery = query;
+}
+
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
+{
+    if (g_mockCallStateQuery == query) {
+        g_mockCallStateQuery = nullptr;
+    }
 }
 
 void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)

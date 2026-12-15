@@ -69,6 +69,13 @@ inline bool IsQueueEmpty(const std::queue<AudioStreamType>* q)
 {
     return (q == nullptr) || q->empty();
 }
+
+bool QueryCallingForCdsm()
+{
+    ASCService *ascService = ASCService::GetService();
+    NL_CHECK_RETURN_RET(ascService != nullptr, false, "[ASCService]ascService is null");
+    return ascService->IsCalling();
+}
 } // namespace
 ASCService::ASCService() : utility::Context(PROFILE_NAME_ASC, "1.0.0")
 {
@@ -80,6 +87,10 @@ ASCService::ASCService() : utility::Context(PROFILE_NAME_ASC, "1.0.0")
 ASCService::~ASCService()
 {
     HILOGD("[ASCService]%{public}s Destroy", PROFILE_NAME_ASC.c_str());
+    CdsmService *cdsmService = CdsmService::GetService();
+    if (cdsmService != nullptr) {
+        cdsmService->DeregisterCallStateQuery(&QueryCallingForCdsm);
+    }
 }
 
 utility::Context *ASCService::GetContext()
@@ -222,6 +233,11 @@ void ASCService::StartUp()
     }
 
     InitMicStateObserver();
+    // 通话状态由 ASC 维护，CDSM 只按需实时查询，避免 CDSM 反向依赖 ASC。
+    CdsmService *cdsmService = CdsmService::GetService();
+    if (cdsmService != nullptr) {
+        cdsmService->RegisterCallStateQuery(&QueryCallingForCdsm);
+    }
     GetContext()->OnEnable(PROFILE_NAME_ASC, true);
     isStarted_.store(true);
     HILOGD("[ASCService]:ASCService started");
@@ -230,6 +246,10 @@ void ASCService::StartUp()
 void ASCService::ShutDown()
 {
     HILOGD("[ASCService]:==========<shutdown>==========");
+    CdsmService *cdsmService = CdsmService::GetService();
+    if (cdsmService != nullptr) {
+        cdsmService->DeregisterCallStateQuery(&QueryCallingForCdsm);
+    }
     if (!isStarted_.load()) {
         GetContext()->OnDisable(PROFILE_NAME_ASC, true);
         HILOGW("[ASCService]:ASCService has already been shutdown before.");

@@ -331,6 +331,12 @@ void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)
 void CdsmService::NotifyCallStateChange()
 {}
 
+void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+{}
+
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
+{}
+
 void CdsmService::CdsmRecoverFromConf()
 {}
 
