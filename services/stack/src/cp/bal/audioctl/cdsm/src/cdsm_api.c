@@ -93,7 +93,7 @@ uint32_t NLSTK_CdsmCreateSet(SLE_Addr_S *addr)
     param->gid = INVALID_GROUP_ID;
     uint32_t ret = CP_PostTaskBlocked(CdsmCreateSetInner, param, NULL, SEM_ALWAYS_WAIT);
     if (ret == NLSTK_ERRCODE_TASK_TIMEOUT) {
-        (void)CP_PostTask(NULL, param, SDF_MemFree);
+        (void)CP_PostTask(SDF_MemFree, param, NULL);
         return INVALID_GROUP_ID;
     } else if (ret != CP_OK) {
         SDF_MemFree(param);
@@ -256,7 +256,7 @@ uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr)
     param->gid = INVALID_GROUP_ID;
     uint32_t ret = CP_PostTaskBlocked(CdsmFindGidByAddrInner, param, NULL, SEM_ALWAYS_WAIT);
     if (ret == NLSTK_ERRCODE_TASK_TIMEOUT) {
-        (void)CP_PostTask(NULL, param, SDF_MemFree);
+        (void)CP_PostTask(SDF_MemFree, param, NULL);
         return INVALID_GROUP_ID;
     } else if (ret != CP_OK) {
         SDF_MemFree(param);
