@@ -1382,14 +1382,23 @@ void TwsService::ResumePlayIfNeeded(const RawAddress &devAddr, int action, int64
         pauseRecordMap_.Erase(devAddr.GetAddress());
         return;
     }
-    // 本设备存在暂停中的分流流时，说明本次暂停由按 uid 方案执行，跳过全局音乐活跃拦截以便恢复
+    bool isMusicActive = IsMusicActive();
     ProfileASC *ascService = static_cast<ProfileASC *>(
         SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     SleDevicePlaybackInfo playbackInfo;
-    bool hasPausedSplitStream = (ascService != nullptr) &&
-        ascService->GetDevicePlaybackInfo(devAddr, playbackInfo) && playbackInfo.hasPausedSplitStream;
+    if (ascService != nullptr && ascService->GetDevicePlaybackInfo(devAddr, playbackInfo)) {
+        if (playbackInfo.isSplitCastMode) {
+            if (!playbackInfo.playingUids.empty()) {
+                // 本设备已有在播流，不自动恢复，避免向在播应用下发 PLAY
+                isMusicActive = true;
+            } else if (playbackInfo.hasPausedSplitStream) {
+                // 本设备只有暂停的媒体分流流，绕过全局 IsMusicActive 判断
+                isMusicActive = false;
+            }
+        }
+    }
 
-    bool isNoNeedResume = !hasPausedSplitStream && IsMusicActive() && currentTime > pauseRecord.pauseTime &&
+    bool isNoNeedResume = isMusicActive && currentTime > pauseRecord.pauseTime &&
                           currentTime - pauseRecord.pauseTime > DOUBLE_REMOVE_CHECK_TIME;
     if (isNoNeedResume) {
         HILOGW("[Tws Service]: do nothing, current audio music active");

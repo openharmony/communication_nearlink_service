@@ -1213,15 +1213,16 @@ std::shared_ptr<AudioStandard::AudioRendererChangeInfo> CreateRendererChangeInfo
 /**
  * @tc.number: CollectDevicePlaybackInfo001
  * @tc.name:
- * @tc.desc: 仅统计输出到目标星闪设备的活跃流，uid去重，地址忽略大小写与分隔符
+ * @tc.desc: 仅统计输出到目标星闪设备的活跃流，uid去重，地址格式不匹配不计入
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Level1)
 {
     HILOGI("CollectDevicePlaybackInfo001 start");
-    const std::string targetDevAddr = "aabbccddeeff";
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
         CreateRendererChangeInfo(1001, "AA:BB:CC:DD:EE:FF", true),
-        CreateRendererChangeInfo(1001, "aa-bb-cc-dd-ee-ff", true),
+        CreateRendererChangeInfo(1001, "AA:BB:CC:DD:EE:FF", true),
+        CreateRendererChangeInfo(1005, "aa-bb-cc-dd-ee-ff", true),
         CreateRendererChangeInfo(1002, "AA:BB:CC:DD:EE:FF", false,
             AudioStandard::RendererState::RENDERER_PAUSED),
         CreateRendererChangeInfo(1003, "11:22:33:44:55:66", true),
@@ -1251,7 +1252,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Le
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Level1)
 {
     HILOGI("CollectDevicePlaybackInfo002 start");
-    const std::string targetDevAddr = "aabbccddeeff";
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
         CreateRendererChangeInfo(2001, "AA:BB:CC:DD:EE:FF", true,
             AudioStandard::RendererState::RENDERER_STOPPED),
@@ -1282,7 +1283,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Le
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Level1)
 {
     HILOGI("CollectDevicePlaybackInfo003 start");
-    const std::string targetDevAddr = "aabbccddeeff";
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
         CreateRendererChangeInfo(3001, "AA:BB:CC:DD:EE:FF", false),
         CreateRendererChangeInfo(3002, "AA:BB:CC:DD:EE:FF", false,

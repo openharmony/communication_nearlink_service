@@ -14,8 +14,6 @@
  */
 #include "SleAudioFrameworkAdapter.h"
 
-#include <cctype>
-#include <chrono>
 #include <set>
 #include "audio_stream_client_policy.h"
 #include "McpServerServiceManager.h"
@@ -356,27 +354,23 @@ void SleAudioFrameworkAdapter::GetCurrentOutputPipeInfosInner()
     }
 }
 
-static std::string NormalizeAddress(const std::string &addr)
-{
-    std::string out;
-    out.reserve(addr.size());
-    for (char c : addr) {
-        if (c == ':' || c == '-') {
-            continue;
-        }
-        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    }
-    return out;
-}
-
 static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
-    const std::string &normalizedDevAddr)
+    const std::string &devAddr)
 {
     const AudioStandard::AudioDeviceDescriptor &device = info.outputDeviceInfo;
     if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
         return false;
     }
-    return NormalizeAddress(device.macAddress_) == normalizedDevAddr;
+    return device.macAddress_ == devAddr;
+}
+
+static bool IsSupportedMediaUsage(AudioStandard::StreamUsage usage)
+{
+    return usage == AudioStandard::StreamUsage::STREAM_USAGE_MUSIC ||
+        usage == AudioStandard::StreamUsage::STREAM_USAGE_MEDIA ||
+        usage == AudioStandard::StreamUsage::STREAM_USAGE_MOVIE ||
+        usage == AudioStandard::StreamUsage::STREAM_USAGE_AUDIOBOOK ||
+        usage == AudioStandard::StreamUsage::STREAM_USAGE_NAVIGATION;
 }
 
 // 从音频框架快照中提取指定星闪设备的播放信息。
@@ -384,7 +378,7 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
 // 返回值表示本设备是否存在带音频框架分流标记(outputDeviceInfo.isSplitDevice_)的活跃流
 static bool CollectDevicePlaybackInfo(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
-    const std::string &normalizedDevAddr, SleDevicePlaybackInfo &info, TargetStreamStats *stats = nullptr)
+    const std::string &devAddr, SleDevicePlaybackInfo &info, TargetStreamStats *stats = nullptr)
 {
     std::set<int32_t> playingSet;
     std::set<int32_t> activeSet;
@@ -398,9 +392,10 @@ static bool CollectDevicePlaybackInfo(
         }
         const bool isRunning = stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING;
         const bool isPaused = stream->rendererState == AudioStandard::RendererState::RENDERER_PAUSED;
-        const bool isOnDevice = IsRendererOnDevice(*stream, normalizedDevAddr);
-        // 暂停中的分流流：佩戴恢复时用于旁路全局音乐活跃判断
-        if (isPaused && isOnDevice && stream->outputDeviceInfo.isSplitDevice_) {
+        const bool isOnDevice = IsRendererOnDevice(*stream, devAddr);
+        // 暂停中的媒体类分流流：佩戴恢复时用于旁路全局音乐活跃判断
+        if (isPaused && isOnDevice && stream->outputDeviceInfo.isSplitDevice_ &&
+            IsSupportedMediaUsage(stream->rendererInfo.streamUsage)) {
             info.hasPausedSplitStream = true;
         }
         // 排除STOPPED/RELEASED，避免已停但未释放的陈旧renderer造成误判
@@ -439,26 +434,18 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
 {
     info = SleDevicePlaybackInfo{};
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    auto queryStart = std::chrono::steady_clock::now();
     int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
-    auto queryCostMs = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - queryStart).count();
     if (ret != SUCCESS) {
-        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d) cost=%{public}lldms",
-            ret, static_cast<long long>(queryCostMs));
+        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
         return false;
     }
     TargetStreamStats stats;
-    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, NormalizeAddress(device.GetAddress()), info, &stats);
+    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, device.GetAddress(), info, &stats);
     HILOGI("[SleAudioFrameworkAdapter] split=%{public}d splitMarker=%{public}d "
         "playing=%{public}zu active=%{public}zu targetStreams=%{public}u "
-        "targetSplitStreams=%{public}u cost=%{public}lldms",
+        "targetSplitStreams=%{public}u",
         info.isSplitCastMode ? 1 : 0, isSplitMarker ? 1 : 0, info.playingUids.size(), info.activeUids.size(),
-        stats.activeCount, stats.splitCount, static_cast<long long>(queryCostMs));
-    if (queryCostMs >= 20) {
-        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos slow, "
-            "cost=%{public}lldms streams=%{public}zu", static_cast<long long>(queryCostMs), rendererInfos.size());
-    }
+        stats.activeCount, stats.splitCount);
     return true;
 }
 
