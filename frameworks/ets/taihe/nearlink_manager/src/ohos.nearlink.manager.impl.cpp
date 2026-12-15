@@ -28,6 +28,8 @@ using namespace OHOS::Nearlink;
 namespace {
 void enable()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     NlErrCode err = NearlinkHost::GetInstance().EnableNl();
     ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, err);
@@ -35,6 +37,8 @@ void enable()
 
 void enableWithOptions(::taihe::optional<::ohos::nearlink::manager::EnableOptions> const &options)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     SleAutoConnectPolicy autoConnPolicy = SleAutoConnectPolicy::AUTO_CONN_GENERAL;
     if (options.has_value() && options.value().autoConnPolicy.has_value()) {
@@ -51,6 +55,8 @@ void enableWithOptions(::taihe::optional<::ohos::nearlink::manager::EnableOption
 
 void disable()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     NlErrCode err = NearlinkHost::GetInstance().DisableNl();
     ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, err);
@@ -58,6 +64,9 @@ void disable()
 
 ::ohos::nearlink::manager::NearlinkState getState()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(
+        ::ohos::nearlink::manager::NearlinkState::from_value(static_cast<int32_t>(SleStateID::STATE_TURN_OFF)));
+
     HILOGI("enter");
     int32_t invalidState = static_cast<int32_t>(SleStateID::STATE_TURN_OFF);
     bool result = NearlinkHost::GetInstance().IsNearlinkSupport();
@@ -72,6 +81,8 @@ void disable()
 
 ::taihe::array<::taihe::string> getPairedDevices()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(::taihe::array<::taihe::string>{});
+
     HILOGI("enter");
     ::taihe::array<::taihe::string> result {};
     std::vector<NearlinkRemoteDevice> pairedDevices;
@@ -89,6 +100,8 @@ void disable()
 
 ::taihe::string getLocalAddress()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR("");
+
     HILOGI("enter");
     std::string localAddress;
     NlErrCode err = NearlinkHost::GetInstance().GetLocalAddress(localAddress);
@@ -98,6 +111,8 @@ void disable()
 
 string getLocalName()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR("");
+
     HILOGI("enter");
     std::string localName;
     NlErrCode err = NearlinkHost::GetInstance().GetLocalName(localName);
@@ -107,18 +122,24 @@ string getLocalName()
 
 bool isNearLinkSupported()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(false);
+
     HILOGI("enter");
     return NearlinkHost::GetInstance().IsNearlinkSupport();
 }
 
 bool isFrameType4Supported()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(false);
+
     HILOGI("enter");
     return NearlinkHost::GetInstance().IsFeatureSupported(SleFeatureSupported::SLE_RADIO_FRAME_TYPE_4);
 }
 
 void setConnectionMode(::ohos::nearlink::manager::ConnectionMode mode, int duration)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     int32_t connectionMode = mode.get_value();
     if (connectionMode < 0 || connectionMode > 1) {
@@ -133,6 +154,8 @@ void setConnectionMode(::ohos::nearlink::manager::ConnectionMode mode, int durat
  
 void factoryReset()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     NlErrCode err = NearlinkHost::GetInstance().NearlinkFactoryReset();
     ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, err);
@@ -140,6 +163,8 @@ void factoryReset()
 
 void OnStateChange(::taihe::callback_view<void(::ohos::nearlink::manager::NearlinkState data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_stateChangedMutex);
@@ -158,6 +183,8 @@ void OnStateChange(::taihe::callback_view<void(::ohos::nearlink::manager::Nearli
 void OffStateChange(
     ::taihe::optional_view<::taihe::callback<void(::ohos::nearlink::manager::NearlinkState data)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_stateChangedMutex);

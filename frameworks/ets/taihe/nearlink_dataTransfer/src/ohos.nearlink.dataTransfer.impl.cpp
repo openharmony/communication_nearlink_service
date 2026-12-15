@@ -134,6 +134,8 @@ static TaiheStatus ParseFrameType(const ::ohos::nearlink::dataTransfer::Connecti
 
 void CreatePort(const taihe::string_view &uuid)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     std::string uuidString(uuid);
     ANI_NL_ASSERT_RETURN_VOID(CheckPortUuid(uuidString), NL_ERR_INVALID_PARAM);
@@ -146,6 +148,8 @@ void CreatePort(const taihe::string_view &uuid)
 
 void DestroyPort(const taihe::string_view &uuid)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     std::string uuidString(uuid);
     ANI_NL_ASSERT_RETURN_VOID(CheckPortUuid(uuidString), NL_ERR_INVALID_PARAM);
@@ -158,6 +162,8 @@ void DestroyPort(const taihe::string_view &uuid)
 
 void Connect(const ::ohos::nearlink::dataTransfer::ConnectionParams &params)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     std::string address = std::string(params.address);
     std::string uuid = std::string(params.uuid);
@@ -184,6 +190,8 @@ void Connect(const ::ohos::nearlink::dataTransfer::ConnectionParams &params)
 
 void Disconnect(const ::ohos::nearlink::dataTransfer::ConnectionParams &params)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     std::string address = std::string(params.address);
     std::string uuid = std::string(params.uuid);
@@ -207,6 +215,8 @@ void Disconnect(const ::ohos::nearlink::dataTransfer::ConnectionParams &params)
 ::ohos::nearlink::constant::ConnectionState GetConnectionState(
     const ::ohos::nearlink::dataTransfer::ConnectionStateParams &params)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(::ohos::nearlink::constant::ConnectionState::key_t::STATE_DISCONNECTED);
+
     HILOGI("enter");
     std::string address = std::string(params.address);
     std::string uuid = std::string(params.uuid);
@@ -230,6 +240,8 @@ void Disconnect(const ::ohos::nearlink::dataTransfer::ConnectionParams &params)
 
 void WriteData(const ::ohos::nearlink::dataTransfer::DataParams &params)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     std::string address = std::string(params.address);
     std::string uuid = std::string(params.uuid);
@@ -250,6 +262,8 @@ void WriteData(const ::ohos::nearlink::dataTransfer::DataParams &params)
 void OnConnectionStateChanged(
     ::taihe::callback_view<void(::ohos::nearlink::dataTransfer::ConnectionResult const&)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkDataTransferCallback::GetInstance()->connectionStateChangedEvent_.RegisterEvent(callback);
@@ -258,6 +272,8 @@ void OnConnectionStateChanged(
 void OffConnectionStateChanged(
     ::taihe::optional_view<::taihe::callback<void(::ohos::nearlink::dataTransfer::ConnectionResult const&)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkDataTransferCallback::GetInstance()->connectionStateChangedEvent_.DeregisterEvent(callback);
@@ -265,6 +281,8 @@ void OffConnectionStateChanged(
 
 void OnReadData(::taihe::callback_view<void(::ohos::nearlink::dataTransfer::DataParams const&)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkDataTransferCallback::GetInstance()->readDataEvent_.RegisterEvent(callback);
@@ -273,6 +291,8 @@ void OnReadData(::taihe::callback_view<void(::ohos::nearlink::dataTransfer::Data
 void OffReadData(
     ::taihe::optional_view<::taihe::callback<void(::ohos::nearlink::dataTransfer::DataParams const&)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
+
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkDataTransferCallback::GetInstance()->readDataEvent_.DeregisterEvent(callback);

@@ -60,6 +60,10 @@ ohos_shared_library("manager") {
     "LOG_DOMAIN = 0xD000150",
   ]
 
+  if (is_emulator) {
+    defines += [ "IS_EMULATOR" ]
+  }
+
   sources = [
     "napi_nearlink_manager.cpp",
     "napi_nearlink_manager_observer.cpp",

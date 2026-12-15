@@ -92,6 +92,8 @@ private:
 
 ::ohos::nearlink::cdsm::CdsmClient CreateCdsmClient(taihe::string_view deviceId)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR((taihe::make_holder<CdsmClientImpl, ::ohos::nearlink::cdsm::CdsmClient>("")));
+
     HILOGI("enter");
     std::string remoteAddr = std::string(deviceId);
     std::string invalidAddr = "";

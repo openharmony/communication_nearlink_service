@@ -60,6 +60,10 @@ ohos_shared_library("cdsm") {
     "LOG_DOMAIN = 0xD000150",
   ]
 
+  if (is_emulator) {
+    defines += [ "IS_EMULATOR" ]
+  }
+
   sources = [
     "napi_nearlink_cdsm.cpp",
     "napi_nearlink_cdsm_callback.cpp",

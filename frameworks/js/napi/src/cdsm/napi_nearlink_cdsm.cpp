@@ -194,6 +194,7 @@ static napi_status CheckCreateCdsmParams(napi_env env, napi_callback_info info, 
 
 napi_value NapiNearlinkCdsm::CreateCdsmClient(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {0};
@@ -242,6 +243,7 @@ static NapiNearlinkCdsm *NapiGetNearlinkCdsm(napi_env env, napi_callback_info in
 
 napi_value NapiNearlinkCdsm::OnCdsmInfoChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     const auto cdsm = NapiGetNearlinkCdsm(env, info);
@@ -255,6 +257,7 @@ napi_value NapiNearlinkCdsm::OnCdsmInfoChange(napi_env env, napi_callback_info i
 
 napi_value NapiNearlinkCdsm::OffCdsmInfoChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     const auto cdsm = NapiGetNearlinkCdsm(env, info);
@@ -281,6 +284,7 @@ static napi_status CheckCdsmNoArgc(napi_env env, napi_callback_info info, NapiNe
 
 napi_value NapiNearlinkCdsm::GetCdsmInfo(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NapiNearlinkCdsm *cdsm = nullptr;
     const auto status = CheckCdsmNoArgc(env, info, &cdsm);
