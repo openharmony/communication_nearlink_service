@@ -1125,7 +1125,7 @@ void SleProfileConnectManager::DisconnectAcbInAbnormalSituations(
     ProfileCdsm *cdsmService = static_cast<ProfileCdsm *>(
         SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_CDSM));
     NL_CHECK_RETURN(cdsmService, "cdsmService is null");
-    cdsmService->CdsmStopInviteAdv(device, true);
+    cdsmService->CdsmStopInviteAdv(device);
 }
 
 void SleProfileConnectManager::DeregisterSsapClientApplication(const RawAddress &addr) const

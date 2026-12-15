@@ -85,7 +85,9 @@ void FuzzCdsmAdv(const uint8_t *fuzzData, size_t size)
     FuzzedDataProvider fdp(fuzzData, size);
     SLE_Addr_S addr = {0};
     FillAddr(fdp, addr);
-    NLSTK_CdsmStartAdv(&addr);
+    auto mode = static_cast<NLSTK_CdsmAdvMode_E>(fdp.ConsumeIntegral<uint8_t>());
+    NLSTK_CdsmStartAdv(&addr, mode);
+    NLSTK_CdsmChangeInviteAdvInterval(mode);
     NLSTK_CdsmStopAdv(&addr);
 }
 
@@ -118,7 +120,8 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
     NLSTK_EnableStack();
     (void)SDF_ThreadInit(10);
     (void)SDF_EvcInit();
-    NLSTK_CdsmRegisterEventCbk(OHOS::CdsmEventCbkImpl);
+    NLSTK_CdsmCallbacks_S callbacks = {OHOS::CdsmEventCbkImpl};
+    NLSTK_CdsmRegisterCallbacks(&callbacks);
     return 0;
 }
 

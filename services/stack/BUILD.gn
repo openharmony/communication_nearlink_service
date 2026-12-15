@@ -189,6 +189,8 @@ nearlink_stack_sources = [
     "src/cp/bal/audioctl/cctl/src/nlstk_ccp_vas_server.c",
     "src/cp/bal/audioctl/cdsm/src/cdsm.c",
     "src/cp/bal/audioctl/cdsm/src/cdsm_api.c",
+    "src/cp/bal/audioctl/cdsm/src/cdsm_adv_adapter.c",
+    "src/cp/bal/audioctl/cdsm/src/cdsm_adv_stm.c",
     "src/cp/bal/audioctl/cdsm/src/cdsm_control.c",
     "src/cp/bal/audioctl/cdsm/src/cdsm_encp.c",
     "src/cp/bal/audioctl/cdsm/src/cdsm_tbl.c",

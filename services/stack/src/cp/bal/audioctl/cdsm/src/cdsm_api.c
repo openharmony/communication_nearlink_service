@@ -16,6 +16,7 @@
 #include "cdsm_tbl.h"
 #include "cdsm.h"
 #include "cdsm_control.h"
+#include "cdsm_adv_stm.h"
 #include "cpfwk_log.h"
 #include "cp_worker.h"
 #include "sdf_mem.h"
@@ -39,11 +40,6 @@ typedef struct {
     SDF_Vector_S *addrList;
 } AllAddr_S;
 
-typedef struct {
-    uint32_t gid;
-    NLSTK_CdsmEventCbk func;
-} EventCbk_S;
-
 static uint32_t GenGroupId(void)
 {
     uint32_t newId = INVALID_GROUP_ID;
@@ -57,11 +53,41 @@ static uint32_t GenGroupId(void)
     return newId;
 }
 
+/*
+ * 同地址新建请求与未完成的删除冲突时，撤销删除并复用该组。
+ * 清空旧成员后把本次地址重新加入，语义等价于"在原对象上重建"：
+ * - 清空成员：新组只认本次重建的成员表，避免旧成员残留，也避免
+ *   CdsmRecoverMeb 的"已存在"判断把随后恢复的新成员挡掉；
+ * - 加回本次地址：ConnectCdsmInterface 只做 CreateSet、不走 CdsmRecoverStackData，
+ *   必须保证该成员已在组内；其余成员由 RecoverMeb 或服务发现补齐。
+ * 已提交的停播/移除仍由状态机收尾：RemoveComplete 看到 deletePending 为假会保留该组。
+ * 仅从 CP 线程调用，与删除、恢复任务串行，无需加锁。
+ */
+static void CdsmCancelPendingDelete(CdsmCoopSet_S *set, SLE_Addr_S *addr)
+{
+    CP_LOG_INFO("[CDSM] create cancels pending deletion, gid: %u, handle: %u, state: %d, old members: %zu",
+        set->gid, set->advHandle, set->advStm.state, set->mebs->size);
+    set->deletePending = false;
+    while (set->mebs->size > 0) {
+        SDF_VectorRemoveLast(set->mebs);
+    }
+    set->num = 0;
+    (void)memcpy_s(&set->reportAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    CdsmCoopSetMeb_S meb = {0};
+    (void)memcpy_s(&meb.addr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
+    if (!CdsmAddCoopSetMember(set->gid, &meb)) {
+        CP_LOG_ERROR("[CDSM] re-add creating member failed, gid: %u", set->gid);
+    }
+}
+
 static void CdsmCreateSetInner(void *arg)
 {
     SLE_Addr_S *addr = (SLE_Addr_S *)arg;
     CdsmCoopSet_S *set = CdsmFindCoopSetByAddr(addr);
     if (set != NULL) {
+        if (set->deletePending) {
+            CdsmCancelPendingDelete(set, addr);
+        }
         CP_LOG_DEBUG("[CDSM] already in coop set, gid = 0x%x", set->gid);
         g_createId = set->gid;
         return;
@@ -97,7 +123,8 @@ void CdsmRecoverMebInner(void *arg)
 {
     RecoverMeb_S *recover = (RecoverMeb_S *)arg;
     CdsmCoopSet_S *set = CdsmFindCoopSetById(recover->gid);
-    CP_CHECK_LOG_RETURN_VOID(set != NULL, "[CDSM] not find coop set");
+    CP_CHECK_LOG_RETURN_VOID(set != NULL && !set->deletePending, "[CDSM] group missing or cleanup pending");
+
     for (uint8_t i = 0; i < recover->num; i++) {
         CdsmCoopSetMeb_S meb = {0};
         (void)memcpy_s(&meb.addr, sizeof(SLE_Addr_S), &recover->addr[i], sizeof(SLE_Addr_S));
@@ -126,7 +153,6 @@ static void CdsmRemoveSetInner(void *arg)
     uint32_t *gid = (uint32_t *)arg;
     CdsmCoopSet_S *coopSet = CdsmFindCoopSetById(*gid);
     CP_CHECK_LOG_RETURN_VOID(coopSet != NULL, "[CDSM] coopSet is null");
-    CdsmStopAdv(coopSet);
     for (size_t i = 0; i < coopSet->mebs->size; i++) {
         CdsmCoopSetMeb_S *meb = SDF_VectorElementAt(coopSet->mebs, i);
         if (meb->appId != SSAP_APP_INVALID_ID) {
@@ -147,21 +173,44 @@ void NLSTK_CdsmRemoveSet(uint32_t gid)
         "[CDSM] post task error");
 }
 
+typedef struct {
+    SLE_Addr_S addr;
+    NLSTK_CdsmAdvMode_E mode;
+} CdsmAdvStartRequest_S;
+
+typedef struct {
+    NLSTK_CdsmAdvMode_E mode;
+} CdsmAdvIntervalRequest_S;
+
 static void CdsmStartAdvInner(void *arg)
 {
-    SLE_Addr_S *addr = (SLE_Addr_S *)arg;
-    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
-    CdsmStartAdv(addr);
+    CdsmAdvStartRequest_S *request = arg;
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] start request is null");
+    (void)CdsmStartAdv(&request->addr, request->mode);
 }
 
-void NLSTK_CdsmStartAdv(SLE_Addr_S *addr)
+/* CP_PostTask在成功和失败时均接管参数；广播生命周期由CP状态机推进。 */
+static void CdsmPostStopRequest(SLE_Addr_S *addr, SDF_WorkCb task)
 {
     CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
-    SLE_Addr_S *tempAddr = (SLE_Addr_S *)SDF_MemZalloc(sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN_VOID(tempAddr != NULL, "[CDSM] tempAddr is null");
-    (void)memcpy_s(tempAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmStartAdvInner, tempAddr, SDF_MemFree) == CP_OK,
-        "[CDSM] post task error");
+    SLE_Addr_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] adv request malloc failed");
+    *request = *addr;
+    uint32_t ret = CP_PostTask(task, request, SDF_MemFree);
+    CP_CHECK_LOG_RETURN_VOID(ret == CP_OK, "[CDSM] adv request post failed: %u", ret);
+}
+
+void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode)
+{
+    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
+    CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
+        "[CDSM] invalid start mode: %d", mode);
+    CdsmAdvStartRequest_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] start request malloc failed");
+    request->addr = *addr;
+    request->mode = mode;
+    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmStartAdvInner, request, SDF_MemFree) == CP_OK,
+        "[CDSM] start request post failed");
 }
 
 static void CdsmStopAdvInner(void *arg)
@@ -175,12 +224,7 @@ static void CdsmStopAdvInner(void *arg)
 
 void NLSTK_CdsmStopAdv(SLE_Addr_S *addr)
 {
-    CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
-    SLE_Addr_S *tempAddr = (SLE_Addr_S *)SDF_MemZalloc(sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN_VOID(tempAddr != NULL, "[CDSM] tempAddr is null");
-    (void)memcpy_s(tempAddr, sizeof(SLE_Addr_S), addr, sizeof(SLE_Addr_S));
-    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmStopAdvInner, tempAddr, SDF_MemFree) == CP_OK,
-        "[CDSM] post task error");
+    CdsmPostStopRequest(addr, CdsmStopAdvInner);
 }
 
 static void CdsmConnectInner(void *arg)
@@ -188,7 +232,8 @@ static void CdsmConnectInner(void *arg)
     SLE_Addr_S *addr = (SLE_Addr_S *)arg;
     CP_CHECK_LOG_RETURN_VOID(addr != NULL, "[CDSM] addr is null");
     CdsmCoopSet_S *coopSet = CdsmFindCoopSetByAddr(addr);
-    CP_CHECK_LOG_RETURN_VOID(coopSet != NULL, "[CDSM] coopSet is null");
+    CP_CHECK_LOG_RETURN_VOID(coopSet != NULL && !coopSet->deletePending,
+        "[CDSM] group missing or cleanup pending");
     CdsmCoopSetMeb_S *setMeb = CdsmFindCoopSetMember(coopSet->gid, addr);
     CP_CHECK_LOG_RETURN_VOID(setMeb != NULL, "[CDSM] setMeb is null");
     CP_CHECK_LOG_RETURN_VOID(CdsmRegisterSsapApp(setMeb) == NLSTK_OK, "[CDSM] setMeb register failed");
@@ -300,15 +345,35 @@ SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid)
     return addrList;
 }
 
-static void CdsmRegisterEventCbkInner(void *arg)
+static void CdsmRegisterCallbacksInner(void *arg)
 {
-    NLSTK_CdsmEventCbk cbk = (NLSTK_CdsmEventCbk)arg;
-    CdsmRegisterEventCbk(cbk);
+    CdsmRegisterCallbacks((const NLSTK_CdsmCallbacks_S *)arg);
 }
 
-void NLSTK_CdsmRegisterEventCbk(NLSTK_CdsmEventCbk func)
+void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks)
 {
-    CP_CHECK_LOG_RETURN_VOID(func != NULL, "[CDSM] func is null");
-    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmRegisterEventCbkInner, func, NULL) == CP_OK,
-        "[CDSM] post task error");
+    CP_CHECK_LOG_RETURN_VOID(callbacks != NULL, "[CDSM] callbacks is null");
+    NLSTK_CdsmCallbacks_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] callbacks malloc failed");
+    *request = *callbacks;
+    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmRegisterCallbacksInner, request, SDF_MemFree) == CP_OK,
+        "[CDSM] callbacks post failed");
+}
+
+static void CdsmChangeInviteAdvIntervalInner(void *arg)
+{
+    CdsmAdvIntervalRequest_S *request = arg;
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request is null");
+    CdsmChangeAllAdvIntervals(request->mode);
+}
+
+void NLSTK_CdsmChangeInviteAdvInterval(NLSTK_CdsmAdvMode_E mode)
+{
+    CP_CHECK_LOG_RETURN_VOID(mode == CDSM_ADV_MODE_DEFAULT || mode == CDSM_ADV_MODE_LONG,
+        "[CDSM] invalid interval mode: %d", mode);
+    CdsmAdvIntervalRequest_S *request = SDF_MemZalloc(sizeof(*request));
+    CP_CHECK_LOG_RETURN_VOID(request != NULL, "[CDSM] interval request malloc failed");
+    request->mode = mode;
+    CP_CHECK_LOG_RETURN_VOID(CP_PostTask(CdsmChangeInviteAdvIntervalInner, request, SDF_MemFree) == CP_OK,
+        "[CDSM] interval request post failed");
 }

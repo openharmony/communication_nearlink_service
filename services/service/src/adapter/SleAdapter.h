@@ -39,6 +39,7 @@
 #include "cm_icb_def.h"
 #include "CdsmService.h"
 #include "SleRemoteDeviceAdapter.h"
+#include "interface_profile_ssap_client.h"
 
 /*
  * @brief The Sle subsystem.

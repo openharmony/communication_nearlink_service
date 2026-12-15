@@ -15,18 +15,10 @@
 #ifndef CDSM_CLIENT_H
 #define CDSM_CLIENT_H
 
-#include <map>
-#include <mutex>
-
-#include "ssap_data.h"
-#include "ssap_def.h"
-#include "log_util.h"
-#include "interface_profile_ssap_client.h"
-#include "SleInterfaceProfileManager.h"
-#include "CdsmMessage.h"
-#include "SleInterfaceProfileCdsm.h"
-#include "BaseObserverList.h"
-#include "nearlink_safe_map.h"
+#include <atomic>
+#include <memory>
+#include <string>
+#include "CdsmDefines.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -47,7 +39,8 @@ public:
     void CdsmClientUpdateState(CdsmClientState toState);
     CdsmClientState CdsmClientGetState();
 
-    /* 停止合作集广播 */
+    /* 提交合作集邀请广播启停请求；Stack按请求地址查找合作集，执行进展不回报Service */
+    void CdsmStartInviteAdv(NLSTK_CdsmAdvMode_E mode);
     void CdsmStopInviteAdv();
 private:
     std::string address_ = "";

@@ -68,6 +68,8 @@ extern void SetMockBtOut(bool isBtOut);
 extern void ClearMockVendorAudioDevice();
 extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
+extern void ResetMockCdsmNotifyState();
+extern uint32_t GetMockCdsmNotifyCount();
 extern void SetMockTwsSingleEarMode(bool enabled);
 extern void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled);
 extern void ClearMockManuAbility();
@@ -3111,7 +3113,7 @@ HWTEST_F(ASCServiceTest, ChangeIsoParamIfNeed_001, TestSize.Level1)
 
     asc->SetASCStatus(device, NL_SLE_ASC_RELEASING);
     asc->SetIsCallingFlag(true);
-    EXPECT_EQ(true, asc->GetIsCallingFlag());
+    EXPECT_EQ(true, asc->IsCalling());
     EXPECT_EQ(true, asc->IsCalling());
     EXPECT_EQ(false, asc->IsPlaying(device));
 
@@ -3130,6 +3132,29 @@ HWTEST_F(ASCServiceTest, ChangeIsoParamIfNeed_001, TestSize.Level1)
     asc->SetASCStatus(coDevice, NL_SLE_ASC_STARTED);
     asc->ChangeIsoParamIfNeed();
     HILOGI("ChangeIsoParamIfNeed_001 end");
+}
+
+/**
+ * @tc.name: SetIsCallingFlag_001
+ * @tc.desc: ASCService::SetIsCallingFlag 只在通话状态变化时通知 CDSM 重新查询（去重且不丢变化）
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, SetIsCallingFlag_001, TestSize.Level1)
+{
+    HILOGI("SetIsCallingFlag_001 enter");
+    ResetMockCdsmNotifyState();
+    ASCService *asc = new ASCService();
+    asc->SetIsCallingFlag(true);
+    EXPECT_TRUE(asc->IsCalling());
+    EXPECT_EQ(GetMockCdsmNotifyCount(), 1u);
+    asc->SetIsCallingFlag(true);
+    EXPECT_EQ(GetMockCdsmNotifyCount(), 1u);
+    asc->SetIsCallingFlag(false);
+    EXPECT_FALSE(asc->IsCalling());
+    EXPECT_EQ(GetMockCdsmNotifyCount(), 2u);
+    delete asc;
+    ResetMockCdsmNotifyState();
+    HILOGI("SetIsCallingFlag_001 end");
 }
 
 /**
@@ -3303,7 +3328,7 @@ HWTEST_F(ASCServiceTest, CloseVoiceAssistant_001, TestSize.Level1)
         EXPECT_EQ(scene, audioManager.GetAudioScene());
         asc->SetIsCallingFlag(true);
         asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);
-        EXPECT_TRUE(asc->GetIsCallingFlag());
+        EXPECT_TRUE(asc->IsCalling());
     }
 
     // AUDIO_SCENE_VOICE_RINGING is intentionally excluded: the client-side SetAudioScene()
@@ -3312,11 +3337,11 @@ HWTEST_F(ASCServiceTest, CloseVoiceAssistant_001, TestSize.Level1)
     EXPECT_EQ(0, audioManager.SetAudioScene(AudioStandard::AudioScene::AUDIO_SCENE_DEFAULT));
     asc->SetIsCallingFlag(true);
     asc->CloseVoiceAssistant(device, AUDIO_STREAM_VOICE_ASSISTANT);
-    EXPECT_FALSE(asc->GetIsCallingFlag());
+    EXPECT_FALSE(asc->IsCalling());
 
     asc->SetIsCallingFlag(true);
     asc->CloseVoiceAssistant(device, AUDIO_STREAM_MUSIC);
-    EXPECT_TRUE(asc->GetIsCallingFlag());
+    EXPECT_TRUE(asc->IsCalling());
     EXPECT_EQ(0, audioManager.SetAudioScene(oldScene));
     delete asc;
 }

@@ -15,6 +15,7 @@
 #ifndef CDSM_API_H
 #define CDSM_API_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "cdsm_event.h"
 #include "sdf_vector.h"
@@ -24,13 +25,19 @@
 extern "C" {
 #endif
 
+/*
+ * 同地址组处于删除收尾时，本接口会撤销删除并复用该 gid：清空旧成员后按本次地址重建，
+ * 其余成员由 CdsmRecoverMeb 或服务发现补齐。返回 0xFFFFFFFF 仅表示真正的创建失败
+ * （内存不足/任务投递失败）。
+ */
 uint32_t NLSTK_CdsmCreateSet(SLE_Addr_S *addr);
 
 void NLSTK_CdsmRemoveSet(uint32_t gid);
 
 void NLSTK_CdsmRecoverMeb(uint32_t gid, uint8_t num, SLE_Addr_S *addr);
 
-void NLSTK_CdsmStartAdv(SLE_Addr_S *addr);
+/* Service选择本轮初始模式，Stack只执行明确模式。 */
+void NLSTK_CdsmStartAdv(SLE_Addr_S *addr, NLSTK_CdsmAdvMode_E mode);
 
 void NLSTK_CdsmStopAdv(SLE_Addr_S *addr);
 
@@ -42,7 +49,11 @@ uint32_t NLSTK_CdsmFindGidByAddr(SLE_Addr_S *addr);
 
 SDF_Vector_S *NLSTK_CdsmFindAllAddrByGid(uint32_t gid);
 
-void NLSTK_CdsmRegisterEventCbk(NLSTK_CdsmEventCbk func);
+/* 异步注册前复制结构体；eventCbk置NULL可注销Profile回调。 */
+void NLSTK_CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
+
+/* 触发Stack遍历所有有效邀请广播handle并调整其模式。 */
+void NLSTK_CdsmChangeInviteAdvInterval(NLSTK_CdsmAdvMode_E mode);
 
 #ifdef __cplusplus
 }

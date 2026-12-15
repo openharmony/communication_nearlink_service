@@ -30,6 +30,7 @@ typedef bool (*COMMON_IsSupportSetMaxIntervalPtr)(void);
 typedef bool (*COMMON_IsSupportConnFramePowerLevelPtr)(void);
 typedef bool (*COMMON_IsSupportScanFilterPtr)(void);
 typedef bool (*COMMON_IsSupportCustomIntervalPtr)(const SLE_Addr_S *addr, uint16_t *customInterval);
+typedef bool (*COMMON_IsNeedChangeCdsmAdvIntervalPtr)(void);
 
 typedef struct {
     COMMON_IsSupportConnHighSpeedPtr isSupportConnHighSpeed;
@@ -38,6 +39,7 @@ typedef struct {
     COMMON_IsSupportConnFramePowerLevelPtr isSupportConnFramePowerLevel;
     COMMON_IsSupportScanFilterPtr isSupportScanFilter;
     COMMON_IsSupportCustomIntervalPtr isSupportCustomInterval;
+    COMMON_IsNeedChangeCdsmAdvIntervalPtr isNeedChangeCdsmAdvInterval;
 } COMMON_ExtFuncList;
 
 void COMMON_RegisterExtFunc(void *soHandle);

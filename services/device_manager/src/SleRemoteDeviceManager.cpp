@@ -718,10 +718,11 @@ bool SleRemoteDeviceManager::SetConnectionInfo(const RawAddress &device, uint16_
     });
 }
 
-void SleRemoteDeviceManager::SaveCdsmInfo(const RawAddress &reportAddr, bool isPrivate,
+void SleRemoteDeviceManager::SaveCdsmInfo(const RawAddress &reportAddr, bool isVendor,
     const std::vector<std::string> &cdsmDevList)
 {
-    SleConfig::GetInstance().SetCdsmIsPrivateDevice(reportAddr.GetAddress(), static_cast<int>(isPrivate));
+    HILOGI("device:%{public}s, isVendor:%{public}d", GetEncryptAddr(reportAddr.GetAddress()).c_str(), isVendor);
+    SleConfig::GetInstance().SetCdsmIsVendorDevice(reportAddr.GetAddress(), static_cast<int>(isVendor));
     SleConfig::GetInstance().SetCdsmMemberList(reportAddr.GetAddress(), cdsmDevList);
     SleConfig::GetInstance().Save();
 }

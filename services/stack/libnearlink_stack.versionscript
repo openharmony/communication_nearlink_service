@@ -294,6 +294,7 @@
     COLLAB_TransFuncRegister;
     COMMON_DeregisterExtFunc;
     COMMON_GetExtFuncList;
+    COMMON_IsNeedChangeCdsmAdvInterval;
     COMMON_IsSupportConnFramePowerLevel;
     COMMON_IsSupportConnHighSpeed;
     COMMON_IsSupportCustomInterval;
@@ -355,7 +356,7 @@
     CdsmInit;
     CdsmNotifyStateChange;
     CdsmRecoverMebInner;
-    CdsmRegisterEventCbk;
+    CdsmRegisterCallbacks;
     CdsmRegisterSsapApp;
     CdsmRemoveCoopSetMember;
     CdsmSetDeInit;
@@ -804,13 +805,14 @@
     NLSTK_CcpUpdateVasState;
     NLSTK_CcpVasControlResult;
     NLSTK_CcpVasStateAuthorizeResult;
+    NLSTK_CdsmChangeInviteAdvInterval;
     NLSTK_CdsmConnect;
     NLSTK_CdsmCreateSet;
     NLSTK_CdsmDisconnect;
     NLSTK_CdsmFindAllAddrByGid;
     NLSTK_CdsmFindGidByAddr;
     NLSTK_CdsmRecoverMeb;
-    NLSTK_CdsmRegisterEventCbk;
+    NLSTK_CdsmRegisterCallbacks;
     NLSTK_CdsmRemoveSet;
     NLSTK_CdsmStartAdv;
     NLSTK_CdsmStopAdv;
@@ -1443,7 +1445,6 @@
     _init;
     g_CoopSetList;
     g_DeviceList;
-    g_EventCbk;
     g_SsapLinkList;
     g_algoFuncs;
     g_cbk;

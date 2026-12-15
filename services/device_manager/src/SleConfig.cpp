@@ -586,29 +586,26 @@ bool SleConfig::GetCdsmMemberList(const std::string &subSection, std::vector<std
     return true;
 }
 
-bool SleConfig::SetCdsmIsPrivateDevice(const std::string &subSection, const int isPrivate) const
+bool SleConfig::SetCdsmIsVendorDevice(const std::string &subSection, const int isVendor) const
 {
     /* 保存到xml */
-    if (!config_->SetValue(SECTION_SLE_CDSM_LIST, subSection, PROPERTY_SLE_CDSM_IS_PRIVATE, isPrivate)) {
-        LOG_WARN("[SleConfig] failed!");
+    if (!config_->SetValue(SECTION_SLE_CDSM_LIST, subSection, PROPERTY_SLE_CDSM_IS_PRIVATE, isVendor)) {
+        LOG_WARN("[SleConfig]set cdsm vendor flag failed");
         return false;
     }
 
     return true;
 }
 
-bool SleConfig::GetCdsmIsPrivateDevice(const std::string &subSection) const
+bool SleConfig::GetCdsmIsVendorDevice(const std::string &subSection) const
 {
-    int isPrivate = 0;
-    if (!config_->GetValue(SECTION_SLE_CDSM_LIST, subSection, PROPERTY_SLE_CDSM_IS_PRIVATE, isPrivate)) {
-        LOG_WARN("[SleConfig] failed!");
+    int isVendor = 0;
+    if (!config_->GetValue(SECTION_SLE_CDSM_LIST, subSection, PROPERTY_SLE_CDSM_IS_PRIVATE, isVendor)) {
+        LOG_WARN("[SleConfig]cdsm vendor flag is not configured");
         return false;
     }
 
-    if (isPrivate != 0) {
-        return true;
-    }
-    return false;
+    return isVendor != 0;
 }
 
 /* 读取合作集report列表 */

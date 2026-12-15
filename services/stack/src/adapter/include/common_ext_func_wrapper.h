@@ -26,6 +26,9 @@ extern "C" {
 
 bool COMMON_IsSupportConnHighSpeed(void);
 
+// true means the CDSM invitation interval needs to be lengthened during a call.
+bool COMMON_IsNeedChangeCdsmAdvInterval(void);
+
 bool COMMON_IsSupportQueryQosInfo(void);
 
 bool COMMON_IsSupportSetMaxInterval(void);

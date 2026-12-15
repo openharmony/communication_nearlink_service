@@ -15,7 +15,6 @@
 #include "CdsmService.h"
 #include <future>
 #include "ClassCreator.h"
-#include "sle_uuid.h"
 #include "SleInterfaceAdapter.h"
 #include "SleInterfaceManager.h"
 #include "ThreadUtil.h"
@@ -25,6 +24,10 @@
 #include "nearlink_dft_device_data.h"
 #include "SleServiceFfrtLog.h"
 #include "IRemoteDeviceQuery.h"
+#include "nlstk_public_define_ext.h"
+#include "common_ext_func_wrapper.h"
+#include "SleInterfaceProfileASC.h"
+#include "SleInterfaceProfileManager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -170,6 +173,90 @@ std::list<RawAddress> CdsmService::GetConnectDevices()
     return devices;
 }
 
+uint32_t CdsmInfo::GetConnectedMemberCount()
+{
+    uint32_t count = 0;
+    memberList_.Iterate([&count](const std::string &, uint8_t &state) {
+        if (state == CDSM_STACK_CLIENT_CONNECTED) {
+            ++count;
+        }
+    });
+    return count;
+}
+
+bool CdsmInfo::AreAllMembersConnected()
+{
+    return memberCnt_ != 0 && GetConnectedMemberCount() == memberCnt_;
+}
+
+/*
+ * 调用方已更新成员快照并检查零连接和全连；此处判断服务可用性、首连及Vendor策略。
+ */
+bool CdsmService::CheckCanStartInviteAdv(const std::shared_ptr<CdsmInfo> &info, bool hadConnectedMember)
+{
+    NL_CHECK_RETURN_RET(isStarted_.load() && !isShuttingDown_.load(), false,
+        "[Cdsm Service]skip invite adv: service unavailable, started:%{public}d, shuttingDown:%{public}d",
+        isStarted_.load(), isShuttingDown_.load());
+    NL_CHECK_RETURN_RET(info != nullptr, false, "[Cdsm Service]skip invite adv: group info is null");
+
+    const uint32_t gid = info->cdsmGrpId_;
+    if (info->isVendorTws_) {
+        HILOGI("[Cdsm Service]skip invite adv: vendor group, gid:%{public}u", gid);
+        return false;
+    }
+    if (hadConnectedMember) {
+        HILOGI("[Cdsm Service]skip invite adv: not first connected CDSM member, gid:%{public}u", gid);
+        return false;
+    }
+    HILOGI("[Cdsm Service]pre check start invite adv ok, gid:%{public}u", gid);
+    return true;
+}
+
+/*
+ * 处理CDSM Profile连接完成：保存连接前态、更新成员，全连时停止邀请，首连时发起新一轮。
+ */
+void CdsmService::CdsmConnectedProc(CdsmCallBackData &dataBlock)
+{
+    std::shared_ptr<CdsmInfo> info;
+    cdsmList_.GetValue(dataBlock.cdmsGroupId, info);
+    // 首次配对和回连均仅由本轮首个已连接成员触发邀请，后续成员不补发、不延长本轮窗口。
+    // 1. 先获取更新前的连接个数
+    const bool hadConnectedMember = info != nullptr && info->GetConnectedMemberCount() != 0;
+    // 2. 用本次回调的成员信息更新合作集
+    CdsmServiceCreateNewCdsm(dataBlock);
+    NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
+        "[Cdsm Service]missing group after connection, gid:%{public}u", dataBlock.cdmsGroupId);
+    // 3. 更新后如果全员连接，直接 Stop
+    if (info->AreAllMembersConnected()) {
+        HILOGI("[Cdsm Service]all CDSM members connected, stop invite adv, "
+            "gid:%{public}u, device:%{public}s", info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
+        ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
+        return;
+    }
+    // 4. 只有“本次之前没有成员连接”才允许 Start
+    if (CheckCanStartInviteAdv(info, hadConnectedMember)) {
+        ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::START);
+    }
+}
+
+/*
+ * 处理CDSM Profile断开完成：更新成员断开信息，全断时直接请求停止本轮邀请。
+ */
+void CdsmService::CdsmDisconnectedProc(const CdsmCallBackData &dataBlock)
+{
+    std::shared_ptr<CdsmInfo> info;
+    NL_CHECK_RETURN(cdsmList_.GetValue(dataBlock.cdmsGroupId, info) && info != nullptr,
+        "[Cdsm Service]missing group on disconnection, gid:%{public}u", dataBlock.cdmsGroupId);
+    NL_CHECK_RETURN(info->CdsmUpdateDevState(dataBlock.currentAddr.GetAddress(), CDSM_STACK_CLIENT_DISCONNECTED),
+        "[Cdsm Service]disconnected member missing, gid:%{public}u", dataBlock.cdmsGroupId);
+    if (info->GetConnectedMemberCount() == 0) {
+        HILOGI("[Cdsm Service]all CDSM members disconnected, stop invite adv, gid:%{public}u, device:%{public}s",
+            info->cdsmGrpId_, GET_ENCRYPT_ADDR(dataBlock.currentAddr));
+        // Stack内部按状态机处理：开启在途或新Start等待收尾时也必须停止。
+        ProcessInviteAdvRequest(dataBlock.currentAddr, InviteAdvRequestType::STOP);
+    }
+}
+
 /* cdsm服务状态机状态跃迁回调 */
 void CdsmService::NotifyStateChanged(const RawAddress &device, CdsmClientState state, CdsmClientState preState)
 {
@@ -183,8 +270,9 @@ void CdsmService::NotifyStateChanged(const RawAddress &device, CdsmClientState s
 
 void CdsmService::Enable()
 {
-    /* 注册合作集Profile回调 */
-    NLSTK_CdsmRegisterEventCbk(&CdsmService::CdsmStackProfileCallback);
+    /* 注册合作集Profile连接状态回调 */
+    NLSTK_CdsmCallbacks_S callbacks = {CdsmStackProfileCallback};
+    NLSTK_CdsmRegisterCallbacks(&callbacks);
 
     CdsmMessage event(CDSM_SERVICE_STARTUP_EVT);
     PostEvent(event);
@@ -228,19 +316,18 @@ void CdsmService::ShutDown()
 /* 单设备合作集服务连接处理,run in cdsm thread */
 void CdsmService::ProcessConnectEvent(const CdsmMessage &event)
 {
-    bool isClientExisted = cdsmClients_.GetValueAndOpt(event.dev_,
-        [](std::string devAddr, std::shared_ptr<CdsmClient> clientInfo) -> void {
-            bool ret = clientInfo->CdsmClientStartConnect();
-            if (!ret) {
-                HILOGE("CdsmClientStartConnect failed, ret=%{public}d", ret);
-                return;
-            }
-            clientInfo->CdsmClientUpdateState(CdsmClientState::CDSM_STATE_CONNECTING);
-        });
-    if (!isClientExisted) {
+    std::shared_ptr<CdsmClient> clientInfo;
+    if (cdsmClients_.GetValue(event.dev_, clientInfo) && clientInfo != nullptr) {
+        bool ret = clientInfo->CdsmClientStartConnect();
+        if (!ret) {
+            HILOGE("[Cdsm Service]CdsmClientStartConnect failed, ret=%{public}d", ret);
+            return;
+        }
+        clientInfo->CdsmClientUpdateState(CdsmClientState::CDSM_STATE_CONNECTING);
+    } else {
         std::shared_ptr<CdsmClient> newClient = CdsmClient::CreateCdsmClient(event.dev_);
         if (newClient == nullptr) {
-            HILOGE("[cdsm service]:create new cdsm client failed.");
+            HILOGE("[Cdsm Service]create new cdsm client failed.");
             return;
         }
         newClient->CdsmClientStartConnect();
@@ -252,14 +339,16 @@ void CdsmService::ProcessConnectEvent(const CdsmMessage &event)
 /* 单设备合作集服务连接处理,run in cdsm thread */
 void CdsmService::ProcessDisconnectEvent(const CdsmMessage &event)
 {
-    bool isClientExisted = cdsmClients_.GetValueAndOpt(event.dev_,
-        [](std::string devAddr, std::shared_ptr<CdsmClient> clientInfo) -> void {
-            bool ret = clientInfo->CdsmClientStartDisconnect();
-            if (!ret) {
-                HILOGE("CdsmClientStartDisConnect failed, ret=%{public}d", ret);
-                return;
-            }
-        });
+    std::shared_ptr<CdsmClient> clientInfo;
+    if (!cdsmClients_.GetValue(event.dev_, clientInfo) || clientInfo == nullptr) {
+        HILOGW("[Cdsm Service]disconnect client not found, addr:%{public}s",
+            GetEncryptAddr(event.dev_).c_str());
+        return;
+    }
+    bool ret = clientInfo->CdsmClientStartDisconnect();
+    if (!ret) {
+        HILOGE("[Cdsm Service]CdsmClientStartDisConnect failed, ret=%{public}d", ret);
+    }
 }
 
 /* 单设备合作集服务连接完成,run in cdsm thread */
@@ -271,17 +360,14 @@ void CdsmService::ProcessDefaultEvent(const CdsmMessage &event, CdsmClientState 
         return;
     }
 
-    auto clientProc = [toState](std::string addr, std::shared_ptr<CdsmClient> clientInstance) -> void {
-        clientInstance->CdsmClientUpdateState(toState);
-    };
-
-    bool isClientExisted = cdsmClients_.GetValueAndOpt(event.dev_, clientProc);
-    if (!isClientExisted) {
+    std::shared_ptr<CdsmClient> clientInstance;
+    if (!cdsmClients_.GetValue(event.dev_, clientInstance) || clientInstance == nullptr) {
         HILOGE("[cdsm service]:client=%{public}s node not existed,update connect state fail,newState:%{public}d.",
             GetEncryptAddr(event.dev_).c_str(), toState);
         return;
     }
-    HILOGD("[cdsm service]:update client state to:%{public}d", toState);
+    clientInstance->CdsmClientUpdateState(toState);
+    HILOGI("[cdsm service]:update client state to:%{public}d", toState);
 }
 
 /************ 服务状态处理入口 ***************/
@@ -338,22 +424,22 @@ bool CdsmService::CdsmCheckIsCooperationDevice(const RawAddress &devAddr)
     return isCooperationAddr;
 }
 
-/* 是否私有合作集设备（true:是任意私有合作集匹配） */
-bool CdsmService::CdsmCheckIsPrivateCooperationDevice(const RawAddress &devAddr)
+/* 是否厂商合作集设备（true:是任意厂商合作集匹配） */
+bool CdsmService::CdsmCheckIsVendorCooperationDevice(const RawAddress &devAddr)
 {
-    bool isPrivateCooperationAddr = false;
+    bool isVendorCooperationAddr = false;
     std::string devAddrStr = devAddr.GetAddress();
 
     cdsmList_.Find(
-        [devAddrStr, &isPrivateCooperationAddr](const uint32_t cdsmGrpId, std::shared_ptr<CdsmInfo> cdsmData) -> bool {
-            if (cdsmData->CdsmIsGroupMember(devAddrStr) && cdsmData->isPrivateTws_) {
-                isPrivateCooperationAddr = true;
+        [devAddrStr, &isVendorCooperationAddr](const uint32_t cdsmGrpId, std::shared_ptr<CdsmInfo> cdsmData) -> bool {
+            if (cdsmData->CdsmIsGroupMember(devAddrStr) && cdsmData->isVendorTws_) {
+                isVendorCooperationAddr = true;
                 return true;
             }
             return false;
         });
 
-    return isPrivateCooperationAddr;
+    return isVendorCooperationAddr;
 }
 
 /* 是否是成员地址（true:除report addr外的成员地址，任意合作集匹配） */
@@ -586,7 +672,7 @@ void CdsmService::SetPeerDeviceTypeToControllerInner(const CdsmCallBackData &dat
             break;
         }
     }
-    NL_CHECK_RETURN(!isVendor, "[cdsm Serice]private device has set device type to controller");
+    NL_CHECK_RETURN(!isVendor, "[Cdsm Service]vendor device has set device type to controller");
     // 后续仅处理非vendor设备
     for (const auto &memInfo : dataBlock.memberInfo) {
         if (memInfo.memberAddr != reportAddr) { // report地址，已经在建联的时候设置过了；这里只处理非report地址
@@ -611,15 +697,12 @@ void CdsmService::CdsmServiceCallBackDataProc(CdsmCallBackData dataBlock)
     switch (dataBlock.event) {
         case CDSM_EVENT_CONNECT: { /* 合作集连接完成 */
             event.whatM = CDSM_SERVICE_CONNECT_CMPL_EVT;
-            CdsmServiceCreateNewCdsm(dataBlock);
+            CdsmConnectedProc(dataBlock);
             break;
         }
         case CDSM_EVENT_DISCONNECT: { /* 合作集断连完成 */
             event.whatM = CDSM_SERVICE_DISCONNECT_CMPL_EVT ;
-            auto updateState = [&event](const uint32_t cdsmGrpId, std::shared_ptr<CdsmInfo> cdsmData) {
-                cdsmData->CdsmUpdateDevState(event.dev_, static_cast<uint8_t>(CdsmConnectState::DISCONNECTED));
-            };
-            cdsmList_.GetValueAndOpt(event.cdsmGrpId_, updateState);
+            CdsmDisconnectedProc(dataBlock);
             break;
         }
         default:
@@ -653,11 +736,39 @@ void CdsmService::CdsmStackProfileCallback(NLSTK_CdsmEvent_S *eventMsg)
     }
 
     DoInCdsmThread([dataBlock]() {
-            CdsmService *cdsmInstance = CdsmService::GetService();
-            if (cdsmInstance != nullptr) {
-                cdsmInstance->CdsmServiceCallBackDataProc(dataBlock);
-            }
-        });
+        CdsmService *cdsmInstance = CdsmService::GetService();
+        if (cdsmInstance != nullptr) {
+            cdsmInstance->CdsmServiceCallBackDataProc(dataBlock);
+        }
+    });
+}
+
+NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
+{
+    ProfileASC *ascService = static_cast<ProfileASC *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
+    bool isCalling = false;
+    if (ascService != nullptr) {
+        isCalling = ascService->IsCalling();
+    }
+    const bool needChangeCdsmAdvInterval = COMMON_IsNeedChangeCdsmAdvInterval();
+    const auto mode = (isCalling && needChangeCdsmAdvInterval) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
+    HILOGI("[Cdsm Service]invite interval policy, isCalling:%{public}d, needChangeCdsmAdvInterval:%{public}d, "
+        "mode:%{public}d", isCalling, needChangeCdsmAdvInterval, mode);
+    return mode;
+}
+
+void CdsmService::NotifyCallStateChange()
+{
+    DoInCdsmThread([this]() {
+        // 服务未启用或正在关闭时不提交改频；启用后按 ASC 当前状态重新查询。
+        if (!isStarted_.load() || isShuttingDown_.load()) {
+            return;
+        }
+        const auto mode = GetInviteAdvMode();
+        HILOGI("[Cdsm Service]request invite interval change, mode:%{public}d", mode);
+        NLSTK_CdsmChangeInviteAdvInterval(mode);
+    });
 }
 
 void CdsmService::ConnectCdsmInterface(const RawAddress &device)
@@ -763,7 +874,7 @@ void CdsmService::UpdateCdsmMemberProfileConnectState(const RawAddress &device, 
         }
         if (profileState == SleConnectState::CONNECTED || profileState == SleConnectState::DISCONNECTED) {
             // 状态更新，触发回调
-           HandleCdsmClientCallbackTask(device);
+            HandleCdsmClientCallbackTask(device);
         }
     });
 }
@@ -889,6 +1000,7 @@ void CdsmService::CdsmDeleteGroupInner(const RawAddress &devAddr)
     /* 清理客户端的实例 */
     auto delAllClient = [this](uint32_t grpId, std::shared_ptr<CdsmInfo> cdsmData) -> void {
         auto delSingleClient = [this](const std::string clientAddr, uint8_t &state) -> void {
+            HILOGI("[Cdsm Service]erase cdsm client %{public}s", GetEncryptAddr(clientAddr).c_str());
             cdsmClients_.Erase(clientAddr);
         };
         cdsmData->memberList_.Iterate(delSingleClient);
@@ -916,48 +1028,42 @@ void CdsmService::CdsmDeleteGroup(const RawAddress &devAddr)
     return promise.get_future().get();
 }
 
-/* 停止邀请广播（正常场景）
- * @param devAddr 合作集中任意设备地址
- * @param isForceStop，是否强制停
- *        true:任意设备profile连接异常时停止邀请广播
- *        false:正常连接上后，主动停止邀请广播
- */
-void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr, bool isForceStop)
+/* 停止整个合作集的邀请广播，允许使用任意成员地址。 */
+void CdsmService::CdsmStopInviteAdv(const RawAddress &devAddr)
 {
-    DoInCdsmThread([this, devAddr, isForceStop]() {
-        /* 如果不是强制停止邀请广播，需要在合作集ACB连接完成后停 */
-        if (!isForceStop && !CdsmCheckIsCooperationMember(devAddr)) {
-            HILOGW("[cdsm service]:stop cdsm invite adv abort,not member addr:%{public}s",
-                GetEncryptAddr(devAddr.GetAddress()).c_str());
-            return;
-        }
-
-        RawAddress reportAddr;
-        if (!CdsmGetReportAddr(devAddr, reportAddr)) {
-            HILOGE("[cdsm service]:stop cdsm invite adv fail,get report addr fail,member:%{public}s",
-                GetEncryptAddr(devAddr.GetAddress()).c_str());
-            return;
-        }
-
-        /* 停止合作集的邀请广播 */
-        auto stopInviteAdv = [](std::string addr, std::shared_ptr<CdsmClient> clientInstance) -> void {
-            clientInstance->CdsmStopInviteAdv();
-        };
-        if (!cdsmClients_.GetValueAndOpt(reportAddr.GetAddress(), stopInviteAdv)) {
-            HILOGW("[cdsm service]:stop invite adv abort,not cdsm:%{public}s",
-                GetEncryptAddr(reportAddr.GetAddress()).c_str());
-        }
+    DoInCdsmThread([this, devAddr]() {
+        ProcessInviteAdvRequest(devAddr, InviteAdvRequestType::STOP);
     });
 }
 
-std::shared_ptr<CdsmInfo> CdsmService::CreateNewCdsmGroupInfoInner(RawAddress reportAddr, uint32_t cdsmGrpId,
-    std::vector<CdsmCallBackDataMemInfo> members, bool isPrivateTws)
+void CdsmService::ProcessInviteAdvRequest(const RawAddress &devAddr, InviteAdvRequestType requestType)
 {
-    HILOGI("[Cdsm Service]device: %{public}s, isPrivateTws: %{public}d",
-        GetEncryptAddr(reportAddr.GetAddress()).c_str(), isPrivateTws);
+    const bool isStart = requestType == InviteAdvRequestType::START;
+    HILOGI("[Cdsm Service]invite adv request, device:%{public}s, start:%{public}d",
+        GetEncryptAddr(devAddr.GetAddress()).c_str(), isStart);
+    uint32_t gid = CDSM_SERVICE_INVALID_GROUP_ID;
+    NL_CHECK_RETURN(CdsmGetGroupId(gid, devAddr.GetAddress()), "[Cdsm Service]not a cdsm member");
+    std::shared_ptr<CdsmInfo> info;
+    NL_CHECK_RETURN(cdsmList_.GetValue(gid, info) && info != nullptr, "[Cdsm Service]group missing");
+    std::shared_ptr<CdsmClient> client;
+    NL_CHECK_RETURN(cdsmClients_.GetValue(devAddr.GetAddress(), client) && client != nullptr,
+        "[Cdsm Service]client missing");
+    if (isStart) {
+        const auto mode = GetInviteAdvMode();
+        client->CdsmStartInviteAdv(mode);
+    } else {
+        client->CdsmStopInviteAdv();
+    }
+}
+
+std::shared_ptr<CdsmInfo> CdsmService::CreateNewCdsmGroupInfoInner(RawAddress reportAddr, uint32_t cdsmGrpId,
+    std::vector<CdsmCallBackDataMemInfo> members, bool isVendorTws)
+{
+    HILOGI("[Cdsm Service]device: %{public}s, isVendorTws: %{public}d",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str(), isVendorTws);
     std::shared_ptr<CdsmInfo> cdsmDataPtr = std::make_shared<CdsmInfo>(cdsmGrpId, reportAddr.GetAddress());
     cdsmDataPtr->memberCnt_ = members.size();
-    cdsmDataPtr->isPrivateTws_ = isPrivateTws;
+    cdsmDataPtr->isVendorTws_ = isVendorTws;
     for (auto memInfo : members) {
         cdsmDataPtr->CdsmAddMemberInfo(memInfo.memberAddr.GetAddress(), memInfo.memberState);
         /* Dft存储reportAddr */
@@ -968,7 +1074,7 @@ std::shared_ptr<CdsmInfo> CdsmService::CreateNewCdsmGroupInfoInner(RawAddress re
 }
 
 uint32_t CdsmService::CdsmCreateGroupInner(const RawAddress& reportAddr, const std::vector<RawAddress>& devAddrList,
-    bool isPrivateTws)
+    bool isVendorTws)
 {
     HILOGI("[Cdsm Service]device: %{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
     uint32_t cdsmGrpId = CDSM_SERVICE_INVALID_GROUP_ID;
@@ -994,7 +1100,7 @@ uint32_t CdsmService::CdsmCreateGroupInner(const RawAddress& reportAddr, const s
         members.push_back(memInfo);
     }
     std::shared_ptr<CdsmInfo> cdsmDataPtr =
-        CreateNewCdsmGroupInfoInner(reportAddr, cdsmGrpId, members, isPrivateTws);
+        CreateNewCdsmGroupInfoInner(reportAddr, cdsmGrpId, members, isVendorTws);
     if (cdsmDataPtr == nullptr) {
         HILOGE("[Cdsm Service]alloc new cdsm data failed");
         return cdsmGrpId;
@@ -1009,12 +1115,12 @@ uint32_t CdsmService::CdsmCreateGroupInner(const RawAddress& reportAddr, const s
 
 /* 创建合作集 */
 uint32_t CdsmService::CdsmCreateGroup(const RawAddress &reportAddr, const std::vector<RawAddress> &devAddrList,
-    bool isPrivateTws)
+    bool isVendorTws)
 {
     HILOGI("[Cdsm Service]device: %{public}s", GetEncryptAddr(reportAddr.GetAddress()).c_str());
     std::promise<int> promise;
-    DoInCdsmThread([this, &promise, reportAddr, devAddrList, isPrivateTws]() {
-        uint32_t cdsmGrpId = CdsmCreateGroupInner(reportAddr, devAddrList, isPrivateTws);
+    DoInCdsmThread([this, &promise, reportAddr, devAddrList, isVendorTws]() {
+        uint32_t cdsmGrpId = CdsmCreateGroupInner(reportAddr, devAddrList, isVendorTws);
         promise.set_value(cdsmGrpId);
     });
     return promise.get_future().get();
@@ -1056,10 +1162,10 @@ bool CdsmService::CdsmReplaceOldReportAddr(const RawAddress &oldReportAddr, cons
     if (isReplace) {
         std::vector<std::string> cdsmAddrList = {};
         if (SleConfig::GetInstance().GetCdsmMemberList(oldReportAddr.GetAddress(), cdsmAddrList)) {
-            bool isPrivate = SleConfig::GetInstance().GetCdsmIsPrivateDevice(oldReportAddr.GetAddress());
+            bool isVendor = SleConfig::GetInstance().GetCdsmIsVendorDevice(oldReportAddr.GetAddress());
             SleConfig::GetInstance().RemoveCdsmGroup(oldReportAddr.GetAddress());
 
-            SleConfig::GetInstance().SetCdsmIsPrivateDevice(newReportAddr.GetAddress(), isPrivate);
+            SleConfig::GetInstance().SetCdsmIsVendorDevice(newReportAddr.GetAddress(), isVendor);
             SleConfig::GetInstance().SetCdsmMemberList(newReportAddr.GetAddress(), cdsmAddrList);
             SleConfig::GetInstance().Save();
         }
@@ -1157,7 +1263,7 @@ void CdsmService::CdsmRecoverFromConf()
         }
         CdsmRecoverStackData(cdsmGrpId, memberList);
 
-        bool isPrivateTws = SleConfig::GetInstance().GetCdsmIsPrivateDevice(reportAddr);
+        bool isVendorTws = SleConfig::GetInstance().GetCdsmIsVendorDevice(reportAddr);
         std::vector<CdsmCallBackDataMemInfo> members;
         for (auto memberAddr : memberList) {
             CdsmCallBackDataMemInfo memInfo;
@@ -1165,7 +1271,7 @@ void CdsmService::CdsmRecoverFromConf()
             memInfo.memberState = CDSM_STACK_CLIENT_DISCONNECTED;
             members.push_back(memInfo);
         }
-        CreateNewCdsmGroupInfoInner(cdsmAddr, cdsmGrpId, members, isPrivateTws);
+        CreateNewCdsmGroupInfoInner(cdsmAddr, cdsmGrpId, members, isVendorTws);
         cdsmValidCnt++;
     }
 

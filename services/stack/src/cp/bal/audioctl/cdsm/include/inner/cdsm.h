@@ -28,7 +28,7 @@ void CdsmDeInit(void);
 
 void CdsmDisable(void);
 
-void CdsmRegisterEventCbk(NLSTK_CdsmEventCbk func);
+void CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks);
 
 NLSTK_CdsmEventCbk CdsmGetEventCbk(void);
 

@@ -6750,8 +6750,14 @@ void ASCService::ChangeIsoParamForColAudioIfNeed()
 
 void ASCService::SetIsCallingFlag(bool isCalling)
 {
-    HILOGI("[ASCService]SetIsCallingFlag in %{public}d", isCalling);
+    if (isCalling_ == isCalling) {
+        return;
+    }
+    HILOGI("[ASCService]call state changed: %{public}d -> %{public}d", isCalling_.load(), isCalling);
     isCalling_ = isCalling;
+    CdsmService *cdsmService = CdsmService::GetService();
+    NL_CHECK_RETURN(cdsmService != nullptr, "[ASCService]cdsmService is null");
+    cdsmService->NotifyCallStateChange();
 }
 
 bool ASCService::GetIsCallingFlag()

@@ -47,6 +47,16 @@ typedef struct {
 
 typedef void (*NLSTK_CdsmEventCbk)(NLSTK_CdsmEvent_S *event);
 
+typedef enum {
+    CDSM_ADV_MODE_DEFAULT = 0,
+    CDSM_ADV_MODE_LONG,
+} NLSTK_CdsmAdvMode_E;
+
+/* CDSM Profile连接状态回调；置NULL可注销。 */
+typedef struct {
+    NLSTK_CdsmEventCbk eventCbk;
+} NLSTK_CdsmCallbacks_S;
+
 #ifdef __cplusplus
 }
 #endif

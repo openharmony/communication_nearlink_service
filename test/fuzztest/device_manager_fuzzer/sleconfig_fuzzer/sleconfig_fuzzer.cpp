@@ -130,8 +130,8 @@ void FuzzSleConfigCdsmInfo(const uint8_t *data, size_t size)
     config.SetCdsmMemberList(addr, addrList);
     std::vector<std::string> resultAddrList;
     config.GetCdsmMemberList(addr, resultAddrList);
-    config.SetCdsmIsPrivateDevice(addr, isPrivate);
-    config.GetCdsmIsPrivateDevice(addr);
+    config.SetCdsmIsVendorDevice(addr, isPrivate);
+    config.GetCdsmIsVendorDevice(addr);
     config.GetAllCdsmReportList();
     config.RemoveCdsmGroup(addr);
 }
@@ -282,7 +282,8 @@ extern "C" int LLVMFuzzerInitialize(int *argc, char ***argv)
     (void)argc;
     (void)argv;
     std::filesystem::create_directories(OHOS::Nearlink::SLE_CONFIG_DIR);
-    OHOS::Nearlink::AdapterDeviceConfig *cfg = static_cast<OHOS::Nearlink::AdapterDeviceConfig *>(OHOS::Nearlink::AdapterDeviceConfig::GetInstance());
+    OHOS::Nearlink::AdapterDeviceConfig *cfg =
+        static_cast<OHOS::Nearlink::AdapterDeviceConfig *>(OHOS::Nearlink::AdapterDeviceConfig::GetInstance());
     cfg->pimpl->filePath_ = OHOS::Nearlink::SLE_CONFIG_DIR + cfg->pimpl->fileName_;
     return 0;
 }

@@ -84,3 +84,15 @@ bool COMMON_IsSupportCustomInterval(const SLE_Addr_S *addr, uint16_t *customInte
 
     return funcList->isSupportCustomInterval(addr, customInterval);
 }
+
+bool COMMON_IsNeedChangeCdsmAdvInterval(void)
+{
+    COMMON_ExtFuncList *funcList = COMMON_GetExtFuncList();
+    if (funcList == NULL || funcList->isNeedChangeCdsmAdvInterval == NULL) {
+        ADAPTER_LOGW("get func isNeedChangeCdsmAdvInterval failed");
+        // Preserve the previous call-mode fallback when the extension policy is unavailable.
+        return true;
+    }
+
+    return funcList->isNeedChangeCdsmAdvInterval();
+}

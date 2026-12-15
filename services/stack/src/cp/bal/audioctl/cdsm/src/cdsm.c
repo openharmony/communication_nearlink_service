@@ -13,11 +13,12 @@
  * limitations under the License.
  */
 #include "cdsm.h"
+#include "cpfwk_log.h"
 #include "cdsm_tbl.h"
 #include "cdsm_control.h"
 #include "nlstk_public_define.h"
 
-NLSTK_CdsmEventCbk g_EventCbk = NULL;
+static NLSTK_CdsmCallbacks_S g_eventCallbacks;
 
 uint32_t CdsmInit(void)
 {
@@ -28,6 +29,7 @@ uint32_t CdsmInit(void)
 void CdsmDeInit(void)
 {
     CdsmSetDeInit();
+    g_eventCallbacks = (NLSTK_CdsmCallbacks_S){0};
 }
 
 void CdsmDisable(void)
@@ -35,12 +37,13 @@ void CdsmDisable(void)
     CdsmClearSet();
 }
 
-void CdsmRegisterEventCbk(NLSTK_CdsmEventCbk func)
+void CdsmRegisterCallbacks(const NLSTK_CdsmCallbacks_S *callbacks)
 {
-    g_EventCbk = func;
+    CP_CHECK_LOG_RETURN_VOID(callbacks != NULL, "[CDSM] callbacks is null");
+    g_eventCallbacks = *callbacks;
 }
 
 NLSTK_CdsmEventCbk CdsmGetEventCbk(void)
 {
-    return g_EventCbk;
+    return g_eventCallbacks.eventCbk;
 }

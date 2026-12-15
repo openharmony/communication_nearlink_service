@@ -12,18 +12,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <map>
 #include <memory>
 
-#include "sle_uuid.h"
-#include "SleInterfaceAdapter.h"
-#include "SleInterfaceManager.h"
-#include "SleServiceFfrtLog.h"
-#include "ThreadUtil.h"
-#include "nlstk_public_define.h"
-#include "CdsmMessage.h"
-#include "CdsmService.h"
 #include "CdsmClient.h"
+#include "SleServiceFfrtLog.h"
+#include "nlstk_public_define.h"
+#include "CdsmService.h"
+#include "cdsm_api.h"
 #include "nearlink_system_config.h"
 
 namespace OHOS {
@@ -32,7 +27,7 @@ std::shared_ptr<CdsmClient> CdsmClient::CreateCdsmClient(const std::string &addr
 {
     bool isAudioSupported = NearlinkSystemConfig::IsAudioSupported();
     if (!isAudioSupported) {
-        HILOGW("[Cdsm Service]:not support sle audio.");
+        HILOGW("[Cdsm Client]not support sle audio.");
         return nullptr;
     }
 
@@ -61,7 +56,7 @@ bool CdsmClient::CdsmClientStartDisconnect()
 
 void CdsmClient::CdsmClientUpdateState(CdsmClientState toState)
 {
-    HILOGI("Cdsm client state change,addr:%{public}s,state:%{public}u --> %{public}u",
+    HILOGI("[Cdsm Client]Cdsm client state change,addr:%{public}s,state:%{public}u --> %{public}u",
         GetEncryptAddr(address_).c_str(), CdsmClientGetState(), toState);
 
     if (CdsmClientGetState() == toState) {
@@ -71,41 +66,29 @@ void CdsmClient::CdsmClientUpdateState(CdsmClientState toState)
     /* 调用服务接口上报每个设备的状态 */
     RawAddress device(address_);
     CdsmService *cdsmService = CdsmService::GetService();
-    if (cdsmService == nullptr) {
-        HILOGE("Cdsm Client state change fail,service instance invalid.");
-        return;
-    }
+    NL_CHECK_RETURN(cdsmService, "[Cdsm Client]cdsmService is nullptr");
 
     cdsmService->NotifyStateChanged(device, toState, CdsmClientGetState());
     CdsmClientSetState(toState);
+}
 
-    if (cdsmService->CdsmCheckIsPrivateCooperationDevice(device)) {
-        HILOGD("[Cdsm Client]:dont start cdsm invition adv for private tws.");
-        return;
-    }
-    /* 主耳连接成功，启动邀请广播（公版方案） */
-    if (toState == CdsmClientState::CDSM_STATE_CONNECTED &&
-        cdsmService->CdsmCheckIsCooperationReport(device)) {
-        SLE_Addr_S reportAddr = {};
-        device.ConvertToUint8(reportAddr.addr, SLE_ADDR_LEN);
-        NLSTK_CdsmStartAdv(&reportAddr);
-        HILOGI("[Cdsm Client]:start cdsm invition adv.");
-    }
+void CdsmClient::CdsmStartInviteAdv(NLSTK_CdsmAdvMode_E mode)
+{
+    HILOGI("[Cdsm Client]start invitation adv, addr:%{public}s, mode:%{public}d",
+        GetEncryptAddr(address_).c_str(), mode);
+    RawAddress device(address_);
+    SLE_Addr_S memberAddr = {};
+    device.ConvertToUint8(memberAddr.addr, SLE_ADDR_LEN);
+    NLSTK_CdsmStartAdv(&memberAddr, mode);
 }
 
 void CdsmClient::CdsmStopInviteAdv()
 {
+    HILOGI("[Cdsm Client]stop invitation adv, addr:%{public}s", GetEncryptAddr(address_).c_str());
     RawAddress device(address_);
-    CdsmService *cdsmService = CdsmService::GetService();
-    if (cdsmService != nullptr && cdsmService->CdsmCheckIsPrivateCooperationDevice(device)) {
-        HILOGD("[Cdsm Client]:dont stop cdsm invition adv for private tws.");
-        return;
-    }
-
-    SLE_Addr_S reportAddr = {};
-    device.ConvertToUint8(reportAddr.addr, SLE_ADDR_LEN);
-    NLSTK_CdsmStopAdv(&reportAddr);
-    HILOGI("[Cdsm Client]:stop cdsm invition adv,addr:%{public}s.", GetEncryptAddr(address_).c_str());
+    SLE_Addr_S memberAddr = {};
+    device.ConvertToUint8(memberAddr.addr, SLE_ADDR_LEN);
+    NLSTK_CdsmStopAdv(&memberAddr);
 }
 
 void CdsmClient::CdsmClientSetState(CdsmClientState newState)
