@@ -410,13 +410,14 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
         int pairState = SleRemoteDeviceAdapter::GetInstance()->GetPairState(delDev);
         if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRING) &&
             pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
-            sleAdapter->RemovePair(delDev);
-            HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d",
-                GET_ENCRYPT_ADDR(delDev), pairState);
+            bool removeRet = sleAdapter->RemovePair(delDev);
+            HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d result : %{public}d",
+                GET_ENCRYPT_ADDR(delDev), pairState, static_cast<int>(removeRet));
             NearlinkDftUe::GetInstance().WriteAudioSourceDeviceUe(delDev, delDev, CLOUD_PAIR, DELETE_DEVICE);
             // 删除按映射后的地址执行，删除回调按该地址反查不到旧记录时(协议栈后续新增的成员不会同步到缓存成员表)，
-            // 旧地址对应的缓存记录不会被回调清理，按旧地址补一次清理
-            if (delDev != cachedDev && GetReportAddr(delDev) != cachedDev && !IsInRepairing(cachedDev)) {
+            // 或删除配对失败、回调不会触发时，旧地址对应的缓存记录都不会被回调清理，按旧地址补一次清理
+            if (delDev != cachedDev && (!removeRet || GetReportAddr(delDev) != cachedDev) &&
+                !IsInRepairing(cachedDev)) {
                 HILOGI("[CLOUD PAIR] remove stale cache record %{public}s, current reportAddr : %{public}s",
                     GET_ENCRYPT_ADDR(cachedDev), GET_ENCRYPT_ADDR(delDev));
                 cloudDevicesMap_.Erase(delReportAddr);
