@@ -1056,7 +1056,7 @@ HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest040, TestSize.Level1)
 
 /**
  * @tc.name: SleCloudPairServiceTest041
- * @tc.desc: 映射后的新地址仍在旧记录成员表内, 由删除回调清理旧记录, 不做额外清理
+ * @tc.desc: 映射后的新地址仍在旧记录成员表内, 同样按旧地址直接清理旧记录
  * @tc.type: FUNC
  */
 HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest041, TestSize.Level1)
@@ -1089,53 +1089,10 @@ HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest041, TestSize.Level1)
     std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
     ASSERT_EQ(removePairAddrs.size(), 1);
     EXPECT_EQ(removePairAddrs[0], DEVICE_SLE_NEW_REPORT_ADDR);
-    // 新地址可反查出旧记录, 旧记录交由删除回调清理, 这里不额外清理
-    EXPECT_EQ(SleCloudPairService::GetInstance().cloudDevicesMap_.Size(), 1);
+    // 新旧地址同属一个cdsm合作集, RemovePair 会一起删除, 旧记录按旧地址直接清理
+    EXPECT_EQ(SleCloudPairService::GetInstance().cloudDevicesMap_.Size(), 0);
     CdsmService::GetService()->cdsmList_.Clear();
     HILOGI("SleCloudPairServiceTest041 end");
-}
-
-/**
- * @tc.name: SleCloudPairServiceTest042
- * @tc.desc: 删除配对失败时删除回调不会触发, 仍按旧地址清理旧缓存记录
- * @tc.type: FUNC
- */
-HWTEST_F(SleCloudPairServiceTest, SleCloudPairServiceTest042, TestSize.Level1)
-{
-    HILOGI("SleCloudPairServiceTest042 start");
-    ClearMockRemovePairAddrList();
-    CdsmService::GetService()->cdsmList_.Clear();
-    SetMockRemovePairResult(false);
-
-    // 缓存记录成员表同时包含缓存地址与新地址
-    NearlinkCloudPairDevice dev;
-    dev.SetBtAddr(DEVICE_BT_ADDR);
-    dev.SetDeviceName(DEVICE_NAME);
-    dev.SetToken(DEVICE_TOKEN);
-    dev.SetReportAddr(DEVICE_SLE_REPORT_ADDR);
-    dev.SetMembersAddr({DEVICE_SLE_REPORT_ADDR, DEVICE_SLE_NEW_REPORT_ADDR});
-    dev.SetModel(DEVICE_MODEL);
-    dev.SetSubModelId(DEVICE_SUBMODEL_ID);
-    dev.SetDeviceIconId(DEVICE_ICON_ID);
-    std::vector<NearlinkCloudPairDevice> cloudDeviceInfos = {dev};
-    SleCloudPairService::GetInstance().UpdateCloudDeviceInfoList(cloudDeviceInfos);
-    EXPECT_EQ(SleCloudPairService::GetInstance().cloudDevicesMap_.Size(), 1);
-
-    // 合作集 report 切换到新地址
-    std::vector<RawAddress> members = {RawAddress(DEVICE_SLE_REPORT_ADDR)};
-    CdsmService::GetService()->CdsmCreateGroup(RawAddress(DEVICE_SLE_NEW_REPORT_ADDR), members, true);
-
-    std::vector<NearlinkCloudPairDevice> emptyList = {};
-    SleCloudPairService::GetInstance().UpdateCloudDeviceInfoList(emptyList);
-
-    std::vector<std::string> removePairAddrs = GetMockRemovePairAddrList();
-    ASSERT_EQ(removePairAddrs.size(), 1);
-    EXPECT_EQ(removePairAddrs[0], DEVICE_SLE_NEW_REPORT_ADDR);
-    // 删除配对失败, 删除回调不会触发, 旧记录仍按旧地址清理
-    EXPECT_EQ(SleCloudPairService::GetInstance().cloudDevicesMap_.Size(), 0);
-    ResetMockRemovePairResult();
-    CdsmService::GetService()->cdsmList_.Clear();
-    HILOGI("SleCloudPairServiceTest042 end");
 }
 
 } // namespace TEST

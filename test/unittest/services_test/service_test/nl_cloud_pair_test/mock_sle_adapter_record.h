@@ -25,9 +25,6 @@ namespace TEST {
 // 记录 mock 的 SleAdapter::RemovePair 实际入参, 供用例断言删除目标地址
 std::vector<std::string> GetMockRemovePairAddrList();
 void ClearMockRemovePairAddrList();
-// 设置 mock 的 SleAdapter::RemovePair 返回值, 供用例覆盖删除配对失败场景
-void SetMockRemovePairResult(bool result);
-void ResetMockRemovePairResult();
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

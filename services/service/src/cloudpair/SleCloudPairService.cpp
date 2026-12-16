@@ -410,14 +410,13 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
         int pairState = SleRemoteDeviceAdapter::GetInstance()->GetPairState(delDev);
         if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRING) &&
             pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
-            bool removeRet = sleAdapter->RemovePair(delDev);
-            HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d result : %{public}d",
-                GET_ENCRYPT_ADDR(delDev), pairState, static_cast<int>(removeRet));
+            sleAdapter->RemovePair(delDev);
+            HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d",
+                GET_ENCRYPT_ADDR(delDev), pairState);
             NearlinkDftUe::GetInstance().WriteAudioSourceDeviceUe(delDev, delDev, CLOUD_PAIR, DELETE_DEVICE);
-            // 删除按映射后的地址执行，删除回调按该地址反查不到旧记录时(协议栈后续新增的成员不会同步到缓存成员表)，
-            // 或删除配对失败、回调不会触发时，旧地址对应的缓存记录都不会被回调清理，按旧地址补一次清理
-            if (delDev != cachedDev && (!removeRet || GetReportAddr(delDev) != cachedDev) &&
-                !IsInRepairing(cachedDev)) {
+            // RemovePair 删除的是cdsm合作集内的双耳配对记录, 新旧report地址同属一个合作集, 会随合作集一起删除,
+            // 因此映射换址后按旧地址同步清理缓存记录, 不依赖删除回调, 也不依赖成员表是否已刷新
+            if (delDev != cachedDev && !IsInRepairing(cachedDev)) {
                 HILOGI("[CLOUD PAIR] remove stale cache record %{public}s, current reportAddr : %{public}s",
                     GET_ENCRYPT_ADDR(cachedDev), GET_ENCRYPT_ADDR(delDev));
                 cloudDevicesMap_.Erase(delReportAddr);

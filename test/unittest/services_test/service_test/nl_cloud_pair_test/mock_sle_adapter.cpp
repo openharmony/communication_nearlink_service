@@ -28,7 +28,6 @@ namespace Nearlink {
 namespace {
 static SleAdapter *g_sleAdapterImpl = nullptr;
 std::vector<std::string> g_removePairAddrList;
-bool g_removePairResult = true;
 }
 
 struct SleAdapter::impl {
@@ -311,7 +310,7 @@ bool SleAdapter::RemovePair(const RawAddress &device)
     g_removePairAddrList.push_back(device.GetAddress());
     HILOGI("[SleAdapter Mocker]:addr:%{public}s call RemovePair",
         GetEncryptAddr(device.GetAddress()).c_str());
-    return g_removePairResult;
+    return true;
 }
 
 bool SleAdapter::RemoveAllPairs()
@@ -523,15 +522,6 @@ void ClearMockRemovePairAddrList()
     g_removePairAddrList.clear();
 }
 
-void SetMockRemovePairResult(bool result)
-{
-    g_removePairResult = result;
-}
-
-void ResetMockRemovePairResult()
-{
-    g_removePairResult = true;
-}
 } // namespace TEST
 
 } // namespace Nearlink
