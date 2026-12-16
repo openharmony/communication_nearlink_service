@@ -600,6 +600,7 @@ TEST_F(UT_CM_ICB_TEST, CM_IOGParamUpdateErrorCbk)
     evt->connHandle = 0xFFFF;
     evt->lcid = 0xFFFF;
     retParam.cmdOpcode = DLI_CMD_ERROR_EVT;
+    retParam.size = sizeof(DLI_CommandErrorStru);
     retParam.eventParameter = evt;
     param.type = CM_IOB;
     param.id = 1;
@@ -620,6 +621,7 @@ TEST_F(UT_CM_ICB_TEST, CM_IMGParamUpdateErrorCbk)
     evt->connHandle = 0xFFFF;
     evt->lcid = 0xFFFF;
     retParam.cmdOpcode = DLI_CMD_ERROR_EVT;
+    retParam.size = sizeof(DLI_CommandErrorStru);
     retParam.eventParameter = evt;
     param.type = CM_IMB;
     param.id = 1;

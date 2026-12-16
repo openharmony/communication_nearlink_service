@@ -149,13 +149,19 @@ HWTEST_F(SleServiceDataTest, AdvertiserServiceDataByUuidType001, TestSize.Level1
 {
     SleAdvertiserDataImpl advertiser;
     const std::string body = "AB";
+    /* 必须使用不带 NearLink BASE_UUID 前缀的 UUID，才会走 128 位组装分支；
+       SLE_UUID_DIS/SLE_UUID_HILINK 的前 14 字节命中 BASE_UUID，会被压成 16 位。 */
+    const std::string uuid128ServiceData = "12345678-1234-5678-9ABC-DEF012345678";
+    const std::string uuid128ServiceUuid = "87654321-4321-8765-CBA9-876543210FED";
 
     advertiser.AddServiceData(Uuid::ConvertFrom16Bits(0x0605), body);
-    advertiser.AddServiceData(Uuid::ConvertFromString(SLE_UUID_DIS), body);
+    advertiser.AddServiceData(Uuid::ConvertFromString(uuid128ServiceData), body);
     advertiser.AddServiceUuid(Uuid::ConvertFrom16Bits(0x0606));
-    advertiser.AddServiceUuid(Uuid::ConvertFromString(SLE_UUID_HILINK));
+    advertiser.AddServiceUuid(Uuid::ConvertFromString(uuid128ServiceUuid));
     const std::string payload = advertiser.GetPayload();
 
+    /* 6 + 20 + 4 + 18 = 48 字节，先定界再按下标取值，避免越界读 */
+    ASSERT_EQ(payload.size(), 48U);
     /* 每段结构为 [类型][长度][取值]，四段依次校验类型与长度字节 */
     EXPECT_EQ(payload[0], static_cast<char>(SLE_ADV_DATA_TYPE_SERVICE_DATA_16BIT_UUID));
     EXPECT_EQ(payload[1], static_cast<char>(body.size() + 2));
@@ -230,18 +236,18 @@ HWTEST_F(SleServiceDataTest, ParseDisServiceData001, TestSize.Level1)
     std::string payload;
     /* 设备名 TLV */
     AppendTv(payload, SLE_DEVIE_INFO_LOCAL_NAME, std::string("\x05phone", 6));
-    /* 外观长度错配（合法为4字节）：该TLV跳过，不影响后续解析 */
-    AppendTv(payload, SLE_DEVIE_INFO_APPEARANCE, std::string("\x03\x01\x02\x03", 4));
+    /* 外观长度错配（合法为3字节）：该TLV跳过，不影响后续解析 */
+    AppendTv(payload, SLE_DEVIE_INFO_APPEARANCE, std::string("\x04\x01\x02\x03\x04", 5));
     device.SetServiceDataUUID(Uuid::ConvertFromString(SLE_UUID_DIS), payload);
     device.ParseSleServiceData();
     EXPECT_EQ(device.GetName(), "phone");
     /* 外观长度错配被跳过，外观保持未设置的无效值 */
     EXPECT_EQ(device.GetAppearance(), SLE_INVALID_APPEARANCE);
 
-    /* 外观长度正确：按小端四字节读入 */
+    /* 外观长度正确：按小端三字节读入 */
     SlePeripheralDevice appearanceDev;
     std::string appearancePayload;
-    AppendTv(appearancePayload, SLE_DEVIE_INFO_APPEARANCE, std::string("\x04\x40\x09\x00\x00", 5));
+    AppendTv(appearancePayload, SLE_DEVIE_INFO_APPEARANCE, std::string("\x03\x40\x09\x00", 4));
     appearanceDev.SetServiceDataUUID(Uuid::ConvertFromString(SLE_UUID_DIS), appearancePayload);
     appearanceDev.ParseSleServiceData();
     EXPECT_EQ(appearanceDev.GetAppearance(), 0x0940);

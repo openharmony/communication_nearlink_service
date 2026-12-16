@@ -133,10 +133,13 @@ HWTEST_F(ServiceCommonTailTest, CoexistConnParam_001, TestSize.Level1)
     EXPECT_EQ(nullptr, coexist->updateTimer_);
 
     // 多连接且间隔低于共存阈值：启动刷新定时器
+    // ConnectionStatusChanged 建的连接间隔是 12.5ms，高于 4ms 阈值，必须两条都更新到 1 才满足门限
     CM_ConnectUpdateParamRsp_S param = {};
     param.lcid = 0x21;
     param.extension.interval = 1;
     param.addr = addr;
+    coexist->ConnectionParamChanged(param);
+    param.lcid = 0x22;
     coexist->ConnectionParamChanged(param);
     EXPECT_NE(nullptr, coexist->updateTimer_);
     coexist->StopParamUpdateTimer();

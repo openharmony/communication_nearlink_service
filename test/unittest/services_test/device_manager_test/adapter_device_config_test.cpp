@@ -72,7 +72,9 @@ TEST_F(AdapterDeviceConfigTest, ValueRoundTripThroughFacade)
 
     ASSERT_TRUE(config_->SetValue(TEST_SECTION, "count", 32));
     ASSERT_TRUE(config_->SetValue(TEST_SECTION, "memo", std::string("hello")));
-    ASSERT_TRUE(config_->SetValue(TEST_SECTION, "enabled", true));
+    /* 三参接口没有 bool setter（API 不对称，三参 true 会绑定到 int 重载写成 0x1），
+       bool 走带子段的四参接口验证落盘与读回 */
+    ASSERT_TRUE(config_->SetValue(TEST_SECTION, "boolSub", "enabled", true));
     ASSERT_TRUE(config_->Save());
 
     int intValue = 0;
@@ -82,7 +84,7 @@ TEST_F(AdapterDeviceConfigTest, ValueRoundTripThroughFacade)
     EXPECT_TRUE(config_->GetValue(TEST_SECTION, "memo", strValue));
     EXPECT_EQ(strValue, "hello");
     bool boolValue = false;
-    EXPECT_TRUE(config_->GetValue(TEST_SECTION, "enabled", boolValue));
+    EXPECT_TRUE(config_->GetValue(TEST_SECTION, "boolSub", "enabled", boolValue));
     EXPECT_TRUE(boolValue);
 }
 

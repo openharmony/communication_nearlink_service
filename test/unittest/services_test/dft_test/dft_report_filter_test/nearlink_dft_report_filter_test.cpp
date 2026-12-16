@@ -111,26 +111,28 @@ HWTEST_F(DftReportFilterTest, DftReportScanStartAndResultTest001, TestSize.Level
 
 /**
  * @tc.name: DftConnTimeoutRateLimitTest001
- * @tc.desc: 校验建链超时限频：首次超时断链上报一条，限频窗口内重复超时不再上报
+ * @tc.desc: 校验建链超时限频：首次超时按配对异常上报一条，限频窗口内重复超时不再上报
  * @tc.type: FUNC
  */
 HWTEST_F(DftReportFilterTest, DftConnTimeoutRateLimitTest001, TestSize.Level1)
 {
     DftCacheAcbFinishConn("00:11:22:33:44:61", CM_STATE_DISCONNECTED, CONN_REASON_TIMEOUT, 1, LCID_INVALID);
-    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 1);
+    // 超时断链走 DftDealConnTimeoutExcep，上报 DFT_PAIR_EXCEP，不产生 DFT_DISCONN_EXCEP
+    ASSERT_EQ(DftMockReportCallsOf(DFT_PAIR_EXCEP), 1);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 0);
     ASSERT_GT(DftMockCacheCalls(), 0);
 
     DftCacheAcbFinishConn("00:11:22:33:44:61", CM_STATE_DISCONNECTED, CONN_REASON_TIMEOUT, 2, LCID_INVALID);
-    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 1);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_PAIR_EXCEP), 1);
 
     // 第三次超时：失败计数已累计但仍在限频窗口内，继续静默
     DftCacheAcbFinishConn("00:11:22:33:44:61", CM_STATE_DISCONNECTED, CONN_REASON_TIMEOUT, 3, LCID_INVALID);
-    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 1);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_PAIR_EXCEP), 1);
 }
 
 /**
  * @tc.name: DftConnTimeoutNormalDisconnTest001
- * @tc.desc: 校验非超时断链走通用断链上报而非超时统计；无超时记录时冲刷流程直接返回
+ * @tc.desc: 校验非超时断链走通用断链上报；超时走配对异常；无超时记录时冲刷流程直接返回
  * @tc.type: FUNC
  */
 HWTEST_F(DftReportFilterTest, DftConnTimeoutNormalDisconnTest001, TestSize.Level1)
@@ -142,11 +144,13 @@ HWTEST_F(DftReportFilterTest, DftConnTimeoutNormalDisconnTest001, TestSize.Level
     DftCacheAcbFinishConn("00:11:22:33:44:63", CM_STATE_CONNECTED, 0, 1, LCID_VALID);
     ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 1);
 
-    // 超时已报过一次后同地址正常断链：断链本身上报，超时冲刷静默
+    // 超时按配对异常上报，不增加断链计数
     DftCacheAcbFinishConn("00:11:22:33:44:64", CM_STATE_DISCONNECTED, CONN_REASON_TIMEOUT, 1, LCID_INVALID);
-    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 2);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_PAIR_EXCEP), 1);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 1);
+    // 同地址随后正常断链：断链本身上报，超时冲刷静默
     DftCacheAcbFinishConn("00:11:22:33:44:64", CM_STATE_DISCONNECTED, CONN_REASON_OTHER, 1, LCID_VALID);
-    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 3);
+    ASSERT_EQ(DftMockReportCallsOf(DFT_DISCONN_EXCEP), 2);
 }
 
 /**
