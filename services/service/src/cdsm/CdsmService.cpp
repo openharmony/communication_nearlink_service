@@ -769,26 +769,18 @@ void CdsmService::NotifyCallStateChange()
     });
 }
 
-CdsmService::CdsmCallStateQueryHandle CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
 {
-    std::lock_guard<std::mutex> lock(callStateQueryMutex_);
-    const CdsmCallStateQueryHandle handle = ++nextCallStateQueryHandle_;
     callStateQuery_.store(query);
-    callStateQueryHandle_ = handle;
-    HILOGI("[Cdsm Service]register call state query, valid:%{public}d, handle:%{public}lu",
-        query != nullptr, handle);
-    return handle;
+    HILOGI("[Cdsm Service]register call state query, valid:%{public}d", query != nullptr);
 }
 
-void CdsmService::DeregisterCallStateQuery(CdsmCallStateQueryHandle handle)
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
 {
-    std::lock_guard<std::mutex> lock(callStateQueryMutex_);
-    if (handle == 0 || handle != callStateQueryHandle_) {
-        return;
+    CdsmCallStateQuery expected = query;
+    if (callStateQuery_.compare_exchange_strong(expected, nullptr)) {
+        HILOGI("[Cdsm Service]deregister call state query");
     }
-    callStateQuery_.store(nullptr);
-    callStateQueryHandle_ = 0;
-    HILOGI("[Cdsm Service]deregister call state query");
 }
 
 void CdsmService::ConnectCdsmInterface(const RawAddress &device)

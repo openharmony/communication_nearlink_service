@@ -187,7 +187,6 @@ public:
 // 测试目的：CDSM 不保存通话状态，GetInviteAdvMode 通过注册的查询函数实时查询；
 // 用最小查询桩模拟 ASCService 的查询入口，并模拟状态变化时通知。
 static bool g_fakeCalling = false;
-static CdsmService::CdsmCallStateQueryHandle g_fakeQueryHandle = 0;
 
 static bool FakeQueryCalling()
 {
@@ -245,7 +244,7 @@ void NearlinkCdsmTest::SetUp()
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, service_.get());
     g_fakeCalling = false;
-    g_fakeQueryHandle = service_->RegisterCallStateQuery(&FakeQueryCalling);
+    service_->RegisterCallStateQuery(&FakeQueryCalling);
     ASSERT_EQ(service_.get(), CdsmService::GetService());
 }
 
@@ -262,8 +261,7 @@ void NearlinkCdsmTest::TearDown()
     // 测试目的：先解绑注册表再销毁服务，并恢复线程调度默认态，防单例状态跨例残留。
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, nullptr);
-    service_->DeregisterCallStateQuery(g_fakeQueryHandle);
-    g_fakeQueryHandle = 0;
+    service_->DeregisterCallStateQuery(&FakeQueryCalling);
     g_fakeCalling = false;
     service_.reset();
     ThreadUtil::GetInstance().InitThreadStateMap();
@@ -1124,25 +1122,11 @@ HWTEST_F(NearlinkCdsmTest, DeregisteredQueryFallsBackToDefaultMode, TestSize.Lev
     HILOGI("NearlinkCdsmTest:DeregisteredQueryFallsBackToDefaultMode start");
     service_->isStarted_ = true;
     g_fakeCalling = true;
-    service_->DeregisterCallStateQuery(g_fakeQueryHandle);
-    g_fakeQueryHandle = 0;
+    service_->DeregisterCallStateQuery(&FakeQueryCalling);
     EXPECT_EQ(service_->GetInviteAdvMode(), CDSM_ADV_MODE_DEFAULT);
-    g_fakeQueryHandle = service_->RegisterCallStateQuery(&FakeQueryCalling);
+    service_->RegisterCallStateQuery(&FakeQueryCalling);
     EXPECT_EQ(service_->GetInviteAdvMode(), CDSM_ADV_MODE_LONG);
     HILOGI("NearlinkCdsmTest:DeregisteredQueryFallsBackToDefaultMode end");
-}
-
-HWTEST_F(NearlinkCdsmTest, StaleQueryHandleDoesNotClearNewRegistration, TestSize.Level1)
-{
-    HILOGI("NearlinkCdsmTest:StaleQueryHandleDoesNotClearNewRegistration start");
-    service_->isStarted_ = true;
-    const CdsmService::CdsmCallStateQueryHandle oldHandle = g_fakeQueryHandle;
-    g_fakeQueryHandle = service_->RegisterCallStateQuery(&FakeQueryCalling);
-    ASSERT_NE(g_fakeQueryHandle, oldHandle);
-    service_->DeregisterCallStateQuery(oldHandle);
-    g_fakeCalling = true;
-    EXPECT_EQ(service_->GetInviteAdvMode(), CDSM_ADV_MODE_LONG);
-    HILOGI("NearlinkCdsmTest:StaleQueryHandleDoesNotClearNewRegistration end");
 }
 
 HWTEST_F(NearlinkCdsmTest, PolicyChangeStillAllowsDefaultModeOnCallEnd, TestSize.Level1)

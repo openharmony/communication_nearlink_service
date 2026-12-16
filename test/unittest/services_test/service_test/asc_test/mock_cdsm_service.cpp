@@ -225,8 +225,6 @@ namespace {
 bool g_mockCoMemberEnabled = false;
 uint32_t g_mockCdsmNotifyCount = 0;
 CdsmService::CdsmCallStateQuery g_mockCallStateQuery = nullptr;
-CdsmService::CdsmCallStateQueryHandle g_mockCallStateQueryHandle = 0;
-CdsmService::CdsmCallStateQueryHandle g_mockNextCallStateQueryHandle = 0;
 }
 
 /* 供 asc_test 断言 ASCService::SetIsCallingFlag 是否通知 CDSM 重新查询通话状态。 */
@@ -244,8 +242,6 @@ uint32_t GetMockCdsmNotifyCount()
 void ResetMockCdsmCallStateQuery()
 {
     g_mockCallStateQuery = nullptr;
-    g_mockCallStateQueryHandle = 0;
-    g_mockNextCallStateQueryHandle = 0;
 }
 
 CdsmService::CdsmCallStateQuery GetMockCdsmCallStateQuery()
@@ -311,18 +307,15 @@ void CdsmService::NotifyCallStateChange()
     ++g_mockCdsmNotifyCount;
 }
 
-CdsmService::CdsmCallStateQueryHandle CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
 {
     g_mockCallStateQuery = query;
-    g_mockCallStateQueryHandle = ++g_mockNextCallStateQueryHandle;
-    return g_mockCallStateQueryHandle;
 }
 
-void CdsmService::DeregisterCallStateQuery(CdsmCallStateQueryHandle handle)
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
 {
-    if (handle != 0 && handle == g_mockCallStateQueryHandle) {
+    if (g_mockCallStateQuery == query) {
         g_mockCallStateQuery = nullptr;
-        g_mockCallStateQueryHandle = 0;
     }
 }
 
