@@ -137,12 +137,12 @@ static void AddICGChannelNode(ICGConnectionNode *channelNode)
         channelNode->id, channelNode->type, g_icgConnectionListHead.size);
 }
 
-static ICGConnectionNode *DelICGChannelNode(uint8_t id)
+static ICGConnectionNode *DelICGChannelNode(CM_ICBType type, uint8_t id)
 {
     ICGConnectionNode *channelNode = NULL;
     ICGConnectionNode *temp = NULL;
     SDF_DListElmSafeForeach(channelNode, temp, &g_icgConnectionListHead, entry) {
-        if (channelNode->id == id) {
+        if (channelNode->type == type && channelNode->id == id) {
             SDF_DListElmDel(&g_icgConnectionListHead, channelNode, entry);
             CM_LOGI("remove icg channel node, id: %u, type: %u,  channel list count: %u",
                 channelNode->id, channelNode->type, g_icgConnectionListHead.size);
@@ -370,7 +370,7 @@ static void CM_ICGRemoveParamCbk(void *context, uint16_t status, DLI_ExecuteCmdR
     }
 
     CM_ICBErrorCode errorCode = CM_ICB_SUCCESS;
-    ICGConnectionNode *channelNode = DelICGChannelNode(param->id);
+    ICGConnectionNode *channelNode = DelICGChannelNode(cbkParam->type, param->id);
     if (channelNode == NULL) {
         errorCode = GetICBErrorCode(DLI_UNSPECIFIED_ERROR, cbkParam->type);
         CM_LOGE("delete channel node failed, id=%u", param->id);

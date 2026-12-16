@@ -430,6 +430,41 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbImgSetAndRemoveParamEvt)
 }
 
 /*
+ * @tc.desc: 删除参数事件按类型精确匹配：同id存在IOB节点时按IMG类型删除不得误删，需上报失败；
+ *   按IOB类型删除才成功
+ */
+TEST_F(UT_CM_ICB_MGR_D6, IcbRemoveSameIdDifferentTypeEvt)
+{
+    const uint8_t sameId = 0x38;
+    const uint16_t connHandle = 0x0808;
+    FireSetIogParamSuccess(sameId, connHandle);
+    ClearIcbRecords();
+
+    DLI_ICGCbkParam rmContext = {};
+    rmContext.id = sameId;
+    DLI_RemoveICGParamEvt rmEvt = {};
+    rmEvt.id = sameId;
+    DLI_ExecuteCmdRetParam rmCmdRes = {};
+    rmCmdRes.cmdOpcode = DLI_CBK_REMOVE_ICG_PARAM;
+    rmCmdRes.size = sizeof(rmEvt);
+    rmCmdRes.eventParameter = &rmEvt;
+
+    // 按IMG类型删除同id节点：链表仅有IOB节点，类型不匹配不得误删，上报失败
+    rmContext.type = CM_IMB;
+    FireIcbCbk(DLI_CBK_REMOVE_ICG_PARAM, &rmContext, DLI_SUCCESS, &rmCmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_NE(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+
+    // 按IOB类型删除同id节点：节点仍在，删除成功
+    rmContext.type = CM_IOB;
+    ClearIcbRecords();
+    FireIcbCbk(DLI_CBK_REMOVE_ICG_PARAM, &rmContext, DLI_SUCCESS, &rmCmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOG_REMOVED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+}
+
+/*
  * @tc.desc: 同步链路建立完成事件：句柄匹配且成功时通知建链成功并触发连接状态回调，
  *   失败时按上下文句柄逐个上报失败；断链事件按被动/主动连接区别处理节点回收
  */
