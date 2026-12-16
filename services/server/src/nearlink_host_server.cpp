@@ -41,6 +41,7 @@
 #include "SleServerStateCheck.h"
 #include "SleInterfaceAdapterSub.h"
 #include "SleAutoConnectManager.h"
+#include "SleRemoteDeviceManager.h"
 #include "ipc_skeleton.h"
 #include "remote_observer_list.h"
 #include "nearlink_utils_server.h"
@@ -202,18 +203,37 @@ public:
     void OnRemoteDied(const wptr<IRemoteObject> &remote) override
     {
         HILOGI("NearlinkHostRemoteContainer OnRemoteDied");
-        // binder death 代表 observer 所属进程退出；显式注销走 DeleteRemoteInfo，不会进入这里。
-        // 自动连接按 uid 管理，同一应用的 observer 死亡即按应用失效处理。
+        // 同一 uid 可能有多个存活 observer，仅最后一个退出时才按应用退出清理授权
         int32_t uid = 0;
+        bool isLastUidObserver = false;
         {
             std::lock_guard<std::mutex> lk(vecMutex_);
             auto it = std::find_if(vec_.begin(), vec_.end(), [remote](const auto &obj) { return obj.first == remote; });
             NL_CHECK_RETURN(it != vec_.end(), "remote info unexpectedly not found");
             uid = it->second.uid;
             vec_.erase(it);
+            isLastUidObserver = std::none_of(vec_.begin(), vec_.end(),
+                [uid](const auto &obj) { return obj.second.uid == uid; });
         }
-        HILOGI("observer died, process exit, uid:%{public}d", uid);
-        SleAutoConnectManager::GetInstance().OnAppStopped(uid);
+        if (isLastUidObserver) {
+            SleAutoConnectManager::GetInstance().OnAppStopped(uid);
+        }
+    }
+
+    void RemoveObserver(const sptr<IRemoteObject> &remote, int32_t uid)
+    {
+        // 显式注销与 binder death 使用同一判定：该 uid 无存活 observer 后才清授权
+        DeleteRemoteInfo(remote);
+        bool isLastUidObserver = false;
+        {
+            std::lock_guard<std::mutex> lk(vecMutex_);
+            isLastUidObserver = std::none_of(vec_.begin(), vec_.end(), [uid](const auto &obj) {
+                return obj.second.uid == uid;
+            });
+        }
+        if (isLastUidObserver) {
+            SleAutoConnectManager::GetInstance().OnAppStopped(uid);
+        }
     }
 };
 
@@ -1189,7 +1209,8 @@ NlErrCode NearlinkHostServer::DeregisterSlePeripheralCallback(const sptr<INearli
     }
     // allow register or deregister even if nearlink is off.
     pimpl->sleRemoteObservers_.Deregister(observer);
-    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
+        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
     return NL_NO_ERROR;
 }
 
@@ -1223,7 +1244,8 @@ NlErrCode NearlinkHostServer::DeregisterSleAdapterObserver(const sptr<INearlinkH
     }
     // allow register or deregister even if nearlink is off.
     pimpl->sleObservers_.Deregister(observer);
-    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
+        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
     return NL_NO_ERROR;
 }
 
@@ -1281,7 +1303,8 @@ NlErrCode NearlinkHostServer::DeregisterDeviceRssiObserver(const sptr<INearlinkD
     HILOGI("enter");
     NL_CHECK_RETURN_RET(observer != nullptr, NL_ERR_INVALID_PARAM, "observer is null");
     pimpl->deviceRssiObservers_.Deregister(observer);
-    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
+        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
     return NL_NO_ERROR;
 }
 
@@ -1672,9 +1695,13 @@ NlErrCode NearlinkHostServer::EnableAutoConnect(const std::string &address)
         (SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
     NL_CHECK_RETURN_RET(sleService, NL_ERR_INTERNAL_ERROR, "sleService invalid.");
     RawAddress addr(realAddr);
-    NL_CHECK_RETURN_RET(sleService->GetPairState(addr) == static_cast<int>(SlePairState::SLE_PAIR_PAIRED),
+    // 仅支持本地配对设备，避免云配对设备入口返回成功但后台白名单不下发
+    NL_CHECK_RETURN_RET(
+        SleRemoteDeviceManager::GetInstance()->GetPairState(addr) ==
+            static_cast<int>(SlePairState::SLE_PAIR_PAIRED),
         NL_ERR_UNBONDED_DEVICE, "remote device is not paired.");
-    int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingUid());
+    // 与 observer 登记统一使用应用 uid，保证应用退出清理能命中授权
+    int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Enable(realAddr, callerUid);
     return NL_NO_ERROR;
 }
@@ -1685,7 +1712,8 @@ NlErrCode NearlinkHostServer::DisableAutoConnect(const std::string &address)
     NearlinkDeviceManager::GetInstance()->GetDeviceRealAddr(address, realAddr);
     HILOGI("address: %{public}s", GetEncryptAddr(realAddr).c_str());
     NL_CHECK_RETURN_RET(IsSleEnabledInner(), NL_ERR_SLE_OFF, "nearlink is off.");
-    int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingUid());
+    // 与 Enable/observer 登记统一使用应用 uid
+    int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Disable(realAddr, callerUid);
     return NL_NO_ERROR;
 }

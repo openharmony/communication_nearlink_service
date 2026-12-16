@@ -22,6 +22,7 @@
 #include "SleInterfaceManager.h"
 #include "SleInterfaceAdapterSub.h"
 #include "SleReconnectManager.h"
+#include "SleRemoteDeviceManager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -73,7 +74,9 @@ void SleAutoConnectManager::OnDeviceUnpaired(const std::string &address)
 
 bool SleAutoConnectManager::IsEnabled(const std::string &address)
 {
-    return enabled_.FindIf(address);
+    // 关闭授权先删 uid 再删空条目，中间空集合不能视为仍启用
+    std::set<int32_t> uids;
+    return enabled_.GetValue(address, uids) && !uids.empty();
 }
 
 void SleAutoConnectManager::InitPairStateObserver()
@@ -91,6 +94,12 @@ void SleAutoConnectManager::InitPairStateObserver()
 
 void SleAutoConnectManager::HandleEnabled(const std::string &address, int32_t uid)
 {
+    // 入口配对校验与异步写授权不在同一任务，解配可能插入，写前按本地配对态复核
+    if (SleRemoteDeviceManager::GetInstance()->GetPairState(RawAddress(address)) !=
+        static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
+        HILOGW("enable auto connect ignored, device not paired:%{public}s", GetEncryptAddr(address).c_str());
+        return;
+    }
     if (enabled_.GetValueAndOpt(address, [uid](const std::string &, std::set<int32_t> &uids) {
         uids.insert(uid);
     })) {

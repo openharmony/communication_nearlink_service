@@ -15,6 +15,7 @@
 #ifndef SLE_RECONNECT_MANAGER_H
 #define SLE_RECONNECT_MANAGER_H
 
+#include <map>
 #include <string>
 #include "nearlink_def.h"
 #include "nearlink_raw_address.h"
@@ -30,6 +31,8 @@ struct ReconnectDeviceInfo {
     std::string reportAddr_;
     std::vector<std::string> cdsmMembers_;
     uint32_t cdsmMemberCount_;
+    // 仅因应用授权补入队列的条目，不写入回连配置
+    bool isAutoConnectOnly_ = false;
     ReconnectDeviceInfo() : cdsmMemberCount_(0) {}
     ReconnectDeviceInfo(const std::string &addr, const std::vector<std::string> &members, uint32_t memberCount)
         : reportAddr_(addr), cdsmMembers_(members), cdsmMemberCount_(memberCount) {}
@@ -84,6 +87,8 @@ private:
     size_t windowEndIndex_ = 0;
     uint32_t bgConnMaxNum_ = RECONNECT_ACCEPT_LIST_MAX_SIZE;
     std::set<std::string> inBgListDevices_;
+    // 授权设备地址类型缓存，避免解配删除设备记录后移除 bg 取错类型
+    std::map<std::string, uint8_t> autoConnectAddrTypes_;
 };
 } // namespace Nearlink
 } // namespace OHOS

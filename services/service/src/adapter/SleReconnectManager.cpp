@@ -342,7 +342,10 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
         if (appDeviceIndex == pairedQueue_.size()) {
             // 授权设备连接成功时可能按 unavailable 被移出队列，断链时补回供本次补 bg
             std::vector<std::string> members = GetAutoConnectBgMembers(cdsmService, device.GetAddress());
-            AddDeviceToPairedQueue(ReconnectDeviceInfo(reportAddr.GetAddress(), members, members.size()));
+            // 授权补入队列只存内存，不随系统事件落盘
+            ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), members, members.size());
+            deviceInfo.isAutoConnectOnly_ = true;
+            AddDeviceToPairedQueue(deviceInfo);
             appDeviceIndex = FindDeviceIndex(reportAddr.GetAddress());
         }
         inBgListDevices_.insert(reportAddr.GetAddress());
@@ -370,11 +373,17 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
     }
     std::string report = reportAddr.GetAddress();
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
+        // 设备记录仍在时缓存地址类型，解配删除记录后移除 bg 仍能使用正确类型
+        autoConnectAddrTypes_[address] =
+            SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(RawAddress(address));
         size_t deviceIndex = FindDeviceIndex(report);
         if (deviceIndex == pairedQueue_.size()) {
             // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按真实 CDSM 成员补入
             std::vector<std::string> members = GetAutoConnectBgMembers(cdsmService, address);
-            AddDeviceToPairedQueue(ReconnectDeviceInfo(report, members, members.size()));
+            // 授权补入队列只存内存，不随系统事件落盘
+            ReconnectDeviceInfo deviceInfo(report, members, members.size());
+            deviceInfo.isAutoConnectOnly_ = true;
+            AddDeviceToPairedQueue(deviceInfo);
             deviceIndex = FindDeviceIndex(report);
         }
         inBgListDevices_.insert(report);
@@ -387,8 +396,13 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
         return;
     }
     inBgListDevices_.erase(report);
+    // 使用开启授权时缓存的地址类型移除 bg，避免设备记录删除后类型回退
+    uint8_t addrType = autoConnectAddrTypes_[address];
+    autoConnectAddrTypes_.erase(address);
     HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
-    SleRemoteDeviceAdapter::GetInstance()->RemoveBgConnDevice(address);
+    SleRemoteDeviceAdapter::GetInstance()->RemoveBgConnDevice(address, addrType);
+    // 关闭授权同时移除授权补入的回连队列条目
+    RemoveDeviceFromQueue(report);
 }
 
 void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable)
@@ -439,6 +453,8 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
         ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
         AddDeviceToPairedQueue(deviceInfo);
     } else {
+        // 系统重新配对后恢复按系统队列条目管理，允许落盘
+        pairedQueue_[deviceIndex].isAutoConnectOnly_ = false;
         MoveDeviceToTail(reportAddr.GetAddress());
     }
     SaveAddressListToConfig();
@@ -518,6 +534,10 @@ std::string SleReconnectManager::BuildAddressListString() const
 {
     std::string addressList;
     for (const auto &deviceInfo : pairedQueue_) {
+        // 仅授权补入的条目只存内存，不写入配置
+        if (deviceInfo.isAutoConnectOnly_) {
+            continue;
+        }
         if (!addressList.empty()) {
             addressList += "|";
         }

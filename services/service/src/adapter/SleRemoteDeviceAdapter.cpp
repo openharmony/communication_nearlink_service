@@ -1793,12 +1793,13 @@ void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
     future.get();
 }
 
-void SleRemoteDeviceAdapter::RemoveBgConnDevice(const std::string &address)
+void SleRemoteDeviceAdapter::RemoveBgConnDevice(const std::string &address, uint8_t addrType)
 {
+    // 地址类型由调用方传入，避免设备记录删除后取不到原类型
     std::promise<void> promise;
     std::future<void> future = promise.get_future();
-    DoInDeviceAdapterThread([this, address, &promise]() -> void {
-        RemoveBgConnDeviceInner(address);
+    DoInDeviceAdapterThread([this, address, addrType, &promise]() -> void {
+        RemoveBgConnDeviceInner(address, addrType);
         promise.set_value();
     });
     future.get();
@@ -1886,7 +1887,7 @@ void SleRemoteDeviceAdapter::SendDirectConnListInner(NearlinkSafeList<RawAddress
     });
 }
 
-void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address)
+void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address, uint8_t addrType)
 {
     RawAddress rawAddr(address);
     // 与 Add 的 SET 对称，清理插件侧 peer device type；CM 白名单由下面的 Remove 单独删除
@@ -1895,7 +1896,7 @@ void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address)
     SLE_Addr_S stackAddr = {};
     rawAddr.ConvertToUint8(stackAddr.addr);
     // CM 的地址 key 包含 type，必须与 Add 时下发的地址类型一致
-    stackAddr.type = SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(rawAddr);
+    stackAddr.type = addrType;
     uint32_t ret = CM_BackgroundConnectRemove(CM_MODULE_ADPT, &stackAddr);
     NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
     HILOGI("remove bg list, addr=%{public}s", GET_ENCRYPT_ADDR(rawAddr));

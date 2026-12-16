@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 
 #include "SleAutoConnectManager.h"
+#include "SleRemoteDeviceManager.h"
 #include "ThreadUtil.h"
 #include "log.h"
 
@@ -38,8 +39,23 @@ public:
     {
         ThreadUtil::GetInstance().InitThreadStateMap();
     }
-    void SetUp() override {}
-    void TearDown() override {}
+    void SetUp() override
+    {
+        // 隔离设备表，避免跨用例残留影响配对复核
+        SleRemoteDeviceManager::GetInstance()->RemoveAllPeripheralDevices();
+    }
+    void TearDown() override
+    {
+        SleRemoteDeviceManager::GetInstance()->RemoveAllPeripheralDevices();
+    }
+    void AddPairedDevice(const std::string &address)
+    {
+        // 注水本地已配对设备，满足授权写入前的本地配对复核
+        auto device = std::make_shared<SlePeripheralDevice>();
+        device->SetAddress(RawAddress(address));
+        device->SetPairedStatus(static_cast<uint8_t>(SlePairState::SLE_PAIR_PAIRED));
+        SleRemoteDeviceManager::GetInstance()->AddPeripheralDevice(address, device);
+    }
 };
 
 /**
@@ -54,6 +70,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableDisable001, TestSize.L
     const std::string device = "00:11:22:33:44:66";
     constexpr int32_t uid = 10001;
 
+    AddPairedDevice(device);
     manager.Enable(device, uid);
     EXPECT_TRUE(manager.IsEnabled(device));
     manager.Enable(device, uid);
@@ -77,6 +94,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerMultiApp001, TestSize.Level1
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
 
+    AddPairedDevice(device);
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
     EXPECT_TRUE(manager.IsEnabled(device));
@@ -100,6 +118,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerDisableUnknown001, TestSize.
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
 
+    AddPairedDevice(device);
     manager.Disable(device, uidA);
     manager.Enable(device, uidB);
     manager.Disable(device, uidA);
@@ -123,6 +142,8 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnAppStopped001, TestSize.Le
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
 
+    AddPairedDevice(deviceA);
+    AddPairedDevice(deviceB);
     manager.Enable(deviceA, uidA);
     manager.Enable(deviceB, uidB);
     manager.OnAppStopped(uidA);
@@ -145,6 +166,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerIsEnabled001, TestSize.Level
     const std::string device = "00:11:22:33:44:68";
     constexpr int32_t uid = 10001;
 
+    AddPairedDevice(device);
     EXPECT_FALSE(manager.IsEnabled(device));
     manager.Enable(device, uid);
     EXPECT_TRUE(manager.IsEnabled(device));
@@ -165,8 +187,11 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerOnDeviceUnpaired001, TestSiz
     const std::string device = "00:11:22:33:44:6C";
     constexpr int32_t uid = 10001;
 
+    AddPairedDevice(device);
     manager.Enable(device, uid);
     EXPECT_TRUE(manager.IsEnabled(device));
+    // 模拟解配先删除设备记录，再触发授权清理
+    SleRemoteDeviceManager::GetInstance()->RemovePeripheralDevice(device);
     manager.OnDeviceUnpaired(device);
     EXPECT_FALSE(manager.IsEnabled(device));
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerOnDeviceUnpaired001 end");
@@ -185,6 +210,7 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerAppStoppedKeepsOtherUid001, 
     constexpr int32_t uidA = 10001;
     constexpr int32_t uidB = 10002;
 
+    AddPairedDevice(device);
     manager.Enable(device, uidA);
     manager.Enable(device, uidB);
     manager.OnAppStopped(uidA);
@@ -207,6 +233,27 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerUnpairWithoutAuth001, TestSi
 
     manager.OnDeviceUnpaired(device);
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerUnpairWithoutAuth001 end");
+}
+
+/**
+ * @tc.name: AutoConnectManagerEnableAfterUnpair001
+ * @tc.desc: 验证解配后补发 enable 不写入授权
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableAfterUnpair001, TestSize.Level1)
+{
+    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableAfterUnpair001 start");
+    auto &manager = SleAutoConnectManager::GetInstance();
+    const std::string device = "00:11:22:33:44:71";
+    constexpr int32_t uid = 10001;
+
+    AddPairedDevice(device);
+    // 模拟解配清理先完成、enable 后执行的竞态顺序
+    SleRemoteDeviceManager::GetInstance()->RemovePeripheralDevice(device);
+    manager.OnDeviceUnpaired(device);
+    manager.Enable(device, uid);
+    EXPECT_FALSE(manager.IsEnabled(device));
+    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableAfterUnpair001 end");
 }
 
 } // namespace TEST

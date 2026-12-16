@@ -1111,6 +1111,10 @@ bool SleAdapter::RemoveAllPairsTask()
     pimpl->credibleDevice_.Clear();
     pimpl->needReconnectDevices_.Clear();
     adapterProperties_->RemoveAllPairsProcess(removeDevices);
+    // 批量解配不走配对状态通知，需逐台补发自动连接授权清理
+    for (const auto &device : removeDevices) {
+        SleAutoConnectManager::GetInstance().OnDeviceUnpaired(device.GetAddress());
+    }
     if (!removeDevices.empty()) {
         SleConfig::GetInstance().Save();
         SleServiceManager::GetInstance()->OnPairDevicesRemoved(SleTransport::ADAPTER_SLE, removeDevices);
@@ -3489,6 +3493,8 @@ void SleAdapter::RemoveBgConnDevice(const std::string &delAddr) const
     SLE_Addr_S stackAddr = {};
     RawAddress address(delAddr);
     address.ConvertToUint8(stackAddr.addr);
+    // CM 删除键包含地址类型，按与 Add 相同的设备记录来源补齐类型，避免窗口收缩删除失败
+    stackAddr.type = SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(address);
     SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(address);
     uint32_t ret = CM_BackgroundConnectRemove(CM_MODULE_ADPT, &stackAddr);
     NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);

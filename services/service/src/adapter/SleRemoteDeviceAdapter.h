@@ -121,7 +121,7 @@ public:
     void RemovePeerDeviceTypeToController(const RawAddress &device);
 
     void AddBgConnDevice(const std::string &address);
-    void RemoveBgConnDevice(const std::string &address);
+    void RemoveBgConnDevice(const std::string &address, uint8_t addrType);
     bool GetCdsmOtherAddr(const RawAddress &member, RawAddress &other);
     void SendBgConnList(NearlinkSafeList<RawAddress> &bgList);
     void SendDirectConnList(NearlinkSafeList<RawAddress> &directList);
@@ -146,7 +146,7 @@ private:
     uint8_t GetPeerDeviceAddrTypeInner(const RawAddress &device);
     int GetDeviceAppearanceInner(const RawAddress &device);
     void AddBgConnDeviceInner(const std::string &address);
-    void RemoveBgConnDeviceInner(const std::string &address);
+    void RemoveBgConnDeviceInner(const std::string &address, uint8_t addrType);
     bool GetCdsmOtherAddrInner(const RawAddress &member, RawAddress &other);
     void SendBgConnListInner(NearlinkSafeList<RawAddress> &bgList);
     void SendDirectConnListInner(NearlinkSafeList<RawAddress> &directList);
