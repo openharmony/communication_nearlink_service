@@ -1449,10 +1449,8 @@
     g_algoFuncs;
     g_cbk;
     g_cleanAppResult;
-    g_createId;
     g_deviceVector;
     g_devices;
-    g_findId;
     g_hadmDliCmdVec;
     g_hadmLinkCbVec;
     g_hadmReportCbk;
