@@ -415,14 +415,11 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
                 GET_ENCRYPT_ADDR(delDev), pairState);
             NearlinkDftUe::GetInstance().WriteAudioSourceDeviceUe(delDev, delDev, CLOUD_PAIR, DELETE_DEVICE);
             // RemovePair 删除的是cdsm合作集内的双耳配对记录, 新旧report地址同属一个合作集, 会随合作集一起删除,
-            // 因此映射换址后按旧地址同步清理缓存记录, 不依赖删除回调, 也不依赖成员表是否已刷新
-            if (delDev != cachedDev && !IsInRepairing(cachedDev)) {
+            // 删除回调按新地址反查不到旧记录, 这里按旧地址补清理, 与删除回调共用同一套清理与通知逻辑
+            if (delDev != cachedDev) {
                 HILOGI("[CLOUD PAIR] remove stale cache record %{public}s, current reportAddr : %{public}s",
                     GET_ENCRYPT_ADDR(cachedDev), GET_ENCRYPT_ADDR(delDev));
-                cloudDevicesMap_.Erase(delReportAddr);
-                tokenChkTimersMap_.Erase(delReportAddr);
-                SleConfig::GetInstance().RemoveSpecificCloudDevice(delReportAddr);
-                SleConfig::GetInstance().Save();
+                RmvSpecificCloudDevice(cachedDev);
             }
         }
     }
