@@ -95,12 +95,11 @@ public:
     virtual void OnDeleteSleVirtualAudioDevice(const NearlinkRawAddress &device);
 };
 
-/* 设备播放快照：一次音频框架快照内本设备相关流的在播/活跃应用与分流标记 */
+/* 设备播放快照：本星闪设备上的分流流信息 */
 struct SleDevicePlaybackInfo {
-    bool isSplitCastMode = false;       // 本设备存在活跃流且至少一条带音频框架分流标记（分流态）
-    bool hasPausedSplitStream = false;  // 本设备存在暂停中的媒体类分流流（佩戴恢复时旁路全局音乐活跃判断）
-    std::vector<int32_t> playingUids;   // 本设备 RENDERER_RUNNING 流 uid（去重升序）
-    std::vector<int32_t> activeUids;    // 本设备 RUNNING/PAUSED 流 uid（去重升序）
+    bool hasPlayingSplitStream = false;      // 本设备存在 RUNNING 分流流
+    bool hasPausedMediaSplitStream = false;  // 本设备存在暂停的媒体类分流流
+    std::vector<int32_t> splitUids;          // 分流流所属应用 uid（去重升序）
 };
 
 class ProfileASC : public SleInterfaceProfile {
@@ -187,11 +186,10 @@ public:
     virtual void SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8_t playOrPauseKey) = 0;
 
     /**
-     * @brief 查询该星闪设备上的播放快照（音频框架实时快照，一次拉取）。
-     *        分流态按"本设备存在 RUNNING/PAUSED 活跃流，且至少一条活跃流带音频框架下发的
-     *        outputDeviceInfo.isSplitDevice_ 分流标记"判定。
-     * @param info 输出：分流标志、本设备在播(RUNNING)/活跃(RUNNING∪PAUSED)应用uid列表
-     * @return false=音频框架查询失败；true=查询成功（列表可为空=该设备无活跃流）
+     * @brief 查询该星闪设备上的分流播放快照（音频框架实时快照，一次拉取）。
+     *        分流流指输出到本设备且带 outputDeviceInfo.isSplitDevice_ 分流标记的活跃流(RUNNING/PAUSED)。
+     * @param info 输出：分流流所属应用 uid 集合、是否存在 RUNNING 分流流、是否存在暂停的媒体类分流流
+     * @return false=音频框架查询失败；true=查询成功（无分流流时 splitUids 为空）
      */
     virtual bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) = 0;
 

@@ -51,12 +51,6 @@ enum class StreamMuteType : uint8_t {
     VOLUME,
 };
 
-// 目标设备活跃流计数，仅用于诊断日志
-struct TargetStreamStats {
-    uint32_t activeCount = 0;
-    uint32_t splitCount = 0;
-};
-
 class SleAudioFrameworkAdapter {
 public:
     explicit SleAudioFrameworkAdapter() {}
@@ -66,7 +60,7 @@ public:
     void RegisterAudioFrameworkAdapterListener();
     void UnregisterAudioFrameworkAdapterListener();
     void GetCurrentOutputPipeInfos();
-    // 分流判定：查询指定星闪设备的播放快照（在播/活跃uid、分流态）
+    // 查询指定星闪设备的分流流快照（uid集合、在播状态、暂停媒体分流流）
     bool GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info);
     bool IsMusicActive();
     bool IsVoiceCallActive();

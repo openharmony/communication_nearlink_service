@@ -1386,15 +1386,14 @@ void TwsService::ResumePlayIfNeeded(const RawAddress &devAddr, int action, int64
     ProfileASC *ascService = static_cast<ProfileASC *>(
         SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     SleDevicePlaybackInfo playbackInfo;
-    if (ascService != nullptr && ascService->GetDevicePlaybackInfo(devAddr, playbackInfo)) {
-        if (playbackInfo.isSplitCastMode) {
-            if (!playbackInfo.playingUids.empty()) {
-                // 本设备已有在播流，不自动恢复，避免向在播应用下发 PLAY
-                isMusicActive = true;
-            } else if (playbackInfo.hasPausedSplitStream) {
-                // 本设备只有暂停的媒体分流流，绕过全局 IsMusicActive 判断
-                isMusicActive = false;
-            }
+    if (ascService != nullptr && ascService->GetDevicePlaybackInfo(devAddr, playbackInfo) &&
+        !playbackInfo.splitUids.empty()) {
+        if (playbackInfo.hasPlayingSplitStream) {
+            // 本设备已有在播流，不自动恢复，避免向在播应用下发 PLAY
+            isMusicActive = true;
+        } else if (playbackInfo.hasPausedMediaSplitStream) {
+            // 本设备只有暂停的媒体分流流，绕过全局 IsMusicActive 判断
+            isMusicActive = false;
         }
     }
 
@@ -1611,7 +1610,7 @@ bool TwsService::IsActiveDeviceNow(const RawAddress &devAddr)
         if (!isActiveDevNow) {
             SleDevicePlaybackInfo playbackInfo;
             isActiveDevNow = ascService->GetDevicePlaybackInfo(reportAddr, playbackInfo) &&
-                playbackInfo.isSplitCastMode;
+                !playbackInfo.splitUids.empty();
             if (isActiveDevNow) {
                 HILOGI("[Tws Service]: split media active on device, treat as active");
             }

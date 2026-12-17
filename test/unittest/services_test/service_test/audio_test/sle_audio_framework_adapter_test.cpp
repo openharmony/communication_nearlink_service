@@ -1199,7 +1199,8 @@ HWTEST_F(SleAudioFrameworkAdapterTest, UnregisterRendererDataTransferListenerBra
 std::shared_ptr<AudioStandard::AudioRendererChangeInfo> CreateRendererChangeInfo(int32_t uid,
     const std::string &macAddress, bool isSplitDevice,
     AudioStandard::RendererState state = AudioStandard::RendererState::RENDERER_RUNNING,
-    AudioStandard::DeviceType deviceType = AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK)
+    AudioStandard::DeviceType deviceType = AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK,
+    AudioStandard::StreamUsage streamUsage = AudioStandard::StreamUsage::STREAM_USAGE_MUSIC)
 {
     auto info = std::make_shared<AudioStandard::AudioRendererChangeInfo>();
     info->clientUID = uid;
@@ -1207,13 +1208,14 @@ std::shared_ptr<AudioStandard::AudioRendererChangeInfo> CreateRendererChangeInfo
     info->outputDeviceInfo.macAddress_ = macAddress;
     info->outputDeviceInfo.isSplitDevice_ = isSplitDevice;
     info->rendererState = state;
+    info->rendererInfo.streamUsage = streamUsage;
     return info;
 }
 
 /**
  * @tc.number: CollectDevicePlaybackInfo001
  * @tc.name:
- * @tc.desc: 仅统计输出到目标星闪设备的活跃流，uid去重，地址格式不匹配不计入
+ * @tc.desc: 仅收集输出到目标星闪设备的分流流，uid去重，非分流/不匹配流不计入
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Level1)
 {
@@ -1233,21 +1235,19 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Le
         nullptr,
     };
     SleDevicePlaybackInfo info;
-    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_TRUE(isSplitMarker);
-    EXPECT_TRUE(info.isSplitCastMode);
-    ASSERT_EQ(info.playingUids.size(), 1u);
-    EXPECT_EQ(info.playingUids[0], 1001);
-    ASSERT_EQ(info.activeUids.size(), 2u);
-    EXPECT_EQ(info.activeUids[0], 1001);
-    EXPECT_EQ(info.activeUids[1], 1002);
+    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_TRUE(hasSplitStream);
+    ASSERT_EQ(info.splitUids.size(), 1u);
+    EXPECT_EQ(info.splitUids[0], 1001);
+    EXPECT_TRUE(info.hasPlayingSplitStream);
+    EXPECT_FALSE(info.hasPausedMediaSplitStream);
     HILOGI("CollectDevicePlaybackInfo001 end");
 }
 
 /**
  * @tc.number: CollectDevicePlaybackInfo002
  * @tc.name:
- * @tc.desc: STOPPED/RELEASED/PREPARED流不纳入统计，空快照返回空列表且非分流
+ * @tc.desc: STOPPED/RELEASED/PREPARED流不纳入统计，空快照返回空集合
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Level1)
 {
@@ -1262,23 +1262,23 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Le
             AudioStandard::RendererState::RENDERER_PREPARED),
     };
     SleDevicePlaybackInfo info;
-    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(isSplitMarker);
-    EXPECT_FALSE(info.isSplitCastMode);
-    EXPECT_TRUE(info.playingUids.empty());
-    EXPECT_TRUE(info.activeUids.empty());
+    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(hasSplitStream);
+    EXPECT_TRUE(info.splitUids.empty());
+    EXPECT_FALSE(info.hasPlayingSplitStream);
+    EXPECT_FALSE(info.hasPausedMediaSplitStream);
 
     rendererInfos.clear();
-    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(isSplitMarker);
-    EXPECT_FALSE(info.isSplitCastMode);
+    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(hasSplitStream);
+    EXPECT_TRUE(info.splitUids.empty());
     HILOGI("CollectDevicePlaybackInfo002 end");
 }
 
 /**
  * @tc.number: CollectDevicePlaybackInfo003
  * @tc.name:
- * @tc.desc: 分流判定要求本设备活跃流带isSplitDevice_标记，其它设备/类型的标记不生效
+ * @tc.desc: 仅带isSplitDevice_标记的流被收集，暂停流区分媒体类与非媒体类
  */
 HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Level1)
 {
@@ -1290,28 +1290,39 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Le
             AudioStandard::RendererState::RENDERER_PAUSED),
     };
     SleDevicePlaybackInfo info;
-    bool isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(isSplitMarker);
-    EXPECT_FALSE(info.isSplitCastMode);
+    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(hasSplitStream);
+    EXPECT_TRUE(info.splitUids.empty());
 
-    // 其它设备、其它设备类型的流即使带标记也不影响本设备判定
+    // 其它设备、其它设备类型的流即使带标记也不计入
     rendererInfos.push_back(CreateRendererChangeInfo(3003, "11:22:33:44:55:66", true));
     rendererInfos.push_back(CreateRendererChangeInfo(3004, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_RUNNING, AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER));
-    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(isSplitMarker);
-    EXPECT_FALSE(info.isSplitCastMode);
+    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_FALSE(hasSplitStream);
+    EXPECT_TRUE(info.splitUids.empty());
 
-    // 本设备任意一条活跃流带标记即判定分流（含暂停流）
+    // 本设备暂停的分流媒体流计入
     rendererInfos.push_back(CreateRendererChangeInfo(3005, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_PAUSED));
-    isSplitMarker = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_TRUE(isSplitMarker);
-    EXPECT_TRUE(info.isSplitCastMode);
-    ASSERT_EQ(info.activeUids.size(), 3u);
-    EXPECT_EQ(info.activeUids[2], 3005);
-    ASSERT_EQ(info.playingUids.size(), 1u);
-    EXPECT_EQ(info.playingUids[0], 3001);
+    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_TRUE(hasSplitStream);
+    ASSERT_EQ(info.splitUids.size(), 1u);
+    EXPECT_EQ(info.splitUids[0], 3005);
+    EXPECT_FALSE(info.hasPlayingSplitStream);
+    EXPECT_TRUE(info.hasPausedMediaSplitStream);
+
+    // 暂停的非媒体分流流不置位 hasPausedMediaSplitStream
+    rendererInfos.clear();
+    rendererInfos.push_back(CreateRendererChangeInfo(3006, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_PAUSED, AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK,
+        AudioStandard::StreamUsage::STREAM_USAGE_VOICE_COMMUNICATION));
+    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
+    EXPECT_TRUE(hasSplitStream);
+    ASSERT_EQ(info.splitUids.size(), 1u);
+    EXPECT_EQ(info.splitUids[0], 3006);
+    EXPECT_FALSE(info.hasPlayingSplitStream);
+    EXPECT_FALSE(info.hasPausedMediaSplitStream);
     HILOGI("CollectDevicePlaybackInfo003 end");
 }
 
