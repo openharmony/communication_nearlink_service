@@ -70,6 +70,8 @@ extern void ClearMockAudioFwkState();
 extern void SetMockCdsmCoMemberEnabled(bool enabled);
 extern void ResetMockCdsmNotifyState();
 extern uint32_t GetMockCdsmNotifyCount();
+extern void ResetMockCdsmCallStateQuery();
+extern CdsmService::CdsmCallStateQuery GetMockCdsmCallStateQuery();
 extern void SetMockTwsSingleEarMode(bool enabled);
 extern void SetMockManuAbility(const std::string &addr, uint8_t index, bool enabled);
 extern void ClearMockManuAbility();
@@ -232,6 +234,32 @@ HWTEST_F(ASCServiceTest, Enable_001, TestSize.Level1)
     asc->ShutDown();
     EXPECT_EQ(true, 0 != asc->GetConnectState());
     HILOGI("Enable_001 end");
+}
+
+/**
+ * @tc.name: CallStateQuery_001
+ * @tc.desc: ASCService StartUp/ShutDown 注册与注销 CDSM 通话状态查询函数
+ * @tc.type: FUNC
+ */
+HWTEST_F(ASCServiceTest, CallStateQuery_001, TestSize.Level1)
+{
+    HILOGI("CallStateQuery_001 enter");
+    ASCService *asc = new ASCService();
+    ASCService *profileAsc = ASCService::GetService();
+    ASSERT_NE(profileAsc, nullptr);
+    ResetMockCdsmCallStateQuery();
+    ResetMockCdsmNotifyState();
+    asc->StartUp();
+    CdsmService::CdsmCallStateQuery query = GetMockCdsmCallStateQuery();
+    ASSERT_NE(query, nullptr);
+    profileAsc->SetIsCallingFlag(false);
+    EXPECT_FALSE(query());
+    profileAsc->SetIsCallingFlag(true);
+    EXPECT_TRUE(query());
+    profileAsc->SetIsCallingFlag(false);
+    asc->ShutDown();
+    EXPECT_EQ(GetMockCdsmCallStateQuery(), nullptr);
+    HILOGI("CallStateQuery_001 end");
 }
 
 /**

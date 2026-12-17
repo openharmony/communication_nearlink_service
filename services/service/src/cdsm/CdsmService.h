@@ -104,6 +104,12 @@ public:
     /* 合作集注册给协议栈的回调 */
     static void CdsmStackProfileCallback(NLSTK_CdsmEvent_S* eventMsg);
     void NotifyCallStateChange();
+    /* 通话状态查询函数：由ASC在启动时注册，CDSM只按需实时查询，不保存通话状态。
+     * 注册接口只支持单实例（ASCService）注册与注销，注销按函数指针匹配；
+     * 调用方需保证单实例注册并在关闭时完成注销。 */
+    using CdsmCallStateQuery = bool (*)();
+    void RegisterCallStateQuery(CdsmCallStateQuery query);
+    void DeregisterCallStateQuery(CdsmCallStateQuery query);
 
     /* 服务内部模块接口 */
     static CdsmService *GetService();
@@ -149,6 +155,8 @@ private:
     /* CDSM服务内部状态列表 */
     std::atomic_bool isStarted_ = ATOMIC_FLAG_INIT;
     std::atomic_bool isShuttingDown_ = ATOMIC_FLAG_INIT;
+    /* 通话状态查询函数，仅在GetInviteAdvMode中实时调用，不缓存通话状态 */
+    std::atomic<CdsmCallStateQuery> callStateQuery_{nullptr};
     /* 合作集成员状态 */
     NearlinkSafeMap<std::string, std::shared_ptr<CdsmClient>> cdsmClients_ {};
 

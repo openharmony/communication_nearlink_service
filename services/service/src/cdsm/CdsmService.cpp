@@ -26,8 +26,6 @@
 #include "IRemoteDeviceQuery.h"
 #include "nlstk_public_define_ext.h"
 #include "common_ext_func_wrapper.h"
-#include "SleInterfaceProfileASC.h"
-#include "SleInterfaceProfileManager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -745,11 +743,11 @@ void CdsmService::CdsmStackProfileCallback(NLSTK_CdsmEvent_S *eventMsg)
 
 NLSTK_CdsmAdvMode_E CdsmService::GetInviteAdvMode() const
 {
-    ProfileASC *ascService = static_cast<ProfileASC *>(
-        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
+    // 通话状态通过ASC注册的查询函数实时获取，CDSM不保存状态，也不依赖ASC实现。
+    CdsmCallStateQuery query = callStateQuery_.load();
     bool isCalling = false;
-    if (ascService != nullptr) {
-        isCalling = ascService->IsCalling();
+    if (query != nullptr) {
+        isCalling = query();
     }
     const bool needChangeCdsmAdvInterval = COMMON_IsNeedChangeCdsmAdvInterval();
     const auto mode = (isCalling && needChangeCdsmAdvInterval) ? CDSM_ADV_MODE_LONG : CDSM_ADV_MODE_DEFAULT;
@@ -769,6 +767,20 @@ void CdsmService::NotifyCallStateChange()
         HILOGI("[Cdsm Service]request invite interval change, mode:%{public}d", mode);
         NLSTK_CdsmChangeInviteAdvInterval(mode);
     });
+}
+
+void CdsmService::RegisterCallStateQuery(CdsmCallStateQuery query)
+{
+    callStateQuery_.store(query);
+    HILOGI("[Cdsm Service]register call state query, valid:%{public}d", query != nullptr);
+}
+
+void CdsmService::DeregisterCallStateQuery(CdsmCallStateQuery query)
+{
+    CdsmCallStateQuery expected = query;
+    if (callStateQuery_.compare_exchange_strong(expected, nullptr)) {
+        HILOGI("[Cdsm Service]deregister call state query");
+    }
 }
 
 void CdsmService::ConnectCdsmInterface(const RawAddress &device)
