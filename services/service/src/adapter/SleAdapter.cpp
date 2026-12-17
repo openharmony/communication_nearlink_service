@@ -2066,6 +2066,12 @@ bool SleAdapter::NeedBgConn(int acbConnState, int pairState, const RawAddress& p
         return false;
     }
 
+    // 授权设备断链后需持续回连，保留在重连队列中
+    if (SleAutoConnectManager::GetInstance().IsEnabled(peerAddr.GetAddress())) {
+        HILOGD("auto connect enabled, need bg conn");
+        return true;
+    }
+
     if (acbConnState > static_cast<int>(SleConnState::SLE_CONNECTION_STATE_CONNECTED)) {
         HILOGD("ENCRYPTED, need bg conn");
         return true;
@@ -2901,8 +2907,10 @@ void SleAdapter::NotifyConnectionStateChanged(
         GET_ENCRYPT_ADDR(device), connChangedParam.connPreState,
         connChangedParam.connState, connChangedParam.connReason);
     if (connChangedParam.connState == static_cast<int>(SleConnectState::CONNECTED)) {
-        SleReconnectManager::GetInstance().OnDeviceConnected(device,
-            adapterProperties_->IsServiceSupportedConn(device));
+        // 授权设备保持重连队列条目，避免按 unavailable 移出后断链无法补 bg
+        bool isDeviceAvailable = adapterProperties_->IsServiceSupportedConn(device) ||
+            SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress());
+        SleReconnectManager::GetInstance().OnDeviceConnected(device, isDeviceAvailable);
         if (adapterProperties_->IsAudioDevice(device.GetAddress())) {
             SleAcbSubrateParam subrateParam;
             subrateParam.onlySubrate = true;

@@ -50,10 +50,11 @@ public:
     }
     void AddPairedDevice(const std::string &address)
     {
-        // 注水本地已配对设备，满足授权写入前的本地配对复核
+        // 注水本地已配对设备，满足授权写入前的配对状态与车钥匙 appearance 复核
         auto device = std::make_shared<SlePeripheralDevice>();
         device->SetAddress(RawAddress(address));
         device->SetPairedStatus(static_cast<uint8_t>(SlePairState::SLE_PAIR_PAIRED));
+        device->SetAppearance(static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK));
         SleRemoteDeviceManager::GetInstance()->AddPeripheralDevice(address, device);
     }
 };
@@ -254,6 +255,23 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableAfterUnpair001, TestSi
     manager.Enable(device, uid);
     EXPECT_FALSE(manager.IsEnabled(device));
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableAfterUnpair001 end");
+}
+
+HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableNonVehicle001, TestSize.Level1)
+{
+    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableNonVehicle001 start");
+    auto &manager = SleAutoConnectManager::GetInstance();
+    const std::string device = "00:11:22:33:44:71";
+    constexpr int32_t uid = 10001;
+
+    auto nonVehicle = std::make_shared<SlePeripheralDevice>();
+    nonVehicle->SetAddress(RawAddress(device));
+    nonVehicle->SetPairedStatus(static_cast<uint8_t>(SlePairState::SLE_PAIR_PAIRED));
+    nonVehicle->SetAppearance(static_cast<int>(DeviceClassForService::DEVICE_IN_EAR_EARPHONE));
+    SleRemoteDeviceManager::GetInstance()->AddPeripheralDevice(device, nonVehicle);
+    manager.Enable(device, uid);
+    EXPECT_FALSE(manager.IsEnabled(device));
+    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableNonVehicle001 end");
 }
 
 } // namespace TEST

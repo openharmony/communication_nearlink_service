@@ -70,6 +70,8 @@ std::map<int32_t, std::string> napiErrCommonMsgMap {
     { NlErrCode::NL_ERR_INVALID_ADV_ID, "Invalid advertising ID."},
     { NlErrCode::NL_ERR_UNBONDED_DEVICE,
         "Operation failed. Possible causes: The remote device is not paired with the local device." },
+    { NlErrCode::NL_ERR_DEVICE_TYPE_NOT_SUPPORT,
+        "Operation failed. Possible causes: The remote device is not a vehicle lock device." },
 };
 
 napi_value GenerateBusinessError(napi_env env, int32_t errCode, const std::string &errMsg)
@@ -125,7 +127,8 @@ void ConvertNapiError(const napi_env &env, int32_t &errCode, std::string &errMsg
     if (errCode == NlErrCode::NL_ERR_INVALID_ADV_ID) {
         errCode = NlErrCode::NL_ERR_INVALID_INTEGER;
     } else if (errCode == NlErrCode::NL_ERR_PROFILE_PROHIBITED_BY_EDM ||
-        errCode == NlErrCode::NL_ERR_UNBONDED_DEVICE) {
+        errCode == NlErrCode::NL_ERR_UNBONDED_DEVICE ||
+        errCode == NlErrCode::NL_ERR_DEVICE_TYPE_NOT_SUPPORT) {
         errCode = NlErrCode::NL_ERR_INTERNAL_ERROR;
     }
 

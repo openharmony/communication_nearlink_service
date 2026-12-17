@@ -1677,6 +1677,10 @@ NlErrCode NearlinkHostServer::EnableAutoConnect(const std::string &address)
         SleRemoteDeviceManager::GetInstance()->GetPairState(addr) ==
             static_cast<int>(SlePairState::SLE_PAIR_PAIRED),
         NL_ERR_UNBONDED_DEVICE, "remote device is not paired.");
+    NL_CHECK_RETURN_RET(
+        SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(addr) ==
+            static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK),
+        NL_ERR_DEVICE_TYPE_NOT_SUPPORT, "auto connect only support vehicle lock device.");
     // 与 observer 登记统一使用应用 uid，保证应用退出清理能命中授权
     int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Enable(realAddr, callerUid);
@@ -1689,6 +1693,10 @@ NlErrCode NearlinkHostServer::DisableAutoConnect(const std::string &address)
     NearlinkDeviceManager::GetInstance()->GetDeviceRealAddr(address, realAddr);
     HILOGI("address: %{public}s", GetEncryptAddr(realAddr).c_str());
     NL_CHECK_RETURN_RET(IsSleEnabledInner(), NL_ERR_SLE_OFF, "nearlink is off.");
+    int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(RawAddress(realAddr));
+    NL_CHECK_RETURN_RET(appearance == INVALID_APPEARANCE ||
+        appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK),
+        NL_ERR_DEVICE_TYPE_NOT_SUPPORT, "auto connect only support vehicle lock device.");
     // 与 Enable/observer 登记统一使用应用 uid
     int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Disable(realAddr, callerUid);
