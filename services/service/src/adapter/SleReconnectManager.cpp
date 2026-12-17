@@ -329,6 +329,7 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
 {
     CdsmService *cdsmService = CdsmService::GetService();
     RawAddress reportAddr(device);
+    // 不支持星闪音频的设备 CDSM 可能未加载，按单设备地址继续处理
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
@@ -401,8 +402,11 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
     autoConnectAddrTypes_.erase(address);
     HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
     SleRemoteDeviceAdapter::GetInstance()->RemoveBgConnDevice(address, addrType);
-    // 关闭授权同时移除授权补入的回连队列条目
-    RemoveDeviceFromQueue(report);
+    // 仅移除授权补入的回连队列条目，不改动原有系统队列条目
+    size_t deviceIndex = FindDeviceIndex(report);
+    if (deviceIndex != pairedQueue_.size() && pairedQueue_[deviceIndex].isAutoConnectOnly_) {
+        RemoveDeviceFromQueue(report);
+    }
 }
 
 void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable)
@@ -432,22 +436,27 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
     std::vector<std::string> cdsmMembers;
-    uint32_t cdsmMemberCount = 1;
-    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(device)) {
-        std::vector<NearlinkCdsmInfo> cdsmInfoList;
-        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
-            cdsmMemberCount = cdsmInfoList.size();
-            for (const auto &info : cdsmInfoList) {
-                cdsmMembers.push_back(info.addr_.GetAddress());
+    if (cdsmService != nullptr) {
+        if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
+            std::vector<NearlinkCdsmInfo> cdsmInfoList;
+            if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
+                for (const auto &info : cdsmInfoList) {
+                    cdsmMembers.push_back(info.addr_.GetAddress());
+                }
             }
+        } else {
+            cdsmMembers.push_back(device.GetAddress());
         }
-    } else {
+    }
+    if (cdsmMembers.empty()) {
+        // 不支持星闪音频或合作集成员缺失时，按单设备信息入队
         cdsmMembers.push_back(device.GetAddress());
     }
     RawAddress reportAddr(device);
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
+    size_t cdsmMemberCount = cdsmMembers.size();
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
@@ -578,13 +587,14 @@ void SleReconnectManager::LoadDefaultPairedDevices()
 {
     std::vector<std::string> pairedAddrList = SleConfig::GetInstance().GetPairedAddrList();
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService is null");
 
     for (auto &addrStr : pairedAddrList) {
         HILOGI("addr : %{public}s", GetEncryptAddr(addrStr).c_str());
         RawAddress addr(addrStr);
         RawAddress reportAddr(addr);
-        cdsmService->CdsmGetReportAddr(addr, reportAddr);
+        if (cdsmService != nullptr) {
+            cdsmService->CdsmGetReportAddr(addr, reportAddr);
+        }
         size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
         if (deviceIndex != pairedQueue_.size()) {
             continue;
