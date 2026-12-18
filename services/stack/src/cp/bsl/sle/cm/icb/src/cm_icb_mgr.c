@@ -553,18 +553,71 @@ static void CM_NotifyICBConnectionCbk(uint16_t connHandle, ICBConnectionType typ
     }
 }
 
+static bool CM_IsChannelConnected(const ICGConnectionNode *channelNode, uint16_t connHandle)
+{
+    for (uint8_t i = 0; i < channelNode->channelCnt && i < CM_MAX_CHANNEL_COUNT; i++) {
+        if (channelNode->channel[i].connHandle == connHandle) {
+            return channelNode->channel[i].isConnected;
+        }
+    }
+    return false;
+}
+
+static void CM_EstablishCmdErrorProc(uint8_t type, CM_ICBConnectionState state, void *context,
+    DLI_ExecuteCmdRetParam *cmdRes)
+{
+    CM_CHECK_RETURN(context != NULL, "context is null, type=%u", type);
+    CM_CHECK_RETURN(cmdRes->size >= sizeof(DLI_CommandErrorStru), "param size is too small, size=%u, type=%u",
+        cmdRes->size, type);
+
+    DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
+    // 只有 create 命令保存了完整 DLI_ICGCbkParam
+    // accept被动建链错误链的 context 仅保存了 1 字节 type，其它异常/扩展命令的 context 形态无法确认，一律不解析 context
+    if (param->cmd != DLI_CREATE_IOB && param->cmd != DLI_CREATE_IMB) {
+        CM_LOGE("icb establish cmd not create, skip context parse, type=%u, cmd: 0x%04X, status: 0x%04X",
+            type, param->cmd, param->status);
+        return;
+    }
+
+    DLI_ICGCbkParam *cbkParam = (DLI_ICGCbkParam *)context;
+    CM_LOGE("establish cmd error, type=%u, cmd: 0x%04X, status: 0x%04X, connHandleNum: %u",
+        type, param->cmd, param->status, cbkParam->connHandleNum);
+    ICGConnectionNode *channelNode = FindICGConnectionNodeByTypeId((CM_ICBType)type, cbkParam->id);
+    CM_CHECK_RETURN(channelNode != NULL, "channel node not exist, id=%u", cbkParam->id);
+
+    for (uint8_t i = 0; i < cbkParam->connHandleNum && i < SLE_ICB_MAX_NUM; i++) {
+        uint16_t connHandle = cbkParam->connHandle[i];
+        // 已建链成功的句柄收到迟到错误（如 0x000B COMMAND_DISALLOWED）视为已存在，直接忽略
+        // 不能回退成建链失败，否则会把建链成功的句柄也视为失败
+        if (CM_IsChannelConnected(channelNode, connHandle)) {
+            CM_LOGE("connHandle=%u already established, ignore later cmd error, status=0x%04X",
+                connHandle, param->status);
+            continue;
+        }
+        NotifySingleChannelCallback(state, CM_ICB_FAILED, cbkParam->connHandle[i], 0, channelNode);
+    }
+}
+
 static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
 {
     CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
     // 该路径长度由上游 DLI 层负责，此处不重复校验
     CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null, type=%u", type);
 
+    CM_ICBConnectionState state = type == CM_IMB ? CM_ICB_STATE_IMB_CREATED : CM_ICB_STATE_IOB_CREATED;
+
+    // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle/lcid字段，
+    // 不能按DLI_ICBEstablishedEvt解析，否则会读取错位字段得到垃圾句柄；此时用发送命令时保存的context（含type/id）上报失败
+    if (cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT) {
+        CM_EstablishCmdErrorProc(type, state, context, cmdRes);
+        return;
+    }
+
     DLI_ICBEstablishedEvt *param = (DLI_ICBEstablishedEvt *)cmdRes->eventParameter;
     uint16_t connHandle = DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle);
     uint16_t lcid = DECODE2BYTE_LITTLE((uint8_t *)&param->lcid);
     CM_LOGI("connHandle=%u, lcid=%u, status: %u", connHandle, lcid, status);
 
-    CM_ICBConnectionState state = type == CM_IMB ? CM_ICB_STATE_IMB_CREATED : CM_ICB_STATE_IOB_CREATED;
     ICGConnectionNode *channelNode = NULL;
     ICGConnectionNode *temp = NULL;
     SDF_DListElmSafeForeach(channelNode, temp, &g_icgConnectionListHead, entry) {
@@ -645,6 +698,15 @@ static void CM_ICBDisconnectCbk(void *context, uint16_t status, DLI_ExecuteCmdRe
 {
     CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
     CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null");
+
+    // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle字段，
+    // 不能按DLI_DisconnectEvt解析，否则会读取错位字段得到垃圾句柄误匹配节点
+    if (cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT) {
+        CM_CHECK_RETURN(cmdRes->size >= sizeof(DLI_CommandErrorStru), "param size is too small, size=%u", cmdRes->size);
+        DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
+        CM_LOGE("disconnect cmd error, cmd: 0x%04X, status: 0x%04X", param->cmd, param->status);
+        return;
+    }
 
     DLI_DisconnectEvt *param = (DLI_DisconnectEvt *)cmdRes->eventParameter;
     uint16_t connHandle = DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle);

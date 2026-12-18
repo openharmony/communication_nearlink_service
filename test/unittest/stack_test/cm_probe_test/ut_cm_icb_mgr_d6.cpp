@@ -120,6 +120,18 @@ void FireIcbCbk(uint16_t opcode, void *context, uint16_t status, DLI_ExecuteCmdR
     }
 }
 
+void FireIcbDisconnectCbk(void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
+{
+    const DLI_CbkLineStru *table = DLI_GetDisconectCbk();
+    ASSERT_NE(table, nullptr);
+    for (uint8_t i = 0; i < DLI_GetDisconnectCbkSize(); i++) {
+        if (table[i].opcode == DLI_CBK_DISCONNECT && table[i].func != nullptr) {
+            table[i].func(context, status, cmdRes);
+            return;
+        }
+    }
+}
+
 DLI_SetIOGParamEvt *MakeSetIogParamEvt(uint8_t id, uint8_t paramCnt, const uint16_t *connHandles)
 {
     uint32_t size = sizeof(DLI_SetIOGParamEvt) + paramCnt * sizeof(uint16_t);
@@ -151,6 +163,18 @@ void FireSetIogParamSuccess(uint8_t id, uint16_t connHandle)
     cmdRes.eventParameter = evt;
     FireIcbCbk(DLI_CBK_SET_IOG_PARAM, &context, DLI_SUCCESS, &cmdRes);
     SDF_MemFree(evt);
+}
+
+// 注入一次单播建链成功事件
+void FireIobEstablishedSuccess(uint16_t connHandle)
+{
+    DLI_ICBEstablishedEvt evt = {};
+    evt.connHandle = connHandle;
+    DLI_ExecuteCmdRetParam cmdRes = {};
+    cmdRes.cmdOpcode = DLI_CBK_IOB_ESTABLISHED;
+    cmdRes.size = sizeof(evt);
+    cmdRes.eventParameter = &evt;
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_SUCCESS, &cmdRes);
 }
 } // namespace
 
@@ -534,6 +558,88 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
     UT_CM_SleDisconnectEvt(connHandle + 1, 0);
     ASSERT_EQ(g_connRecords.size(), 2U);
     EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_ICB_DELETED);
+}
+
+/*
+ * @tc.desc: 建链命令错误事件（DLI_CMD_ERROR_EVT）：未建链句柄按上下文上报建链失败且不触发连接状态回调，
+ *   已建链句柄忽略迟到错误；空上下文或非create命令不上报
+ */
+TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
+{
+    const uint8_t icgId = 0x41;
+    const uint16_t connHandle = 0x0410;
+    FireSetIogParamSuccess(icgId, connHandle);
+    ClearIcbRecords();
+
+    DLI_ICGCbkParam context = {};
+    context.type = CM_IOB;
+    context.id = icgId;
+    context.connHandleNum = 1;
+    context.connHandle[0] = connHandle;
+    DLI_CommandErrorStru errorEvt = {};
+    errorEvt.cmd = DLI_CREATE_IOB;
+    errorEvt.status = DLI_COMMAND_TIMEOUT;
+    DLI_ExecuteCmdRetParam cmdRes = {};
+    cmdRes.cmdOpcode = DLI_CMD_ERROR_EVT;
+    cmdRes.size = sizeof(errorEvt);
+    cmdRes.eventParameter = &errorEvt;
+
+    // 未建链句柄收到create命令错误：上报建链失败，不触发连接状态回调
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_FAILED);
+    EXPECT_EQ(g_connRecords[0].firstConnHandle, connHandle);
+    EXPECT_EQ(g_connStatusCount, 0);
+
+    // 建链成功后收到迟到错误：直接忽略，不回退成失败
+    ClearIcbRecords();
+    FireIobEstablishedSuccess(connHandle);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+    ClearIcbRecords();
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
+
+    // 空上下文、非create命令（context仅存1字节type）：直接忽略不上报
+    uint8_t passiveContext = CM_IOB;
+    errorEvt.cmd = DLI_ACCEPT_IOB_REQ;
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &passiveContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
+}
+
+/*
+ * @tc.desc: 断链命令错误事件（DLI_CMD_ERROR_EVT）：按DLI_CommandErrorStru解析后直接返回，
+ *   不能误当断链事件匹配并清除已建链通道；错误事件长度不足时同样忽略
+ */
+TEST_F(UT_CM_ICB_MGR_D6, IcbDisconnectCmdErrorEvt)
+{
+    const uint8_t icgId = 0x42;
+    const uint16_t connHandle = static_cast<uint16_t>(((DLI_DISCONNECT & 0xFF) << 8) | 0x20);
+    FireSetIogParamSuccess(icgId, connHandle);
+    FireIobEstablishedSuccess(connHandle);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+    ClearIcbRecords();
+
+    // DLI_DisconnectEvt的connHandle位于偏移1~2字节，对应status高字节和cmd低字节，
+    // 构造该两字节与已建链connHandle一致，确保旧误解析逻辑会命中节点
+    DLI_CommandErrorStru errorEvt = {};
+    errorEvt.status = static_cast<uint16_t>(((connHandle & 0xFF) << 8) | DLI_COMMAND_TIMEOUT);
+    errorEvt.cmd = static_cast<uint16_t>(DLI_DISCONNECT);
+    DLI_ExecuteCmdRetParam cmdRes = {};
+    cmdRes.cmdOpcode = DLI_CMD_ERROR_EVT;
+    cmdRes.size = sizeof(errorEvt);
+    cmdRes.eventParameter = &errorEvt;
+    FireIcbDisconnectCbk(nullptr, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
+    EXPECT_EQ(g_connStatusCount, 0);
+
+    // 错误事件长度不足：直接忽略，不产生断链回调
+    cmdRes.size = sizeof(errorEvt) - 1;
+    FireIcbDisconnectCbk(nullptr, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
 }
 
 /*
