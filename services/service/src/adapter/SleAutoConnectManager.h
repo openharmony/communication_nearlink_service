@@ -45,7 +45,7 @@ private:
     void HandleDisabled(const std::string &address, int32_t uid);
     void HandleAppStopped(int32_t uid);
     void HandleUnpaired(const std::string &address);
-    void NotifyAutoConnectAuthChanged(const std::string &address);
+    void NotifyAutoConnectAuthChanged(const std::string &address, bool enabled);
 
     // 地址 -> 使能该地址自动连接的应用 uid 集合；集合为空即删除条目，
     // 因此“条目存在”等价于“至少有一个应用使能”

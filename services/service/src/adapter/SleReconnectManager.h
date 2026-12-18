@@ -51,7 +51,8 @@ public:
     void OnDeviceUnpaired(const RawAddress &device);
     void OnDeviceDisConnected(const RawAddress &device, bool isNeedBgConn);
     void OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable);
-    void OnAppAutoConnectAuthChanged(const std::string &address);
+    void OnAppAutoConnectEnabled(const std::string &address);
+    void OnAppAutoConnectDisabled(const std::string &address);
     void SetBgConnMaxNum(uint32_t size);
     std::vector<std::string> GetReconnectList();
 

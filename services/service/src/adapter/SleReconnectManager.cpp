@@ -323,39 +323,47 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
     }
 }
 
-void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address)
+void SleReconnectManager::OnAppAutoConnectEnabled(const std::string &address)
+{
+    size_t deviceIndex = FindDeviceIndex(address);
+    if (!SleAutoConnectManager::GetInstance().IsEnabled(address) ||
+        (deviceIndex != pairedQueue_.size() && pairedQueue_[deviceIndex].isAutoConnectAdded_)) {
+        return;
+    }
+    // 设备原本已在普通系统重连队列中（非 enable 补入），可能已落盘
+    bool isSystemQueueEntry = deviceIndex != pairedQueue_.size() &&
+        !pairedQueue_[deviceIndex].isAutoConnectAdded_;
+    if (deviceIndex == pairedQueue_.size()) {
+        // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
+        std::vector<std::string> members = {address};
+        // 授权补入队列只存内存，不随系统事件落盘
+        ReconnectDeviceInfo deviceInfo(address, members, members.size());
+        deviceInfo.isAutoConnectAdded_ = true;
+        AddDeviceToPairedQueue(deviceInfo);
+        deviceIndex = FindDeviceIndex(address);
+    }
+    inBgListDevices_.insert(address);
+    if (IsDeviceIndexInWindow(deviceIndex)) {
+        HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
+        SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
+        // bg 下发后给一次 profile 补启动机会；非 enable 设备由 AutoConnectManager/adapter 过滤
+        auto adapter = static_cast<SleInterfaceAdapterSub*>(
+            SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+        if (adapter != nullptr) {
+            adapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
+        } else {
+            HILOGE("start auto connect profile failed, sleAdapter is null.");
+        }
+    }
+    if (isSystemQueueEntry) {
+        // 原系统条目可能已写入回连配置，enable 后需立即重存，避免配置中残留已 enable 设备
+        SaveAddressListToConfig();
+    }
+}
+
+void SleReconnectManager::OnAppAutoConnectDisabled(const std::string &address)
 {
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
-        size_t deviceIndex = FindDeviceIndex(address);
-        // 设备原本已在普通系统重连队列中（非 enable 补入），可能已落盘
-        bool isSystemQueueEntry = deviceIndex != pairedQueue_.size() &&
-            !pairedQueue_[deviceIndex].isAutoConnectAdded_;
-        if (deviceIndex == pairedQueue_.size()) {
-            // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
-            std::vector<std::string> members = {address};
-            // 授权补入队列只存内存，不随系统事件落盘
-            ReconnectDeviceInfo deviceInfo(address, members, members.size());
-            deviceInfo.isAutoConnectAdded_ = true;
-            AddDeviceToPairedQueue(deviceInfo);
-            deviceIndex = FindDeviceIndex(address);
-        }
-        inBgListDevices_.insert(address);
-        if (IsDeviceIndexInWindow(deviceIndex)) {
-            HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
-            SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
-            // bg 下发后给一次 profile 补启动机会；非 enable 设备由 AutoConnectManager/adapter 过滤
-            auto adapter = static_cast<SleInterfaceAdapterSub*>(
-                SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
-            if (adapter != nullptr) {
-                adapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
-            } else {
-                HILOGE("start auto connect profile failed, sleAdapter is null.");
-            }
-        }
-        if (isSystemQueueEntry) {
-            // 原系统条目可能已写入回连配置，enable 后需立即重存，避免配置中残留已 enable 设备
-            SaveAddressListToConfig();
-        }
         return;
     }
     inBgListDevices_.erase(address);
@@ -407,16 +415,14 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
     std::vector<std::string> cdsmMembers;
-    if (cdsmService != nullptr) {
-        if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
-            std::vector<NearlinkCdsmInfo> cdsmInfoList;
-            if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
-                for (const auto &info : cdsmInfoList) {
-                    cdsmMembers.push_back(info.addr_.GetAddress());
-                }
+    if (cdsmService == nullptr || !cdsmService->CdsmCheckIsCooperationDevice(device)) {
+        cdsmMembers.push_back(device.GetAddress());
+    } else {
+        std::vector<NearlinkCdsmInfo> cdsmInfoList;
+        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
+            for (const auto &info : cdsmInfoList) {
+                cdsmMembers.push_back(info.addr_.GetAddress());
             }
-        } else {
-            cdsmMembers.push_back(device.GetAddress());
         }
     }
     if (cdsmMembers.empty()) {

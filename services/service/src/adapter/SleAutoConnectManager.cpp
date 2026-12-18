@@ -100,7 +100,7 @@ void SleAutoConnectManager::HandleEnabled(const std::string &address, int32_t ui
     }
     enabled_.EnsureInsert(address, {uid});
     HILOGI("enable auto connect device:%{public}s, uid:%{public}d", GetEncryptAddr(address).c_str(), uid);
-    NotifyAutoConnectAuthChanged(address);
+    NotifyAutoConnectAuthChanged(address, true);
 }
 
 void SleAutoConnectManager::HandleDisabled(const std::string &address, int32_t uid)
@@ -115,7 +115,7 @@ void SleAutoConnectManager::HandleDisabled(const std::string &address, int32_t u
     }
     enabled_.Erase(address);
     HILOGI("disable auto connect device:%{public}s, uid:%{public}d", GetEncryptAddr(address).c_str(), uid);
-    NotifyAutoConnectAuthChanged(address);
+    NotifyAutoConnectAuthChanged(address, false);
 }
 
 void SleAutoConnectManager::HandleAppStopped(int32_t uid)
@@ -131,7 +131,7 @@ void SleAutoConnectManager::HandleAppStopped(int32_t uid)
         HILOGI("app stopped, disable auto connect device:%{public}s, uid:%{public}d",
             GetEncryptAddr(address).c_str(), uid);
         enabled_.Erase(address);
-        NotifyAutoConnectAuthChanged(address);
+        NotifyAutoConnectAuthChanged(address, false);
     }
 }
 
@@ -141,13 +141,17 @@ void SleAutoConnectManager::HandleUnpaired(const std::string &address)
         return;
     }
     enabled_.Erase(address);
-    NotifyAutoConnectAuthChanged(address);
+    NotifyAutoConnectAuthChanged(address, false);
 }
 
-void SleAutoConnectManager::NotifyAutoConnectAuthChanged(const std::string &address)
+void SleAutoConnectManager::NotifyAutoConnectAuthChanged(const std::string &address, bool enabled)
 {
-    DoInAdapterThread([address]() -> void {
-        SleReconnectManager::GetInstance().OnAppAutoConnectAuthChanged(address);
+    DoInAdapterThread([address, enabled]() -> void {
+        if (enabled) {
+            SleReconnectManager::GetInstance().OnAppAutoConnectEnabled(address);
+        } else {
+            SleReconnectManager::GetInstance().OnAppAutoConnectDisabled(address);
+        }
     });
 }
 
