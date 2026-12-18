@@ -202,6 +202,7 @@ private:
     int GetWearActionRecord(bool leftIn, bool rightIn, bool wasLeftIn, bool wasRightIn);
     int GetWearAction(uint8_t leftWearState, uint8_t rightWearState, const TwsDevWearStatus &previousWear);
     bool IsMusicActive();
+    bool IsMusicActiveOnDevice(const RawAddress &devAddr);
     bool IsCalling() const;
 
     /* 编码、解码处理入口 */
