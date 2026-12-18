@@ -1235,8 +1235,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo001, TestSize.Le
         nullptr,
     };
     SleDevicePlaybackInfo info;
-    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_TRUE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     ASSERT_EQ(info.splitUids.size(), 1u);
     EXPECT_EQ(info.splitUids[0], 1001);
     EXPECT_TRUE(info.hasPlayingSplitStream);
@@ -1262,15 +1261,13 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo002, TestSize.Le
             AudioStandard::RendererState::RENDERER_PREPARED),
     };
     SleDevicePlaybackInfo info;
-    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     EXPECT_TRUE(info.splitUids.empty());
     EXPECT_FALSE(info.hasPlayingSplitStream);
     EXPECT_FALSE(info.hasPausedMediaSplitStream);
 
     rendererInfos.clear();
-    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     EXPECT_TRUE(info.splitUids.empty());
     HILOGI("CollectDevicePlaybackInfo002 end");
 }
@@ -1290,23 +1287,20 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Le
             AudioStandard::RendererState::RENDERER_PAUSED),
     };
     SleDevicePlaybackInfo info;
-    bool hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     EXPECT_TRUE(info.splitUids.empty());
 
     // 其它设备、其它设备类型的流即使带标记也不计入
     rendererInfos.push_back(CreateRendererChangeInfo(3003, "11:22:33:44:55:66", true));
     rendererInfos.push_back(CreateRendererChangeInfo(3004, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_RUNNING, AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER));
-    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_FALSE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     EXPECT_TRUE(info.splitUids.empty());
 
     // 本设备暂停的分流媒体流计入
     rendererInfos.push_back(CreateRendererChangeInfo(3005, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_PAUSED));
-    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_TRUE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     ASSERT_EQ(info.splitUids.size(), 1u);
     EXPECT_EQ(info.splitUids[0], 3005);
     EXPECT_FALSE(info.hasPlayingSplitStream);
@@ -1317,8 +1311,7 @@ HWTEST_F(SleAudioFrameworkAdapterTest, CollectDevicePlaybackInfo003, TestSize.Le
     rendererInfos.push_back(CreateRendererChangeInfo(3006, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_PAUSED, AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK,
         AudioStandard::StreamUsage::STREAM_USAGE_VOICE_COMMUNICATION));
-    hasSplitStream = CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
-    EXPECT_TRUE(hasSplitStream);
+    CollectDevicePlaybackInfo(rendererInfos, targetDevAddr, info);
     ASSERT_EQ(info.splitUids.size(), 1u);
     EXPECT_EQ(info.splitUids[0], 3006);
     EXPECT_FALSE(info.hasPlayingSplitStream);

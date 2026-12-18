@@ -61,7 +61,7 @@ public:
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
     /* 分流定向控制：仅分流态生效；返回false回退原路径 */
-    bool SendTargetedControlCommand(const RawAddress &device, uint8_t key);
+    bool SendTargetedControlCommand(const RawAddress &device, uint8_t key, ProfileASC &ascService);
 
     /* AVSession相关回调处理 */
     void OnSessionRelease(const AVSession::AVSessionDescriptor &descriptor);
@@ -547,23 +547,11 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
     }
 }
 
-bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
+bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key,
+    ProfileASC &ascService)
 {
-    auto cmdIter = mcpToAvCommandMap_.find(key);
-    if (cmdIter == mcpToAvCommandMap_.end()) {
-        return false; // 非媒体控制按键：维持现网行为
-    }
-    if (getAscProfileFunc_ == nullptr) {
-        HILOGW("[McpServer]getAscProfileFunc_ is null");
-        return false;
-    }
-    ProfileASC *ascService = getAscProfileFunc_();
-    if (ascService == nullptr) {
-        HILOGW("[McpServer]Get ascService error!");
-        return false;
-    }
     SleDevicePlaybackInfo playbackInfo;
-    if (!ascService->GetDevicePlaybackInfo(device, playbackInfo)) {
+    if (!ascService.GetDevicePlaybackInfo(device, playbackInfo)) {
         // 查询失败属基础设施故障，回退原路径
         HILOGE("[McpServer]query device playback info fail, fallback");
         return false;
@@ -572,8 +560,12 @@ bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress 
         // 本星闪设备无分流流（空表），回退原路径
         return false;
     }
-    const int32_t cmd = cmdIter->second;
     AVSession::AVControlCommand command;
+    auto commandIter = mcpToAvCommandMap_.find(key);
+    if (commandIter == mcpToAvCommandMap_.end()) {
+        return false; // 非媒体控制按键：维持现网行为
+    }
+    const int32_t cmd = commandIter->second;
     command.SetCommand(cmd);
     std::vector<int32_t> uids = playbackInfo.splitUids;
     int32_t ret = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, uids);
@@ -627,7 +619,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     }
     // 分流定向控制：仅分流态生效，非分流直接走下方原路径；
     // 已处理/无需控制即收尾，其余情形（非分流、故障）走下方原路径
-    if (SendTargetedControlCommand(device, key)) {
+    if (SendTargetedControlCommand(device, key, *ascService)) {
         HILOGI("[McpServer]targeted control handled");
         // 佩戴检测暂停/恢复与回落路径共用暂停记录：定向暂停成功才记录，恢复成功清空
         if (requestId == 0 && instanceId == 0) {

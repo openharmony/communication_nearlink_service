@@ -376,7 +376,7 @@ static bool IsSupportedMediaUsage(AudioStandard::StreamUsage usage)
 // 从音频框架快照中提取指定星闪设备的分流流信息。
 // 仅收集输出到该设备且带分流标记(outputDeviceInfo.isSplitDevice_)的活跃流(RUNNING/PAUSED)，
 // 排除STOPPED/RELEASED的陈旧renderer。
-static bool CollectDevicePlaybackInfo(
+static void CollectDevicePlaybackInfo(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
     const std::string &devAddr, SleDevicePlaybackInfo &info)
 {
@@ -402,7 +402,6 @@ static bool CollectDevicePlaybackInfo(
         }
     }
     info.splitUids.assign(splitUidSet.begin(), splitUidSet.end());
-    return !info.splitUids.empty();
 }
 
 // 分流查询：查询指定星闪设备上的分流流快照。
