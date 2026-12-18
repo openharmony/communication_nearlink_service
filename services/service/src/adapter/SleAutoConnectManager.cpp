@@ -22,7 +22,6 @@
 #include "SleInterfaceManager.h"
 #include "SleInterfaceAdapterSub.h"
 #include "SleReconnectManager.h"
-#include "SleRemoteDeviceManager.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -94,18 +93,6 @@ void SleAutoConnectManager::InitPairStateObserver()
 
 void SleAutoConnectManager::HandleEnabled(const std::string &address, int32_t uid)
 {
-    // 入口配对校验与异步写授权不在同一任务，解配可能插入，写前按本地配对态复核
-    RawAddress rawAddr(address);
-    if (SleRemoteDeviceManager::GetInstance()->GetPairState(rawAddr) !=
-        static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
-        HILOGW("enable auto connect ignored, device not paired:%{public}s", GetEncryptAddr(address).c_str());
-        return;
-    }
-    if (SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(rawAddr) !=
-        static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK)) {
-        HILOGW("enable auto connect ignored, not vehicle lock device:%{public}s", GetEncryptAddr(address).c_str());
-        return;
-    }
     if (enabled_.GetValueAndOpt(address, [uid](const std::string &, std::set<int32_t> &uids) {
         uids.insert(uid);
     })) {
@@ -162,15 +149,6 @@ void SleAutoConnectManager::NotifyAutoConnectAuthChanged(const std::string &addr
     DoInAdapterThread([address]() -> void {
         SleReconnectManager::GetInstance().OnAppAutoConnectAuthChanged(address);
     });
-}
-
-void SleAutoConnectManager::OnAutoConnectBgApplied(const std::string &address)
-{
-    // 仅转发；ACL/profile 状态由 SleAdapter 在 ADAPTER 线程校验，避免跨线程读取
-    auto *sleAdapter = static_cast<SleInterfaceAdapterSub *>(
-        SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
-    NL_CHECK_RETURN(sleAdapter, "start auto connect profile failed, sleAdapter is nullptr");
-    sleAdapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
 }
 
 } // namespace Nearlink

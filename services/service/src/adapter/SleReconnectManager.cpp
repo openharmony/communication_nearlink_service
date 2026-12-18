@@ -26,31 +26,12 @@
 #include "parameters.h"
 #include "nearlink_common_event_helper.h"
 #include "SleRemoteDeviceAdapter.h"
-#include "SleRemoteDeviceManager.h"
 #include "SleAutoConnectManager.h"
 
 namespace OHOS {
 namespace Nearlink {
 namespace {
 constexpr const char* NEARLINK_RECONN_DEVICE_BT_ADDR = "persist.nearlink.reconn_device_bluetooth_address";
-
-// 授权设备真正需要下发 bg 的成员地址：合作集取全部成员，普通设备或 CDSM 不可用取单地址
-std::vector<std::string> GetAutoConnectBgMembers(CdsmService *cdsmService, const std::string &address)
-{
-    std::vector<std::string> members;
-    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(RawAddress(address))) {
-        std::vector<NearlinkCdsmInfo> memberInfos;
-        if (cdsmService->CdsmGetAllMemberInfo(RawAddress(address), memberInfos) == NL_NO_ERROR) {
-            for (const auto &info : memberInfos) {
-                members.push_back(info.addr_.GetAddress());
-            }
-        }
-    }
-    if (members.empty()) {
-        members.push_back(address);
-    }
-    return members;
-}
 }
 SleReconnectManager& SleReconnectManager::GetInstance()
 {
@@ -351,15 +332,12 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
     }
     std::string report = reportAddr.GetAddress();
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
-        // 设备记录仍在时缓存地址类型，解配删除记录后移除 bg 仍能使用正确类型
-        autoConnectAddrTypes_[address] =
-            SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(RawAddress(address));
         size_t deviceIndex = FindDeviceIndex(report);
         bool hasSystemEntry = deviceIndex != pairedQueue_.size() &&
             !pairedQueue_[deviceIndex].isAutoConnectOnly_;
         if (deviceIndex == pairedQueue_.size()) {
-            // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按真实 CDSM 成员补入
-            std::vector<std::string> members = GetAutoConnectBgMembers(cdsmService, address);
+            // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
+            std::vector<std::string> members = {report};
             // 授权补入队列只存内存，不随系统事件落盘
             ReconnectDeviceInfo deviceInfo(report, members, members.size());
             deviceInfo.isAutoConnectOnly_ = true;
@@ -371,7 +349,13 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
             HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
             SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
             // bg 下发后给一次 profile 补启动机会；非 enable 设备由 AutoConnectManager/adapter 过滤
-            SleAutoConnectManager::GetInstance().OnAutoConnectBgApplied(address);
+            auto adapter = static_cast<SleInterfaceAdapterSub*>(
+                SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+            if (adapter != nullptr) {
+                adapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
+            } else {
+                HILOGE("start auto connect profile failed, sleAdapter is null.");
+            }
         }
         if (hasSystemEntry) {
             // 已存在的普通条目在 enable 期间从回连配置中移除
@@ -380,11 +364,14 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
         return;
     }
     inBgListDevices_.erase(report);
-    // 使用开启授权时缓存的地址类型移除 bg，避免设备记录删除后类型回退
-    uint8_t addrType = autoConnectAddrTypes_[address];
-    autoConnectAddrTypes_.erase(address);
     HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
-    SleRemoteDeviceAdapter::GetInstance()->RemoveBgConnDevice(address, addrType);
+    auto adapter = static_cast<SleInterfaceAdapterSub*>(
+        SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+    if (adapter != nullptr) {
+        adapter->RemoveBgConnDevice(address);
+    } else {
+        HILOGE("remove auto connect bg failed, sleAdapter is null.");
+    }
     // 仅移除授权补入的回连队列条目，不改动原有系统队列条目
     size_t deviceIndex = FindDeviceIndex(report);
     bool hasSystemEntry = deviceIndex != pairedQueue_.size() &&
@@ -451,8 +438,6 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
         ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
         AddDeviceToPairedQueue(deviceInfo);
     } else {
-        // 系统重新配对后恢复按系统队列条目管理，允许落盘
-        pairedQueue_[deviceIndex].isAutoConnectOnly_ = false;
         MoveDeviceToTail(reportAddr.GetAddress());
     }
     SaveAddressListToConfig();

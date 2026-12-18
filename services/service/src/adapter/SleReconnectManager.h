@@ -15,7 +15,6 @@
 #ifndef SLE_RECONNECT_MANAGER_H
 #define SLE_RECONNECT_MANAGER_H
 
-#include <map>
 #include <string>
 #include "nearlink_def.h"
 #include "nearlink_raw_address.h"
@@ -87,8 +86,6 @@ private:
     size_t windowEndIndex_ = 0;
     uint32_t bgConnMaxNum_ = RECONNECT_ACCEPT_LIST_MAX_SIZE;
     std::set<std::string> inBgListDevices_;
-    // 授权设备地址类型缓存，避免解配删除设备记录后移除 bg 取错类型
-    std::map<std::string, uint8_t> autoConnectAddrTypes_;
 };
 } // namespace Nearlink
 } // namespace OHOS

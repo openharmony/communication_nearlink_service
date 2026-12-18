@@ -1793,18 +1793,6 @@ void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
     future.get();
 }
 
-void SleRemoteDeviceAdapter::RemoveBgConnDevice(const std::string &address, uint8_t addrType)
-{
-    // 地址类型由调用方传入，避免设备记录删除后取不到原类型
-    std::promise<void> promise;
-    std::future<void> future = promise.get_future();
-    DoInDeviceAdapterThread([this, address, addrType, &promise]() -> void {
-        RemoveBgConnDeviceInner(address, addrType);
-        promise.set_value();
-    });
-    future.get();
-}
-
 bool SleRemoteDeviceAdapter::GetCdsmOtherAddr(const RawAddress &member, RawAddress &other)
 {
     std::promise<bool> promise;
@@ -1887,53 +1875,42 @@ void SleRemoteDeviceAdapter::SendDirectConnListInner(NearlinkSafeList<RawAddress
     });
 }
 
-void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address, uint8_t addrType)
-{
-    RawAddress rawAddr(address);
-    // 与 Add 的 SET 对称，清理插件侧 peer device type；CM 白名单由下面的 Remove 单独删除
-    ServiceManagerPluginLoader::GetInstance()->PeerDeviceTypeProc(
-        PeerDeviceTypeProcType::PEERDEVICETYPE_PROC_REMOVE, rawAddr);
-    SLE_Addr_S stackAddr = {};
-    rawAddr.ConvertToUint8(stackAddr.addr);
-    // CM 的地址 key 包含 type，必须与 Add 时下发的地址类型一致
-    stackAddr.type = addrType;
-    uint32_t ret = CM_BackgroundConnectRemove(CM_MODULE_ADPT, &stackAddr);
-    NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
-    HILOGI("remove bg list, addr=%{public}s", GET_ENCRYPT_ADDR(rawAddr));
-}
-
 void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
 {
     HILOGD("[SleRemoteDeviceAdapter] enter");
+    bool bgConnFlag = true;
+    bool isNeedBypass = false;
     RawAddress rawAddr(address);
     // 应用使能的设备：豁免被动配对、车钥匙、路由器、不可用过滤；
     // 窗口和用户断连策略由 SleReconnectManager / GetBgList 控制
     bool autoConnectEnabled = SleAutoConnectManager::GetInstance().IsEnabled(address);
-    if (!autoConnectEnabled) {
-        int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(rawAddr);
-        int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(rawAddr);
-        bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(rawAddr);
-        if (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
-            appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
-            appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
-            !isDeviceAvailable) {
-            HILOGI("not find address(%{public}s) or passive pair or DEVICE_CLASS_VEHICLE, bgConnFlag:0",
-                GetEncryptAddr(address).c_str());
-            return;
-        }
+    int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(rawAddr);
+    int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(rawAddr);
+    bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(rawAddr);
+    isNeedBypass = SleRemoteDeviceManager::GetInstance()->GetIsAudioDeviceFlag(rawAddr);
+    if (!autoConnectEnabled &&
+        (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
+         !isDeviceAvailable)) {
+        bgConnFlag = false;
     }
-    bool isNeedBypass = SleRemoteDeviceManager::GetInstance()->GetIsAudioDeviceFlag(rawAddr);
-    CM_BgConnAddrParam_S stackAddr = {};
-    rawAddr.ConvertToUint8(stackAddr.addr.addr);
-    stackAddr.addr.type = SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(rawAddr);
-    stackAddr.isBypass = isNeedBypass;
-    DftCacheBgStartConn(address, GetDeviceAppearanceInner(rawAddr));
-    HILOG_COMM_INFO("[%{public}s:%{public}d]add bg list, isBypass=%{public}d, addr=%{public}s, addrType=%{public}d",
-        __FUNCTION__, __LINE__, stackAddr.isBypass, GET_ENCRYPT_ADDR(rawAddr), stackAddr.addr.type);
-    ServiceManagerPluginLoader::GetInstance()->PeerDeviceTypeProc(
-            PeerDeviceTypeProcType::PEERDEVICETYPE_PROC_SET, rawAddr);
-    uint32_t ret = CM_BackgroundConnectAdd(CM_MODULE_ADPT, 1, &stackAddr);
-    NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
+    if (!bgConnFlag) {
+        HILOGI("not find address(%{public}s) or passive pair or DEVICE_CLASS_VEHICLE, bgConnFlag:%{public}d",
+            GetEncryptAddr(address).c_str(), bgConnFlag);
+    } else {
+        CM_BgConnAddrParam_S stackAddr = {};
+        rawAddr.ConvertToUint8(stackAddr.addr.addr);
+        stackAddr.addr.type =  SleRemoteDeviceManager::GetInstance()->GetPeerDeviceAddrType(rawAddr);
+        stackAddr.isBypass = isNeedBypass;
+        DftCacheBgStartConn(address, GetDeviceAppearanceInner(rawAddr));
+        HILOG_COMM_INFO("[%{public}s:%{public}d]add bg list, isBypass=%{public}d, addr=%{public}s, addrType=%{public}d",
+            __FUNCTION__, __LINE__, stackAddr.isBypass, GET_ENCRYPT_ADDR(rawAddr), stackAddr.addr.type);
+        ServiceManagerPluginLoader::GetInstance()->PeerDeviceTypeProc(
+                PeerDeviceTypeProcType::PEERDEVICETYPE_PROC_SET, rawAddr);
+        uint32_t ret = CM_BackgroundConnectAdd(CM_MODULE_ADPT, 1, &stackAddr);
+        NL_CHECK_RETURN(ret == CM_SUCCESS, "ret=%{public}d", ret);
+    }
 }
 
 /* 共用link_key特性 */
