@@ -326,14 +326,13 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
 void SleReconnectManager::OnAppAutoConnectEnabled(const std::string &address)
 {
     size_t deviceIndex = FindDeviceIndex(address);
+    // 进入 enable 前队列中已有普通系统条目，可能已落盘
+    bool hasExistingQueueEntry = deviceIndex != pairedQueue_.size();
     if (!SleAutoConnectManager::GetInstance().IsEnabled(address) ||
-        (deviceIndex != pairedQueue_.size() && pairedQueue_[deviceIndex].isAutoConnectAdded_)) {
+        (hasExistingQueueEntry && pairedQueue_[deviceIndex].isAutoConnectAdded_)) {
         return;
     }
-    // 设备原本已在普通系统重连队列中（非 enable 补入），可能已落盘
-    bool isSystemQueueEntry = deviceIndex != pairedQueue_.size() &&
-        !pairedQueue_[deviceIndex].isAutoConnectAdded_;
-    if (deviceIndex == pairedQueue_.size()) {
+    if (!hasExistingQueueEntry) {
         // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
         std::vector<std::string> members = {address};
         // 授权补入队列只存内存，不随系统事件落盘
@@ -355,7 +354,7 @@ void SleReconnectManager::OnAppAutoConnectEnabled(const std::string &address)
             HILOGE("start auto connect profile failed, sleAdapter is null.");
         }
     }
-    if (isSystemQueueEntry) {
+    if (hasExistingQueueEntry) {
         // 原系统条目可能已写入回连配置，enable 后需立即重存，避免配置中残留已 enable 设备
         SaveAddressListToConfig();
     }
