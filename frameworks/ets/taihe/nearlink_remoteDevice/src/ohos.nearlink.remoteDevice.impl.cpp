@@ -266,8 +266,9 @@ NlErrCode NormalizeAutoConnectErrCode(NlErrCode ret)
         case NL_ERR_SYSTEM_PERMISSION_FAILED:
         case NL_ERR_SLE_OFF:
         case NL_ERR_UNBONDED_DEVICE:
-        case NL_ERR_DEVICE_TYPE_NOT_SUPPORT:
             return ret;
+        case NL_ERR_FEATURE_NOT_SUPPORT:
+            return NL_ERR_DEVICE_TYPE_NOT_SUPPORT;
         default:
             return NL_ERR_INTERNAL_ERROR;
     }

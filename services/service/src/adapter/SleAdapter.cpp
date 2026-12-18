@@ -2908,8 +2908,8 @@ void SleAdapter::NotifyConnectionStateChanged(
         connChangedParam.connState, connChangedParam.connReason);
     if (connChangedParam.connState == static_cast<int>(SleConnectState::CONNECTED)) {
         // 授权设备保持重连队列条目，避免按 unavailable 移出后断链无法补 bg
-        bool isDeviceAvailable = adapterProperties_->IsServiceSupportedConn(device) ||
-            SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress());
+        bool isDeviceAvailable = SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress()) ||
+            adapterProperties_->IsServiceSupportedConn(device);
         SleReconnectManager::GetInstance().OnDeviceConnected(device, isDeviceAvailable);
         if (adapterProperties_->IsAudioDevice(device.GetAddress())) {
             SleAcbSubrateParam subrateParam;

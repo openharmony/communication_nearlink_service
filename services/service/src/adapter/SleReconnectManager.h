@@ -30,8 +30,8 @@ struct ReconnectDeviceInfo {
     std::string reportAddr_;
     std::vector<std::string> cdsmMembers_;
     uint32_t cdsmMemberCount_;
-    // 仅因应用授权补入队列的条目，不写入回连配置
-    bool isAutoConnectOnly_ = false;
+    // 仅因应用 enableAutoConnect 补入队列的系统外条目，不写入回连配置
+    bool isAutoConnectAdded_ = false;
     ReconnectDeviceInfo() : cdsmMemberCount_(0) {}
     ReconnectDeviceInfo(const std::string &addr, const std::vector<std::string> &members, uint32_t memberCount)
         : reportAddr_(addr), cdsmMembers_(members), cdsmMemberCount_(memberCount) {}

@@ -325,26 +325,21 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
 
 void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address)
 {
-    RawAddress reportAddr(address);
-    CdsmService *cdsmService = CdsmService::GetService();
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(RawAddress(address), reportAddr);
-    }
-    std::string report = reportAddr.GetAddress();
     if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
-        size_t deviceIndex = FindDeviceIndex(report);
-        bool hasSystemEntry = deviceIndex != pairedQueue_.size() &&
-            !pairedQueue_[deviceIndex].isAutoConnectOnly_;
+        size_t deviceIndex = FindDeviceIndex(address);
+        // 设备原本已在普通系统重连队列中（非 enable 补入），可能已落盘
+        bool isSystemQueueEntry = deviceIndex != pairedQueue_.size() &&
+            !pairedQueue_[deviceIndex].isAutoConnectAdded_;
         if (deviceIndex == pairedQueue_.size()) {
             // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
-            std::vector<std::string> members = {report};
+            std::vector<std::string> members = {address};
             // 授权补入队列只存内存，不随系统事件落盘
-            ReconnectDeviceInfo deviceInfo(report, members, members.size());
-            deviceInfo.isAutoConnectOnly_ = true;
+            ReconnectDeviceInfo deviceInfo(address, members, members.size());
+            deviceInfo.isAutoConnectAdded_ = true;
             AddDeviceToPairedQueue(deviceInfo);
-            deviceIndex = FindDeviceIndex(report);
+            deviceIndex = FindDeviceIndex(address);
         }
-        inBgListDevices_.insert(report);
+        inBgListDevices_.insert(address);
         if (IsDeviceIndexInWindow(deviceIndex)) {
             HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
             SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
@@ -357,13 +352,13 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
                 HILOGE("start auto connect profile failed, sleAdapter is null.");
             }
         }
-        if (hasSystemEntry) {
-            // 已存在的普通条目在 enable 期间从回连配置中移除
+        if (isSystemQueueEntry) {
+            // 原系统条目可能已写入回连配置，enable 后需立即重存，避免配置中残留已 enable 设备
             SaveAddressListToConfig();
         }
         return;
     }
-    inBgListDevices_.erase(report);
+    inBgListDevices_.erase(address);
     HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
     auto adapter = static_cast<SleInterfaceAdapterSub*>(
         SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
@@ -373,14 +368,14 @@ void SleReconnectManager::OnAppAutoConnectAuthChanged(const std::string &address
         HILOGE("remove auto connect bg failed, sleAdapter is null.");
     }
     // 仅移除授权补入的回连队列条目，不改动原有系统队列条目
-    size_t deviceIndex = FindDeviceIndex(report);
-    bool hasSystemEntry = deviceIndex != pairedQueue_.size() &&
-        !pairedQueue_[deviceIndex].isAutoConnectOnly_;
-    if (deviceIndex != pairedQueue_.size() && pairedQueue_[deviceIndex].isAutoConnectOnly_) {
-        RemoveDeviceFromQueue(report);
+    size_t deviceIndex = FindDeviceIndex(address);
+    if (deviceIndex == pairedQueue_.size()) {
+        return;
     }
-    if (hasSystemEntry) {
-        // 解除授权后恢复原有系统条目落盘
+    if (pairedQueue_[deviceIndex].isAutoConnectAdded_) {
+        RemoveDeviceFromQueue(address);
+    } else {
+        // 解除授权后原系统条目不再被 IsEnabled 过滤，重存配置恢复落盘
         SaveAddressListToConfig();
     }
 }
@@ -518,7 +513,7 @@ std::string SleReconnectManager::BuildAddressListString() const
     std::string addressList;
     for (const auto &deviceInfo : pairedQueue_) {
         // 仅授权补入的条目及当前已 enable 设备不写入配置
-        if (deviceInfo.isAutoConnectOnly_ ||
+        if (deviceInfo.isAutoConnectAdded_ ||
             SleAutoConnectManager::GetInstance().IsEnabled(deviceInfo.reportAddr_)) {
             continue;
         }
