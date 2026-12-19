@@ -618,6 +618,7 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbDisconnectCmdErrorEvt)
     const uint8_t icgId = 0x42;
     const uint16_t connHandle = static_cast<uint16_t>(((DLI_DISCONNECT & 0xFF) << 8) | 0x20);
     FireSetIogParamSuccess(icgId, connHandle);
+    ClearIcbRecords();
     FireIobEstablishedSuccess(connHandle);
     ASSERT_EQ(g_connRecords.size(), 1U);
     EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
