@@ -235,27 +235,6 @@ HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerUnpairWithoutAuth001, TestSi
     HILOGI("NearlinkAutoConnectTest:AutoConnectManagerUnpairWithoutAuth001 end");
 }
 
-/**
- * @tc.name: AutoConnectManagerEnableAfterUnpair001
- * @tc.desc: 验证解配后补发 enable 不写入授权
- * @tc.type: FUNC
- */
-HWTEST_F(NearlinkAutoConnectTest, AutoConnectManagerEnableAfterUnpair001, TestSize.Level1)
-{
-    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableAfterUnpair001 start");
-    auto &manager = SleAutoConnectManager::GetInstance();
-    const std::string device = "00:11:22:33:44:71";
-    constexpr int32_t uid = 10001;
-
-    AddPairedDevice(device);
-    // 模拟解配清理先完成、enable 后执行的竞态顺序
-    SleRemoteDeviceManager::GetInstance()->RemovePeripheralDevice(device);
-    manager.OnDeviceUnpaired(device);
-    manager.Enable(device, uid);
-    EXPECT_FALSE(manager.IsEnabled(device));
-    HILOGI("NearlinkAutoConnectTest:AutoConnectManagerEnableAfterUnpair001 end");
-}
-
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

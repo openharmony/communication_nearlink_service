@@ -559,26 +559,11 @@ void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
     AddBgConnDeviceInner(address);
 }
 
-void SleRemoteDeviceAdapter::RemoveBgConnDevice(const std::string &address, uint8_t addrType)
-{
-    HILOGI("[SleRemoteDeviceAdapter Mocker] RemoveBgConnDevice addr:%{public}s, addrType:%{public}u",
-        address.c_str(), addrType);
-    RemoveBgConnDeviceInner(address, addrType);
-}
-
 void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
 {
     HILOGI("[SleRemoteDeviceAdapter Mocker] AddBgConnDeviceInner addr:%{public}s", address.c_str());
     g_mockAutoConnAddrs.insert(address);
     g_mockAutoConnAddCount++;
-}
-
-void SleRemoteDeviceAdapter::RemoveBgConnDeviceInner(const std::string &address, uint8_t addrType)
-{
-    HILOGI("[SleRemoteDeviceAdapter Mocker] RemoveBgConnDeviceInner addr:%{public}s, addrType:%{public}u",
-        address.c_str(), addrType);
-    g_mockAutoConnAddrs.erase(address);
-    g_mockAutoConnRemoveCount++;
 }
 
 bool SleRemoteDeviceAdapter::DisconnectAcbAction(const RawAddress &device, uint8_t discReason)
