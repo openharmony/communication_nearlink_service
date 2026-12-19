@@ -336,16 +336,6 @@ public:
     virtual void ConnectAcb(const RawAddress &device) = 0;
     virtual bool DisconnectAcb(const RawAddress &device, uint8_t discReason) const = 0;
     virtual void ClearBgConnDevice() const = 0;
-
-    /**
-     * @brief Start profile for an auto-connect enabled device after background connect is applied.
-     *
-     * Only starts when the device is paired, ACL is encrypted, and profile has not been started.
-     * Runs on the adapter thread.
-     *
-     * @param device Remote device address.
-     */
-    virtual void StartAutoConnectProfileIfNeeded(const RawAddress &device) = 0;
 };
 }  // namespace OHOS
 }  // namespace Sle

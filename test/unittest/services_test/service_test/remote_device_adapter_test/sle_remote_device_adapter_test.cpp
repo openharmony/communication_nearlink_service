@@ -341,13 +341,15 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_001, TestSize.Level1)
 
 /**
  * @tc.name: GetBgList_AuthWindow_001
- * @tc.desc: 应用授权设备豁免系统过滤，但仍受重连窗口限制
+ * @tc.desc: 已 enable 的车钥匙设备豁免系统过滤，但仍受重连窗口限制
  * @tc.type: FUNC
  */
 HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
 {
     AddPairedDevice(kMouseM);
     Adapter()->SetDeviceIsAvailable(RawAddress(kMouseM), true);
+    ASSERT_TRUE(DevMgr()->SetAppearance(RawAddress(kMouseM),
+        static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK)));
     // 被动配对：未授权时应被系统过滤，授权后应豁免
     DevMgr()->SetPairDirection(RawAddress(kMouseM), static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE));
     ThreadUtil::ThreadState savedAdapterState = ThreadUtil::ThreadState::ENABLED;

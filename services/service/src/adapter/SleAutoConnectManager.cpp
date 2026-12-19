@@ -148,9 +148,9 @@ void SleAutoConnectManager::NotifyAutoConnectAuthChanged(const std::string &addr
 {
     DoInAdapterThread([address, enabled]() -> void {
         if (enabled) {
-            SleReconnectManager::GetInstance().OnAppAutoConnectEnabled(address);
+            SleReconnectManager::GetInstance().HandleAppAutoConnectEnabled(address);
         } else {
-            SleReconnectManager::GetInstance().OnAppAutoConnectDisabled(address);
+            SleReconnectManager::GetInstance().HandleAppAutoConnectDisabled(address);
         }
     });
 }

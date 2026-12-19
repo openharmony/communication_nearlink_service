@@ -673,8 +673,10 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
                     reconnectList.end()) {
                 continue;
             }
-            // 应用使能的已配对设备：豁免系统过滤
-            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
+            // 应用使能的车钥匙设备：豁免系统过滤；其他类型仍走原系统逻辑
+            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress()) &&
+                SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(device) ==
+                    static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK)) {
                 bgList.EnsureInsert(device);
                 continue;
             }

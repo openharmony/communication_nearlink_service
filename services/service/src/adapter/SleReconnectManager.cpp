@@ -256,7 +256,6 @@ void SleReconnectManager::AdjustWindowForSpace(uint32_t requiredSpace)
         for (const auto &memberAddr : deviceInfo.cdsmMembers_) {
             RawAddress memberDevice(memberAddr);
             if (recoverBgList) {
-                // RemoveBgConnDevice 内部已移除 peer device type
                 adapter->RemoveBgConnDevice(memberAddr);
             } else {
                 SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(memberDevice);
@@ -323,7 +322,7 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
     }
 }
 
-void SleReconnectManager::OnAppAutoConnectEnabled(const std::string &address)
+void SleReconnectManager::HandleAppAutoConnectEnabled(const std::string &address)
 {
     size_t deviceIndex = FindDeviceIndex(address);
     // 进入 enable 前队列中已有普通系统条目，可能已落盘
@@ -345,26 +344,11 @@ void SleReconnectManager::OnAppAutoConnectEnabled(const std::string &address)
     if (IsDeviceIndexInWindow(deviceIndex)) {
         HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
         SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
-        // bg 下发后给一次 profile 补启动机会；非 enable 设备由 AutoConnectManager/adapter 过滤
-        auto adapter = static_cast<SleInterfaceAdapterSub*>(
-            SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
-        if (adapter != nullptr) {
-            adapter->StartAutoConnectProfileIfNeeded(RawAddress(address));
-        } else {
-            HILOGE("start auto connect profile failed, sleAdapter is null.");
-        }
-    }
-    if (hasExistingQueueEntry) {
-        // 原系统条目可能已写入回连配置，enable 后需立即重存，避免配置中残留已 enable 设备
-        SaveAddressListToConfig();
     }
 }
 
-void SleReconnectManager::OnAppAutoConnectDisabled(const std::string &address)
+void SleReconnectManager::HandleAppAutoConnectDisabled(const std::string &address)
 {
-    if (SleAutoConnectManager::GetInstance().IsEnabled(address)) {
-        return;
-    }
     inBgListDevices_.erase(address);
     HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
     auto adapter = static_cast<SleInterfaceAdapterSub*>(
@@ -381,9 +365,6 @@ void SleReconnectManager::OnAppAutoConnectDisabled(const std::string &address)
     }
     if (pairedQueue_[deviceIndex].isAutoConnectAdded_) {
         RemoveDeviceFromQueue(address);
-    } else {
-        // 解除授权后原系统条目不再被 IsEnabled 过滤，重存配置恢复落盘
-        SaveAddressListToConfig();
     }
 }
 
@@ -413,29 +394,27 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
 {
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
-    std::vector<std::string> cdsmMembers;
-    if (cdsmService == nullptr || !cdsmService->CdsmCheckIsCooperationDevice(device)) {
-        cdsmMembers.push_back(device.GetAddress());
-    } else {
+    std::vector<std::string> devList;
+    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(device)) {
         std::vector<NearlinkCdsmInfo> cdsmInfoList;
         if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
             for (const auto &info : cdsmInfoList) {
-                cdsmMembers.push_back(info.addr_.GetAddress());
+                devList.push_back(info.addr_.GetAddress());
             }
         }
     }
-    if (cdsmMembers.empty()) {
+    if (devList.empty()) {
         // 不支持星闪音频或合作集成员缺失时，按单设备信息入队
-        cdsmMembers.push_back(device.GetAddress());
+        devList.push_back(device.GetAddress());
     }
     RawAddress reportAddr(device);
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
-    size_t cdsmMemberCount = cdsmMembers.size();
+    size_t cdsmMemberCount = devList.size();
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
-        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
+        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), devList, cdsmMemberCount);
         AddDeviceToPairedQueue(deviceInfo);
     } else {
         MoveDeviceToTail(reportAddr.GetAddress());

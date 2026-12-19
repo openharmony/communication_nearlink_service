@@ -1111,10 +1111,6 @@ bool SleAdapter::RemoveAllPairsTask()
     pimpl->credibleDevice_.Clear();
     pimpl->needReconnectDevices_.Clear();
     adapterProperties_->RemoveAllPairsProcess(removeDevices);
-    // 批量解配不走配对状态通知，需逐台补发自动连接授权清理
-    for (const auto &device : removeDevices) {
-        SleAutoConnectManager::GetInstance().OnDeviceUnpaired(device.GetAddress());
-    }
     if (!removeDevices.empty()) {
         SleConfig::GetInstance().Save();
         SleServiceManager::GetInstance()->OnPairDevicesRemoved(SleTransport::ADAPTER_SLE, removeDevices);
@@ -2907,10 +2903,8 @@ void SleAdapter::NotifyConnectionStateChanged(
         GET_ENCRYPT_ADDR(device), connChangedParam.connPreState,
         connChangedParam.connState, connChangedParam.connReason);
     if (connChangedParam.connState == static_cast<int>(SleConnectState::CONNECTED)) {
-        // 授权设备保持重连队列条目，避免按 unavailable 移出后断链无法补 bg
-        bool isDeviceAvailable = SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress()) ||
-            adapterProperties_->IsServiceSupportedConn(device);
-        SleReconnectManager::GetInstance().OnDeviceConnected(device, isDeviceAvailable);
+        SleReconnectManager::GetInstance().OnDeviceConnected(device,
+            adapterProperties_->IsServiceSupportedConn(device));
         if (adapterProperties_->IsAudioDevice(device.GetAddress())) {
             SleAcbSubrateParam subrateParam;
             subrateParam.onlySubrate = true;
@@ -3132,14 +3126,6 @@ bool SleAdapter::ConnectAllProfile(const RawAddress &device)
     return true;
 }
 
-void SleAdapter::StartAutoConnectProfileIfNeeded(const RawAddress &device)
-{
-    // AutoConnect 入口只投递；ACL/profile 状态由 ADAPTER 线程统一读取
-    DoInAdapterThread([this, device]() -> void {
-        this->StartAutoConnectProfileIfNeededTask(device);
-    });
-}
-
 bool SleAdapter::ProcCdsmDeviceConnect(const RawAddress &device)
 {
     CdsmService *cdsmService = CdsmService::GetService();
@@ -3218,34 +3204,6 @@ void SleAdapter::ConnectAllProfileTask(const RawAddress &device)
         return;
     }
     HILOGE("[SleAdapter] dev:%{public}s state error! acbConnState:%{public}d", GET_ENCRYPT_ADDR(device), acbConnState);
-}
-
-// 仅允许在 ADAPTER 线程执行：adapterProperties_ 和 profile 状态机均由 ADAPTER 独占
-void SleAdapter::StartAutoConnectProfileIfNeededTask(const RawAddress &device) const
-{
-    // 非 enable 设备不进入自动 profile 流程
-    if (!SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress())) {
-        return;
-    }
-
-    std::shared_ptr<const SlePeripheralDevice> remoteDevice = adapterProperties_->GetRemoteDevice(device);
-    NL_CHECK_RETURN(remoteDevice, "[SleAdapter] not find peerConnDevice.");
-    // 只处理已配对设备，避免解配过程中的地址
-    if (remoteDevice->GetPairedStatus() != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
-        return;
-    }
-    // ACL 未加密时不启动 profile，避免 enable 间接发起 ACL 或提前启动 SSAP
-    if (remoteDevice->GetAcbConnectState() !=
-        static_cast<int>(SleConnState::SLE_CONNECTION_STATE_ENCRYPTED)) {
-        return;
-    }
-    // 只补“profile 从未启动”的缺口；ACB_CONNECTING 等中间态交给现有 EncryptionComplete 条件
-    if (pimpl->sleProfileConnectManager_.GetProfileConnectState(device) !=
-        SLE_ADAPTER_PROF_CONN_STATE_UNUSED) {
-        return;
-    }
-    // 不调用 ConnectAllProfile：ACL 断开时它会 ConnectAcb，违背 enable 只加 bg
-    pimpl->sleProfileConnectManager_.SleConnectAllProfile(device);
 }
 
 void SleAdapter::AddDevicePairRecord(const RawAddress &device, int bussinessType)

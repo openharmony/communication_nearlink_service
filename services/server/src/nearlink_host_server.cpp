@@ -215,13 +215,6 @@ public:
         HILOGI("observer died, process exit, uid:%{public}d", uid);
         SleAutoConnectManager::GetInstance().OnAppStopped(uid);
     }
-
-    void RemoveObserver(const sptr<IRemoteObject> &remote, int32_t uid)
-    {
-        // 单例 BaseHost 正常退出析构会主动注销 observer，需同步清理该 uid 授权
-        DeleteRemoteInfo(remote);
-        SleAutoConnectManager::GetInstance().OnAppStopped(uid);
-    }
 };
 
 class NearlinkHostServer::impl::BasRemoteContainer final
@@ -1196,8 +1189,9 @@ NlErrCode NearlinkHostServer::DeregisterSlePeripheralCallback(const sptr<INearli
     }
     // allow register or deregister even if nearlink is off.
     pimpl->sleRemoteObservers_.Deregister(observer);
-    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
-        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
+    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
+    // 单例 BaseHost 正常退出析构会主动注销 observer，需同步清理该 uid 授权
+    SleAutoConnectManager::GetInstance().OnAppStopped(static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
     return NL_NO_ERROR;
 }
 
@@ -1231,8 +1225,7 @@ NlErrCode NearlinkHostServer::DeregisterSleAdapterObserver(const sptr<INearlinkH
     }
     // allow register or deregister even if nearlink is off.
     pimpl->sleObservers_.Deregister(observer);
-    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
-        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
+    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
     return NL_NO_ERROR;
 }
 
@@ -1290,8 +1283,7 @@ NlErrCode NearlinkHostServer::DeregisterDeviceRssiObserver(const sptr<INearlinkD
     HILOGI("enter");
     NL_CHECK_RETURN_RET(observer != nullptr, NL_ERR_INVALID_PARAM, "observer is null");
     pimpl->deviceRssiObservers_.Deregister(observer);
-    pimpl->remoteContainer_->RemoveObserver(observer->AsObject(),
-        static_cast<int32_t>(IPCSkeleton::GetCallingAppUid()));
+    pimpl->remoteContainer_->DeleteRemoteInfo(observer->AsObject());
     return NL_NO_ERROR;
 }
 
@@ -1690,7 +1682,7 @@ NlErrCode NearlinkHostServer::EnableAutoConnect(const std::string &address)
     NL_CHECK_RETURN_RET(
         SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(addr) ==
             static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK),
-        NL_ERR_PEER_NOT_SUPPORT_VEHICLE_LOCK, "auto connect only support vehicle lock device.");
+        NL_ERR_PEER_NOT_VEHICLE_LOCK_DEVICE, "auto connect only support vehicle lock device.");
     // 与 observer 登记统一使用应用 uid，保证应用退出清理能命中授权
     int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Enable(realAddr, callerUid);
@@ -1706,7 +1698,7 @@ NlErrCode NearlinkHostServer::DisableAutoConnect(const std::string &address)
     int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(RawAddress(realAddr));
     NL_CHECK_RETURN_RET(appearance == INVALID_APPEARANCE ||
         appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK),
-        NL_ERR_PEER_NOT_SUPPORT_VEHICLE_LOCK, "auto connect only support vehicle lock device.");
+        NL_ERR_PEER_NOT_VEHICLE_LOCK_DEVICE, "auto connect only support vehicle lock device.");
     // 与 Enable/observer 登记统一使用应用 uid
     int32_t callerUid = static_cast<int32_t>(IPCSkeleton::GetCallingAppUid());
     SleAutoConnectManager::GetInstance().Disable(realAddr, callerUid);

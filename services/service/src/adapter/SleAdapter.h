@@ -162,7 +162,6 @@ public:
     bool SetPairingPassCode(const RawAddress &device, const std::string &passCode) override;
     bool SetPairingConfirmation(const RawAddress &device) const override;
     bool ConnectAllProfile(const RawAddress &device) override;
-    void StartAutoConnectProfileIfNeeded(const RawAddress &device) override;
     bool DisconnectAllProfile(const RawAddress &device) override;
     void DisconnectAllProfileForSilentPort(const RawAddress &device) override;
     bool IsBondedFromLocal(const RawAddress &device) const override;
@@ -343,7 +342,6 @@ private:
     bool ProcCdsmDeviceConnect(const RawAddress &device);
     void ConnectAllProfileInner(const RawAddress &device);
     void ConnectAllProfileTask(const RawAddress &device);
-    void StartAutoConnectProfileIfNeededTask(const RawAddress &device) const;
     void AddDevicePairRecord(const RawAddress &device, int bussinessType);
     bool IsServiceSupportedConn(const RawAddress &device) const;
     void DisconnectAllProfileInner(const RawAddress &device, bool &result, uint8_t discReason);

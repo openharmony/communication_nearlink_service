@@ -26,7 +26,6 @@ namespace {
     std::set<std::string> g_mockVendorAudioAddr;
     std::set<std::string> g_mockVendorBusinessTypeAddr;
     int g_mockSetPeerDeviceTypeCount = 0;
-
     // 按（地址, 能力索引）注入对端厂商能力；默认空表与真实现"无对端能力"行为一致
     std::map<std::string, bool> g_mockManuAbilityMap;
 }
