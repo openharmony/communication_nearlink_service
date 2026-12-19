@@ -26,9 +26,6 @@ namespace {
     std::set<std::string> g_mockVendorAudioAddr;
     std::set<std::string> g_mockVendorBusinessTypeAddr;
     int g_mockSetPeerDeviceTypeCount = 0;
-    std::set<std::string> g_mockAutoConnAddrs;
-    int g_mockAutoConnAddCount = 0;
-    int g_mockAutoConnRemoveCount = 0;
 
     // 按（地址, 能力索引）注入对端厂商能力；默认空表与真实现"无对端能力"行为一致
     std::map<std::string, bool> g_mockManuAbilityMap;
@@ -74,28 +71,6 @@ int GetMockSetPeerDeviceTypeCount()
 void ClearMockSetPeerDeviceTypeCount()
 {
     g_mockSetPeerDeviceTypeCount = 0;
-}
-
-bool IsMockAutoConnEnabled(const std::string &addr)
-{
-    return g_mockAutoConnAddrs.count(addr) > 0;
-}
-
-int GetMockAutoConnAddCount()
-{
-    return g_mockAutoConnAddCount;
-}
-
-int GetMockAutoConnRemoveCount()
-{
-    return g_mockAutoConnRemoveCount;
-}
-
-void ClearMockAutoConnState()
-{
-    g_mockAutoConnAddrs.clear();
-    g_mockAutoConnAddCount = 0;
-    g_mockAutoConnRemoveCount = 0;
 }
 
 SleRemoteDeviceAdapter::SleRemoteDeviceAdapter()
@@ -562,8 +537,6 @@ void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
 void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
 {
     HILOGI("[SleRemoteDeviceAdapter Mocker] AddBgConnDeviceInner addr:%{public}s", address.c_str());
-    g_mockAutoConnAddrs.insert(address);
-    g_mockAutoConnAddCount++;
 }
 
 bool SleRemoteDeviceAdapter::DisconnectAcbAction(const RawAddress &device, uint8_t discReason)

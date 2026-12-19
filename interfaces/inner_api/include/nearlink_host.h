@@ -636,7 +636,7 @@ public:
      * @brief Disables auto connect for a remote device.
      *
      * Only cancels subsequent auto connection and reconnection. It does not disconnect an
-     * established connection nor terminate an ongoing connection.
+     * established connection, but may cancel an ongoing CONNECTING connection.
      *
      * @param remoteAddr remote device addr, remoteAddr is little endian order.
      * @return Returns the status code for this function called.
