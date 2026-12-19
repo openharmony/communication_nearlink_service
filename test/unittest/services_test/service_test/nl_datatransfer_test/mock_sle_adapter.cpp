@@ -143,6 +143,12 @@ bool SleAdapter::ConnectAllProfile(const RawAddress &device)
     return true;
 }
 
+void SleAdapter::StartAutoConnectProfileIfNeeded(const RawAddress &device)
+{
+    HILOGI("[SleAdapter Mocker]:addr:%{public}s call StartAutoConnectProfileIfNeeded",
+        GetEncryptAddr(device.GetAddress()).c_str());
+}
+
 int SleAdapter::GetPairState(const RawAddress &device) const
 {
     return static_cast<int>(SlePairState::SLE_PAIR_NONE);
