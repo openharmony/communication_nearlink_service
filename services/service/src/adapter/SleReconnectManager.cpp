@@ -413,8 +413,8 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
     RawAddress reportAddr(device);
     std::vector<std::string> devList = {device.GetAddress()};
     if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(device, reportAddr);
         devList = GetStartPairMemberAddrs(cdsmService, device);
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
