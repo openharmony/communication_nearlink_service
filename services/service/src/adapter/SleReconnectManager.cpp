@@ -32,6 +32,26 @@ namespace OHOS {
 namespace Nearlink {
 namespace {
 constexpr const char* NEARLINK_RECONN_DEVICE_BT_ADDR = "persist.nearlink.reconn_device_bluetooth_address";
+
+std::vector<std::string> GetStartPairMemberAddrs(CdsmService *cdsmService, const RawAddress &device)
+{
+    if (cdsmService == nullptr) {
+        return {device.GetAddress()};
+    }
+    std::vector<std::string> devList;
+    if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
+        std::vector<NearlinkCdsmInfo> cdsmInfoList;
+        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
+            for (const auto &info : cdsmInfoList) {
+                devList.push_back(info.addr_.GetAddress());
+            }
+        }
+    }
+    if (devList.empty()) {
+        devList.push_back(device.GetAddress());
+    }
+    return devList;
+}
 }
 SleReconnectManager& SleReconnectManager::GetInstance()
 {
@@ -392,29 +412,15 @@ void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDev
 
 void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
 {
-    std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
-    std::vector<std::string> devList;
-    if (cdsmService != nullptr && cdsmService->CdsmCheckIsCooperationDevice(device)) {
-        std::vector<NearlinkCdsmInfo> cdsmInfoList;
-        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
-            for (const auto &info : cdsmInfoList) {
-                devList.push_back(info.addr_.GetAddress());
-            }
-        }
-    }
-    if (devList.empty()) {
-        // 不支持星闪音频或合作集成员缺失时，按单设备信息入队
-        devList.push_back(device.GetAddress());
-    }
     RawAddress reportAddr(device);
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
-    size_t cdsmMemberCount = devList.size();
+    std::vector<std::string> devList = GetStartPairMemberAddrs(cdsmService, device);
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
-        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), devList, cdsmMemberCount);
+        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), devList, devList.size());
         AddDeviceToPairedQueue(deviceInfo);
     } else {
         MoveDeviceToTail(reportAddr.GetAddress());
@@ -430,7 +436,6 @@ void SleReconnectManager::OnDeviceUnpaired(const RawAddress &device)
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
-    // 解配只删重连队列，不删 CM bg；bg 由应用 disable 或系统策略管理，避免影响系统回连
     RemoveDeviceFromQueue(reportAddr.GetAddress());
     SaveAddressListToConfig();
 }
