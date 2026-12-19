@@ -168,8 +168,6 @@ void SleRemoteDeviceAdapterTest::SetUp()
     ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
         THREAD_ID_DEVICE_ADAPTER, ThreadUtil::ThreadState::NOT_SWITCH_THREAD);
     ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
-        THREAD_ID_ADAPTER, ThreadUtil::ThreadState::DISABLED);
-    ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
         THREAD_ID_CDSM, ThreadUtil::ThreadState::NOT_SWITCH_THREAD);
 
     savedLastAscActive_ = SleConfig::GetInstance().GetLastASCActiveDevice();
@@ -352,6 +350,10 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
     Adapter()->SetDeviceIsAvailable(RawAddress(kMouseM), true);
     // 被动配对：未授权时应被系统过滤，授权后应豁免
     DevMgr()->SetPairDirection(RawAddress(kMouseM), static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE));
+    ThreadUtil::ThreadState savedAdapterState = ThreadUtil::ThreadState::ENABLED;
+    ThreadUtil::GetInstance().threadStateMap_.GetValue(THREAD_ID_ADAPTER, savedAdapterState);
+    ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(
+        THREAD_ID_ADAPTER, ThreadUtil::ThreadState::DISABLED);
     SleAutoConnectManager::GetInstance().Enable(kMouseM, 100);
 
     NearlinkSafeList<RawAddress> inWindow;
@@ -363,6 +365,7 @@ HWTEST_F(SleRemoteDeviceAdapterTest, GetBgList_AuthWindow_001, TestSize.Level1)
     EXPECT_EQ(0U, outWindow.Size());
 
     SleAutoConnectManager::GetInstance().Disable(kMouseM, 100);
+    ThreadUtil::GetInstance().threadStateMap_.EnsureInsert(THREAD_ID_ADAPTER, savedAdapterState);
 }
 
 /**
