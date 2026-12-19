@@ -1611,15 +1611,6 @@ bool TwsService::IsActiveDeviceNow(const RawAddress &devAddr)
             OHOS::AudioStandard::AudioDevicesClientManager::GetInstance().GetActiveOutputDevice();
         isActiveDevNow = (deviceType == OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) &&
             (device.GetAddress() == reportAddr.GetAddress());
-        // 分流场景音频框架会把本设备移出激活设备/连接列表，按"本设备存在活跃分流流"兜底，
-        // 否则摘下事件会因 device not active 被丢弃、不触发暂停
-        if (!isActiveDevNow) {
-            SleDevicePlaybackInfo playbackInfo;
-            isActiveDevNow = ascService->GetDevicePlaybackInfo(reportAddr, playbackInfo) &&
-                !playbackInfo.splitUids.empty();
-            HILOGI("[Tws Service]: split media active on device, isActiveDevNow:%{public}d",
-                isActiveDevNow ? 1 : 0);
-        }
     }
     return isActiveDevNow;
 }
