@@ -44,6 +44,7 @@ std::vector<std::string> GetStartPairMemberAddrs(CdsmService *cdsmService, const
             }
         }
     }
+    // 原非合作集 else 分支及合作集成员查询失败/返回空时，统一按单设备自身地址入队
     if (devList.empty()) {
         devList.push_back(device.GetAddress());
     }
