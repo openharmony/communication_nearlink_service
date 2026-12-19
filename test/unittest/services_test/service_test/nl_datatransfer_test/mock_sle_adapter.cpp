@@ -143,7 +143,6 @@ bool SleAdapter::ConnectAllProfile(const RawAddress &device)
     return true;
 }
 
-
 int SleAdapter::GetPairState(const RawAddress &device) const
 {
     return static_cast<int>(SlePairState::SLE_PAIR_NONE);
