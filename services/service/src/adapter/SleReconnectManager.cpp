@@ -35,9 +35,6 @@ constexpr const char* NEARLINK_RECONN_DEVICE_BT_ADDR = "persist.nearlink.reconn_
 
 std::vector<std::string> GetStartPairMemberAddrs(CdsmService *cdsmService, const RawAddress &device)
 {
-    if (cdsmService == nullptr) {
-        return {device.GetAddress()};
-    }
     std::vector<std::string> devList;
     if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
         std::vector<NearlinkCdsmInfo> cdsmInfoList;
@@ -414,10 +411,11 @@ void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
 {
     CdsmService *cdsmService = CdsmService::GetService();
     RawAddress reportAddr(device);
+    std::vector<std::string> devList = {device.GetAddress()};
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
+        devList = GetStartPairMemberAddrs(cdsmService, device);
     }
-    std::vector<std::string> devList = GetStartPairMemberAddrs(cdsmService, device);
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), devList, devList.size());
