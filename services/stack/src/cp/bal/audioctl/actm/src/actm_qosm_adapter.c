@@ -180,9 +180,12 @@ uint16_t ActmAllocConnHandle(SLE_Addr_S *addr, uint16_t icgId)
             link->used = true;
             link->state = ACTM_QOSM_DISCONNECTED;
             link->direction = NLSTK_ACTM_DIRECTION_UNCONFIG;
+            NLSTK_LOG_INFO("[ACTM] alloc connHandle: %d, slot: %d, addr: %s, link addr: %s",
+                link->connHandle, i, GET_ENC_ADDR(addr), GET_ENC_ADDR(&link->addr));
             return link->connHandle;
         }
     }
+    NLSTK_LOG_ERROR("[ACTM] alloc conn handle failed, addr: %s", GET_ENC_ADDR(addr));
     return QOSM_INVALID_HANDLE;
 }
 
@@ -193,6 +196,7 @@ uint16_t ActmGetConnHandle(SLE_Addr_S *addr, uint16_t icgId)
     for (uint8_t i = 0; i < group->linkCnt; i++) {
         ActmQosmLink_S *link = SDF_VectorElementAt(group->links, i);
         if (memcmp(&link->addr, addr, sizeof(SLE_Addr_S)) == 0 && link->used) {
+            NLSTK_LOG_INFO("[ACTM] get connHandle: %d, slot: %d, addr: %s", link->connHandle, i, GET_ENC_ADDR(addr));
             return link->connHandle;
         }
     }

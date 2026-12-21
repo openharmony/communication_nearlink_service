@@ -2178,8 +2178,7 @@ void QOSM_ICGMgrDeleteConnection(void *param)
                 QOSM_NotifyConnCbk(icgInfo, QOSM_CONNECTION_DELETED, QOSM_FAIL, &connParam->link[i], 1);
                 break;
             }
-            uint32_t ret = QOSM_ICBDelSingleConnection(icgInfo, icgInfo->link[j].connHandle,
-                icgInfo->link[j].lcid);
+            uint32_t ret = QOSM_ICBDelSingleConnection(icgInfo, icgInfo->link[j].connHandle, icgInfo->link[j].lcid);
             if (ret != CM_SUCCESS) {
                 QOSM_LOGE("CM_ICBDelConnection failed, ret = %x", ret);
                 QOSM_NotifyConnCbk(icgInfo, QOSM_CONNECTION_DELETED, QOSM_FAIL, &connParam->link[i], 1);
