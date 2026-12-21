@@ -394,7 +394,18 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
             continue;
         }
         std::string delReportAddr = it.first;
-        RawAddress delDev(delReportAddr);
+        RawAddress cachedDev(delReportAddr);
+        RawAddress delDev(cachedDev);
+        // 本地缓存的report地址可能已失效(如耳机恢厂后report地址变化)，通过合作集映射出当前的report地址
+        CdsmService *cdsmService = CdsmService::GetService();
+        if (cdsmService != nullptr) {
+            RawAddress curReportAddr;
+            if (cdsmService->CdsmGetReportAddr(cachedDev, curReportAddr) && curReportAddr != cachedDev) {
+                HILOGI("[CLOUD PAIR] delete device use current reportAddr %{public}s, cached reportAddr : "
+                    "%{public}s", GET_ENCRYPT_ADDR(curReportAddr), GET_ENCRYPT_ADDR(cachedDev));
+                delDev = curReportAddr;
+            }
+        }
         // 已在本地真实配对/配对中的设备不删
         int pairState = SleRemoteDeviceAdapter::GetInstance()->GetPairState(delDev);
         if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRING) &&
@@ -403,6 +414,13 @@ void SleCloudPairService::DelCloudDevFromMap(std::vector<NearlinkCloudPairDevice
             HILOGI("[CLOUD PAIR] auto remove device %{public}s pairState : %{public}d",
                 GET_ENCRYPT_ADDR(delDev), pairState);
             NearlinkDftUe::GetInstance().WriteAudioSourceDeviceUe(delDev, delDev, CLOUD_PAIR, DELETE_DEVICE);
+            // RemovePair 删除的是cdsm合作集内的双耳配对记录, 新旧report地址同属一个合作集, 会随合作集一起删除,
+            // 删除回调按新地址反查不到旧记录, 这里按旧地址补清理, 与删除回调共用同一套清理与通知逻辑
+            if (delDev != cachedDev) {
+                HILOGI("[CLOUD PAIR] remove stale cache record %{public}s, current reportAddr : %{public}s",
+                    GET_ENCRYPT_ADDR(cachedDev), GET_ENCRYPT_ADDR(delDev));
+                RmvSpecificCloudDevice(cachedDev);
+            }
         }
     }
 }
