@@ -54,6 +54,10 @@ static std::map<int32_t, std::string> aniErrCommonMsgMap {
     { NlErrCode::NL_ERR_INTERNAL_ERROR, "Operation failed." },
     { NlErrCode::NL_ERR_CDSM_NOT_SUPPORT, "Coordinated Devices Set Management not supported."},
     { NlErrCode::NL_ERR_INVALID_ADV_ID, "Invalid advertising ID."},
+    { NlErrCode::NL_ERR_UNBONDED_DEVICE,
+        "Operation failed. Possible causes: The remote device is not paired with the local device." },
+    { NlErrCode::NL_ERR_PEER_NOT_VEHICLE_LOCK_DEVICE,
+        "Operation failed. Possible causes: The remote device is not a vehicle lock device." },
 };
 
 std::string GetAniErrMsg(const int32_t errCode)
@@ -78,7 +82,9 @@ void ConvertAniError(int32_t &errCode, std::string &errMsg)
     // 内部错误码转换为标准错误码抛出，错误信息差异化
     if (errCode == NlErrCode::NL_ERR_INVALID_ADV_ID) {
         errCode = NlErrCode::NL_ERR_INVALID_INTEGER;
-    } else if (errCode == NlErrCode::NL_ERR_PROFILE_PROHIBITED_BY_EDM) {
+    } else if (errCode == NlErrCode::NL_ERR_PROFILE_PROHIBITED_BY_EDM ||
+        errCode == NlErrCode::NL_ERR_UNBONDED_DEVICE ||
+        errCode == NlErrCode::NL_ERR_PEER_NOT_VEHICLE_LOCK_DEVICE) {
         errCode = NlErrCode::NL_ERR_INTERNAL_ERROR;
     }
 

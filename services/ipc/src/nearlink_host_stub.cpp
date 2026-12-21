@@ -111,6 +111,10 @@ NearlinkHostStub::NearlinkHostStub()
             CHECK_PERM(true, MULTI_PERM(ACCESS_NEARLINK, MANAGE_NEARLINK)))},
         {STUB_FUNC(NL_DISCONNECT_ALLOWED_PROFILES, DisconnectAllowedProfilesInner,
             CHECK_PERM(true, MULTI_PERM(ACCESS_NEARLINK, MANAGE_NEARLINK)))},
+        {STUB_FUNC(NL_ENABLE_AUTO_CONNECT, EnableAutoConnectInner,
+            CHECK_PERM(true, MULTI_PERM(ACCESS_NEARLINK, MANAGE_NEARLINK)))},
+        {STUB_FUNC(NL_DISABLE_AUTO_CONNECT, DisableAutoConnectInner,
+            CHECK_PERM(true, MULTI_PERM(ACCESS_NEARLINK, MANAGE_NEARLINK)))},
         {STUB_FUNC(NL_GET_DEVICE_PRODUCT_ID, GetDeviceProductIdInner, CHECK_PERM(false, {MANAGE_NEARLINK}))},
         {STUB_FUNC(NL_GET_DEVICE_VENDOR_ID, GetDeviceVendorIdInner, CHECK_PERM(false, {MANAGE_NEARLINK}))},
         {STUB_FUNC(NL_GET_DEVICE_MODEL, GetDeviceModelInner, CHECK_PERM(true, {}))},
@@ -759,6 +763,28 @@ int32_t NearlinkHostStub::DisconnectAllowedProfilesInner(NearlinkHostStub *stub,
     NL_CHECK_RETURN_RET(data.ReadString(address), TRANSACTION_ERR, "ReadString failed.");
 
     NlErrCode result = stub->DisconnectAllowedProfiles(address);
+    NL_CHECK_RETURN_RET(reply.WriteInt32(result), TRANSACTION_ERR, "WriteInt32 failed.");
+    return NO_ERROR;
+}
+
+int32_t NearlinkHostStub::EnableAutoConnectInner(NearlinkHostStub *stub, MessageParcel &data,
+    MessageParcel &reply)
+{
+    std::string address;
+    NL_CHECK_RETURN_RET(data.ReadString(address), TRANSACTION_ERR, "ReadString failed.");
+
+    NlErrCode result = stub->EnableAutoConnect(address);
+    NL_CHECK_RETURN_RET(reply.WriteInt32(result), TRANSACTION_ERR, "WriteInt32 failed.");
+    return NO_ERROR;
+}
+
+int32_t NearlinkHostStub::DisableAutoConnectInner(NearlinkHostStub *stub, MessageParcel &data,
+    MessageParcel &reply)
+{
+    std::string address;
+    NL_CHECK_RETURN_RET(data.ReadString(address), TRANSACTION_ERR, "ReadString failed.");
+
+    NlErrCode result = stub->DisableAutoConnect(address);
     NL_CHECK_RETURN_RET(reply.WriteInt32(result), TRANSACTION_ERR, "WriteInt32 failed.");
     return NO_ERROR;
 }

@@ -85,6 +85,8 @@ public:
     virtual NlErrCode GetDeviceAppearance(const std::string &address, int &appearance) = 0;
     virtual NlErrCode ConnectAllowedProfiles(const std::string &remoteAddr) = 0;
     virtual NlErrCode DisconnectAllowedProfiles(const std::string &remoteAddr) = 0;
+    virtual NlErrCode EnableAutoConnect(const std::string &remoteAddr) = 0;
+    virtual NlErrCode DisableAutoConnect(const std::string &remoteAddr) = 0;
     virtual NlErrCode GetDeviceProductId(const std::string &address, uint16_t &productId) = 0;
     virtual NlErrCode GetDeviceVendorId(const std::string &address, uint16_t &vendorId) = 0;
     virtual NlErrCode GetDeviceModel(const std::string &address, NearlinkDeviceModel &model) = 0;

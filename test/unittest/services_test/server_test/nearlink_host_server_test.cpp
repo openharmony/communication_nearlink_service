@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -825,6 +825,46 @@ HWTEST_F(NearlinkHostServerStubTest, DisconnectAllowedProfiles001, TestSize.Leve
     NlErrCode status = static_cast<NlErrCode>(reply.ReadInt32());
     EXPECT_EQ(NL_NO_ERROR, status);
     HILOGI("NearlinkHostServerStubTest:DisconnectAllowedProfiles001 end");
+}
+
+/**
+ * @tc.name: EnableAutoConnect
+ * @tc.desc: 测试未配对设备使能自动连接，服务端返回 NL_ERR_UNBONDED_DEVICE，API 层折叠为 36100099
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHostServerStubTest, EnableAutoConnect001, TestSize.Level1)
+{
+    HILOGI("NearlinkHostServerStubTest:EnableAutoConnect001 start");
+    std::string remoteAddr = "00:11:22:33:44:55";
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInterfaceToken(NearlinkHostStub::GetDescriptor());
+    data.WriteString(remoteAddr);
+    int32_t ret = HostOnRemoteRequest(NearlinkHostInterfaceCode::NL_ENABLE_AUTO_CONNECT, data, reply);
+    EXPECT_EQ(NO_ERROR, ret);
+    NlErrCode status = static_cast<NlErrCode>(reply.ReadInt32());
+    EXPECT_EQ(NL_ERR_UNBONDED_DEVICE, status);
+    HILOGI("NearlinkHostServerStubTest:EnableAutoConnect001 end");
+}
+
+/**
+ * @tc.name: DisableAutoConnect
+ * @tc.desc: 测试未使能设备取消自动连接无额外效果
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkHostServerStubTest, DisableAutoConnect001, TestSize.Level1)
+{
+    HILOGI("NearlinkHostServerStubTest:DisableAutoConnect001 start");
+    std::string remoteAddr = "00:11:22:33:44:55";
+    MessageParcel data;
+    MessageParcel reply;
+    data.WriteInterfaceToken(NearlinkHostStub::GetDescriptor());
+    data.WriteString(remoteAddr);
+    int32_t ret = HostOnRemoteRequest(NearlinkHostInterfaceCode::NL_DISABLE_AUTO_CONNECT, data, reply);
+    EXPECT_EQ(NO_ERROR, ret);
+    NlErrCode status = static_cast<NlErrCode>(reply.ReadInt32());
+    EXPECT_EQ(NL_NO_ERROR, status);
+    HILOGI("NearlinkHostServerStubTest:DisableAutoConnect001 end");
 }
 
 /**

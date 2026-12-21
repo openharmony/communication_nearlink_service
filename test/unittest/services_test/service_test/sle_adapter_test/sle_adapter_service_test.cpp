@@ -2000,7 +2000,7 @@ HWTEST_F(SleAdapterServiceTest, SleAdapter_Pair_016, TestSize.Level1)
 
 /**
  * @tc.name: SleAdapter_Pair_017
- * @tc.desc: 合作集服务未注册时配对请求按普通设备走弹窗链路，不入合作集回连队列
+ * @tc.desc: 合作集服务未注册时配对请求按单设备入回连队列并走弹窗链路
  * @tc.type: FUNC
  */
 HWTEST_F(SleAdapterServiceTest, SleAdapter_Pair_017, TestSize.Level1)
@@ -2015,8 +2015,11 @@ HWTEST_F(SleAdapterServiceTest, SleAdapter_Pair_017, TestSize.Level1)
     ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
         SleTransport::ADAPTER_SLE, PROFILE_NAME_CDSM, cdsmService_.get());
 
-    // 无合作集服务：不入回连队列，被动朝向照常挂读名定时器
-    EXPECT_EQ(0U, SleReconnectManager::GetInstance().pairedQueue_.size());
+    // 无合作集服务：按单设备地址入普通回连队列，被动朝向照常挂读名定时器
+    ASSERT_EQ(1U, SleReconnectManager::GetInstance().pairedQueue_.size());
+    EXPECT_EQ(kMouseM, SleReconnectManager::GetInstance().pairedQueue_.back().reportAddr_);
+    ASSERT_EQ(1U, SleReconnectManager::GetInstance().pairedQueue_.back().cdsmMembers_.size());
+    EXPECT_EQ(kMouseM, SleReconnectManager::GetInstance().pairedQueue_.back().cdsmMembers_.front());
     EXPECT_NE(nullptr, Adapter().pimpl->slePassivePairingDialogTimer_);
 }
 

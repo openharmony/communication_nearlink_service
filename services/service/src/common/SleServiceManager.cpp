@@ -47,6 +47,7 @@
 #include "SleDliSnoop.h"
 #include "parameters.h"
 #include "param_wrapper.h"
+#include "SleAutoConnectManager.h"
 #if (defined(DEVICE_MANAGER))
 #include "device_manager.h"
 #endif
@@ -320,6 +321,7 @@ bool SleServiceManager::StartTask()
     RegisterDriverLoadCallback();
 
     CreateAdapters();
+    SleAutoConnectManager::GetInstance().InitPairStateObserver();
 
     ProfileServiceManager::Initialize();
 

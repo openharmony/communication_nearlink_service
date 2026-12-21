@@ -80,6 +80,7 @@
 #include "nearlink_dft_utils.h"
 #include "SleNameChangeManager.h"
 #include "SleReconnectManager.h"
+#include "SleAutoConnectManager.h"
 #include "nearlink_def.h"
 #include "parameter_manager.h"
 #include "IServiceManagerPlugin.h"
@@ -2054,6 +2055,12 @@ bool SleAdapter::NeedBgConn(int acbConnState, int pairState, const RawAddress& p
     if (SleServiceManager::GetInstance()->GetState(SleTransport::ADAPTER_SLE) != STATE_TURN_ON) {
         HILOGI("active disconnect and not STATE_TURN_ON, no need bg conn");
         return false;
+    }
+
+    // 授权设备断链后需持续回连，保留在重连队列中
+    if (SleAutoConnectManager::GetInstance().IsEnabled(peerAddr.GetAddress())) {
+        HILOGD("auto connect enabled, need bg conn");
+        return true;
     }
 
     if (acbConnState > static_cast<int>(SleConnState::SLE_CONNECTION_STATE_CONNECTED)) {

@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "SleRemoteDeviceAdapter.h"
+#include "SleAutoConnectManager.h"
 #include "ManufacturerAbilityLoader.h"
 #include "parameters.h"
 #include "SleServiceManager.h"
@@ -666,7 +667,20 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
             if (pairState != static_cast<int>(SlePairState::SLE_PAIR_PAIRED)) {
                 continue;
             }
-            // 被动配对不回连，车钥匙场景不回连，路由器不回连，不可用设备不回连
+            // 不在背景回连窗口里的设备不回连，授权设备同样受限
+            if (!reconnectList.empty() &&
+                std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) ==
+                    reconnectList.end()) {
+                continue;
+            }
+            // 应用使能的车钥匙设备：豁免系统过滤；其他类型仍走原系统逻辑
+            if (SleAutoConnectManager::GetInstance().IsEnabled(device.GetAddress()) &&
+                SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(device) ==
+                    static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK)) {
+                bgList.EnsureInsert(device);
+                continue;
+            }
+            // 未使能设备沿用系统策略：被动配对、车钥匙、路由器、不可用设备不回连
             int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(device);
             int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(device);
             bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(device);
@@ -683,11 +697,6 @@ void SleRemoteDeviceAdapter::GetBgList(NearlinkSafeList<RawAddress> &bgList,
                 continue;
             }
 
-            // 不在背景回连队列里的设备不回连
-            if (!reconnectList.empty() &&
-                std::find(reconnectList.begin(), reconnectList.end(), device.GetAddress()) == reconnectList.end()) {
-                continue;
-            }
             bgList.EnsureInsert(device);
         }
         promise.set_value();
@@ -1874,14 +1883,18 @@ void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
     bool bgConnFlag = true;
     bool isNeedBypass = false;
     RawAddress rawAddr(address);
+    // 应用使能的设备：豁免被动配对、车钥匙、路由器、不可用过滤；
+    // 窗口和用户断连策略由 SleReconnectManager / GetBgList 控制
+    bool autoConnectEnabled = SleAutoConnectManager::GetInstance().IsEnabled(address);
     int pairDirection = SleRemoteDeviceManager::GetInstance()->GetPairDirection(rawAddr);
     int appearance = SleRemoteDeviceManager::GetInstance()->GetDeviceAppearance(rawAddr);
     bool isDeviceAvailable = SleRemoteDeviceManager::GetInstance()->GetIsDeviceAvailable(rawAddr);
     isNeedBypass = SleRemoteDeviceManager::GetInstance()->GetIsAudioDeviceFlag(rawAddr);
-    if (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
-        appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
-        appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
-        !isDeviceAvailable) {
+    if (!autoConnectEnabled &&
+        (pairDirection == static_cast<int>(SlePairDirect::SLE_PAIR_PASSIVE) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_CLASS_VEHICLE_LOCK) ||
+         appearance == static_cast<int>(DeviceClassForService::DEVICE_NETWORKING) ||
+         !isDeviceAvailable)) {
         bgConnFlag = false;
     }
     if (!bgConnFlag) {

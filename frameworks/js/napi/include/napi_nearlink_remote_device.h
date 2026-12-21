@@ -59,6 +59,8 @@ public:
     static napi_value SetPairingConfirmation(napi_env env, napi_callback_info info);
     static napi_value Connect(napi_env env, napi_callback_info info);
     static napi_value Disconnect(napi_env env, napi_callback_info info);
+    static napi_value EnableAutoConnect(napi_env env, napi_callback_info info);
+    static napi_value DisableAutoConnect(napi_env env, napi_callback_info info);
     static napi_value GetPairingState(napi_env env, napi_callback_info info);
     static napi_value GetDeviceName(napi_env env, napi_callback_info info);
     static napi_value GetDeviceAlias(napi_env env, napi_callback_info info);

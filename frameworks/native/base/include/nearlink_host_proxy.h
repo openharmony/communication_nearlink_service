@@ -78,6 +78,8 @@ public:
     NlErrCode GetDeviceAppearance(const std::string &address, int &appearance) override;
     NlErrCode ConnectAllowedProfiles(const std::string &remoteAddr) override;
     NlErrCode DisconnectAllowedProfiles(const std::string &remoteAddr) override;
+    NlErrCode EnableAutoConnect(const std::string &remoteAddr) override;
+    NlErrCode DisableAutoConnect(const std::string &remoteAddr) override;
     NlErrCode GetDeviceProductId(const std::string &address, uint16_t &productId) override;
     NlErrCode GetDeviceVendorId(const std::string &address, uint16_t &vendorId) override;
     NlErrCode GetDeviceModel(const std::string &address, NearlinkDeviceModel &model) override;

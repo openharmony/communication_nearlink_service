@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (C) 2026 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -530,6 +530,12 @@ void SleRemoteDeviceAdapter::RestorePairedDevicesAbility2Cfgdb()
 void SleRemoteDeviceAdapter::AddBgConnDevice(const std::string &address)
 {
     HILOGI("[SleRemoteDeviceAdapter Mocker] AddBgConnDevice addr:%{public}s", address.c_str());
+    AddBgConnDeviceInner(address);
+}
+
+void SleRemoteDeviceAdapter::AddBgConnDeviceInner(const std::string &address)
+{
+    HILOGI("[SleRemoteDeviceAdapter Mocker] AddBgConnDeviceInner addr:%{public}s", address.c_str());
 }
 
 bool SleRemoteDeviceAdapter::DisconnectAcbAction(const RawAddress &device, uint8_t discReason)

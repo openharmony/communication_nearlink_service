@@ -30,6 +30,8 @@ struct ReconnectDeviceInfo {
     std::string reportAddr_;
     std::vector<std::string> cdsmMembers_;
     uint32_t cdsmMemberCount_;
+    // 仅因应用 enableAutoConnect 补入队列的系统外条目，不写入回连配置
+    bool isAutoConnectAdded_ = false;
     ReconnectDeviceInfo() : cdsmMemberCount_(0) {}
     ReconnectDeviceInfo(const std::string &addr, const std::vector<std::string> &members, uint32_t memberCount)
         : reportAddr_(addr), cdsmMembers_(members), cdsmMemberCount_(memberCount) {}
@@ -49,6 +51,8 @@ public:
     void OnDeviceUnpaired(const RawAddress &device);
     void OnDeviceDisConnected(const RawAddress &device, bool isNeedBgConn);
     void OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable);
+    void HandleAppAutoConnectEnabled(const std::string &address);
+    void HandleAppAutoConnectDisabled(const std::string &address);
     void SetBgConnMaxNum(uint32_t size);
     std::vector<std::string> GetReconnectList();
 

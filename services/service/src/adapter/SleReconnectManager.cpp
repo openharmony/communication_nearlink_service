@@ -26,11 +26,30 @@
 #include "parameters.h"
 #include "nearlink_common_event_helper.h"
 #include "SleRemoteDeviceAdapter.h"
+#include "SleAutoConnectManager.h"
 
 namespace OHOS {
 namespace Nearlink {
 namespace {
 constexpr const char* NEARLINK_RECONN_DEVICE_BT_ADDR = "persist.nearlink.reconn_device_bluetooth_address";
+
+std::vector<std::string> GetStartPairMemberAddrs(CdsmService *cdsmService, const RawAddress &device)
+{
+    std::vector<std::string> devList;
+    if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
+        std::vector<NearlinkCdsmInfo> cdsmInfoList;
+        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
+            for (const auto &info : cdsmInfoList) {
+                devList.push_back(info.addr_.GetAddress());
+            }
+        }
+    }
+    // 原非合作集 else 分支及合作集成员查询失败/返回空时，统一按单设备自身地址入队
+    if (devList.empty()) {
+        devList.push_back(device.GetAddress());
+    }
+    return devList;
+}
 }
 SleReconnectManager& SleReconnectManager::GetInstance()
 {
@@ -256,8 +275,9 @@ void SleReconnectManager::AdjustWindowForSpace(uint32_t requiredSpace)
             RawAddress memberDevice(memberAddr);
             if (recoverBgList) {
                 adapter->RemoveBgConnDevice(memberAddr);
+            } else {
+                SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(memberDevice);
             }
-            SleRemoteDeviceAdapter::GetInstance()->RemovePeerDeviceTypeToController(memberDevice);
         }
         currentCount -= deviceInfo.cdsmMemberCount_;
         if (windowStartIndex_ >= pairedQueue_.size() - 1) {
@@ -306,9 +326,11 @@ uint32_t SleReconnectManager::GetRequiredSpaceForPreviousDevice()
 void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool isNeedBgConn)
 {
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    cdsmService->CdsmGetReportAddr(device, reportAddr);
+    // 不支持星闪音频的设备 CDSM 可能未加载，按单设备地址继续处理
+    if (cdsmService != nullptr) {
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
+    }
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         return;
@@ -318,12 +340,59 @@ void SleReconnectManager::OnDeviceDisConnected(const RawAddress &device, bool is
     }
 }
 
+void SleReconnectManager::HandleAppAutoConnectEnabled(const std::string &address)
+{
+    size_t deviceIndex = FindDeviceIndex(address);
+    // 进入 enable 前队列中已有普通系统条目，可能已落盘
+    bool hasExistingQueueEntry = deviceIndex != pairedQueue_.size();
+    if (!SleAutoConnectManager::GetInstance().IsEnabled(address) ||
+        (hasExistingQueueEntry && pairedQueue_[deviceIndex].isAutoConnectAdded_)) {
+        return;
+    }
+    if (!hasExistingQueueEntry) {
+        // 车钥匙等被系统策略排除的设备配对时不会入队，enable 时按单设备补入
+        std::vector<std::string> members = {address};
+        // 授权补入队列只存内存，不随系统事件落盘
+        ReconnectDeviceInfo deviceInfo(address, members, members.size());
+        deviceInfo.isAutoConnectAdded_ = true;
+        AddDeviceToPairedQueue(deviceInfo);
+        deviceIndex = FindDeviceIndex(address);
+    }
+    inBgListDevices_.insert(address);
+    if (IsDeviceIndexInWindow(deviceIndex)) {
+        HILOGI("auto connect add bg, addr:%{public}s", GetEncryptAddr(address).c_str());
+        SleRemoteDeviceAdapter::GetInstance()->AddBgConnDevice(address);
+    }
+}
+
+void SleReconnectManager::HandleAppAutoConnectDisabled(const std::string &address)
+{
+    inBgListDevices_.erase(address);
+    HILOGI("auto connect remove bg, addr:%{public}s", GetEncryptAddr(address).c_str());
+    auto adapter = static_cast<SleInterfaceAdapterSub*>(
+        SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+    if (adapter != nullptr) {
+        adapter->RemoveBgConnDevice(address);
+    } else {
+        HILOGE("remove auto connect bg failed, sleAdapter is null.");
+    }
+    // 仅移除授权补入的回连队列条目，不改动原有系统队列条目
+    size_t deviceIndex = FindDeviceIndex(address);
+    if (deviceIndex == pairedQueue_.size()) {
+        return;
+    }
+    if (pairedQueue_[deviceIndex].isAutoConnectAdded_) {
+        RemoveDeviceFromQueue(address);
+    }
+}
+
 void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDeviceAvailable)
 {
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    cdsmService->CdsmGetReportAddr(device, reportAddr);
+    if (cdsmService != nullptr) {
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
+    }
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
         return;
@@ -341,27 +410,16 @@ void SleReconnectManager::OnDeviceConnected(const RawAddress &device, bool isDev
 
 void SleReconnectManager::OnDeviceStartPair(const RawAddress &device)
 {
-    std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
-    std::vector<std::string> cdsmMembers;
-    uint32_t cdsmMemberCount = 1;
-    if (cdsmService->CdsmCheckIsCooperationDevice(device)) {
-        std::vector<NearlinkCdsmInfo> cdsmInfoList;
-        if (cdsmService->CdsmGetAllMemberInfo(device, cdsmInfoList) == NL_NO_ERROR) {
-            cdsmMemberCount = cdsmInfoList.size();
-            for (const auto &info : cdsmInfoList) {
-                cdsmMembers.push_back(info.addr_.GetAddress());
-            }
-        }
-    } else {
-        cdsmMembers.push_back(device.GetAddress());
-    }
     RawAddress reportAddr(device);
-    cdsmService->CdsmGetReportAddr(device, reportAddr);
+    std::vector<std::string> devList = {device.GetAddress()};
+    if (cdsmService != nullptr) {
+        devList = GetStartPairMemberAddrs(cdsmService, device);
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
+    }
     size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
     if (deviceIndex == pairedQueue_.size()) {
-        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), cdsmMembers, cdsmMemberCount);
+        ReconnectDeviceInfo deviceInfo(reportAddr.GetAddress(), devList, devList.size());
         AddDeviceToPairedQueue(deviceInfo);
     } else {
         MoveDeviceToTail(reportAddr.GetAddress());
@@ -373,9 +431,10 @@ void SleReconnectManager::OnDeviceUnpaired(const RawAddress &device)
 {
     std::string deviceAddr = device.GetAddress();
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService nullptr.");
     RawAddress reportAddr(device);
-    cdsmService->CdsmGetReportAddr(device, reportAddr);
+    if (cdsmService != nullptr) {
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
+    }
     RemoveDeviceFromQueue(reportAddr.GetAddress());
     SaveAddressListToConfig();
 }
@@ -441,6 +500,11 @@ std::string SleReconnectManager::BuildAddressListString() const
 {
     std::string addressList;
     for (const auto &deviceInfo : pairedQueue_) {
+        // 仅授权补入的条目及当前已 enable 设备不写入配置
+        if (deviceInfo.isAutoConnectAdded_ ||
+            SleAutoConnectManager::GetInstance().IsEnabled(deviceInfo.reportAddr_)) {
+            continue;
+        }
         if (!addressList.empty()) {
             addressList += "|";
         }
@@ -481,13 +545,14 @@ void SleReconnectManager::LoadDefaultPairedDevices()
 {
     std::vector<std::string> pairedAddrList = SleConfig::GetInstance().GetPairedAddrList();
     CdsmService *cdsmService = CdsmService::GetService();
-    NL_CHECK_RETURN(cdsmService, "cdsmService is null");
 
     for (auto &addrStr : pairedAddrList) {
         HILOGI("addr : %{public}s", GetEncryptAddr(addrStr).c_str());
         RawAddress addr(addrStr);
         RawAddress reportAddr(addr);
-        cdsmService->CdsmGetReportAddr(addr, reportAddr);
+        if (cdsmService != nullptr) {
+            cdsmService->CdsmGetReportAddr(addr, reportAddr);
+        }
         size_t deviceIndex = FindDeviceIndex(reportAddr.GetAddress());
         if (deviceIndex != pairedQueue_.size()) {
             continue;

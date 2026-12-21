@@ -857,6 +857,34 @@ NlErrCode NearlinkHostProxy::DisconnectAllowedProfiles(const std::string &remote
     return static_cast<NlErrCode>(reply.ReadInt32());
 }
 
+NlErrCode NearlinkHostProxy::EnableAutoConnect(const std::string &remoteAddr)
+{
+    MessageParcel data;
+    NL_CHECK_RETURN_RET(data.WriteInterfaceToken(NearlinkHostProxy::GetDescriptor()),
+        NL_ERR_IPC_TRANS_FAILED, "Write Token error.");
+    NL_CHECK_RETURN_RET(data.WriteString(remoteAddr), NL_ERR_IPC_TRANS_FAILED, "Write remoteAddr error.");
+
+    MessageParcel reply;
+    MessageOption option = {MessageOption::TF_SYNC};
+    ErrCode error = InnerTransact(NearlinkHostInterfaceCode::NL_ENABLE_AUTO_CONNECT, option, data, reply);
+    NL_CHECK_RETURN_RET(error == NO_ERROR, NL_ERR_INTERNAL_ERROR, "done fail, ErrCode: %{public}d", error);
+    return static_cast<NlErrCode>(reply.ReadInt32());
+}
+
+NlErrCode NearlinkHostProxy::DisableAutoConnect(const std::string &remoteAddr)
+{
+    MessageParcel data;
+    NL_CHECK_RETURN_RET(data.WriteInterfaceToken(NearlinkHostProxy::GetDescriptor()),
+        NL_ERR_IPC_TRANS_FAILED, "Write Token error.");
+    NL_CHECK_RETURN_RET(data.WriteString(remoteAddr), NL_ERR_IPC_TRANS_FAILED, "Write remoteAddr error.");
+
+    MessageParcel reply;
+    MessageOption option = {MessageOption::TF_SYNC};
+    ErrCode error = InnerTransact(NearlinkHostInterfaceCode::NL_DISABLE_AUTO_CONNECT, option, data, reply);
+    NL_CHECK_RETURN_RET(error == NO_ERROR, NL_ERR_INTERNAL_ERROR, "done fail, ErrCode: %{public}d", error);
+    return static_cast<NlErrCode>(reply.ReadInt32());
+}
+
 NlErrCode NearlinkHostProxy::GetDeviceProductId(const std::string &address, uint16_t &productId)
 {
     MessageParcel data;

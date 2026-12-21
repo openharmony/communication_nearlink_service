@@ -60,6 +60,10 @@ interface RemoteDevice {
     GetRssiValue(): @sts_type("Promise<int>") Opaque;
 
     SetConnectionInterval(interval: ConnectionInterval): void;
+
+    @promise EnableAutoConnect(): void;
+
+    @promise DisableAutoConnect(): void;
 }
 
 struct DeviceInformation {

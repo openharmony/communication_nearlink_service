@@ -257,6 +257,23 @@ int ConvertDeviceClass(int appearance)
     return static_cast<int>(DeviceClass::DEVICE_INVALID_CLASS);
 }
 
+namespace {
+NlErrCode NormalizeAutoConnectErrCode(NlErrCode ret)
+{
+    switch (ret) {
+        case NL_NO_ERROR:
+        case NL_ERR_PERMISSION_FAILED:
+        case NL_ERR_SYSTEM_PERMISSION_FAILED:
+        case NL_ERR_SLE_OFF:
+        case NL_ERR_UNBONDED_DEVICE:
+        case NL_ERR_PEER_NOT_VEHICLE_LOCK_DEVICE:
+            return ret;
+        default:
+            return NL_ERR_INTERNAL_ERROR;
+    }
+}
+} // namespace
+
 class RemoteDeviceImpl {
 public:
     explicit RemoteDeviceImpl(const std::string& address)
@@ -290,6 +307,8 @@ public:
     void SetPairingConfirmation(bool accept);
     void Connect();
     void Disconnect();
+    void EnableAutoConnect();
+    void DisableAutoConnect();
     void SetDeviceAlias(::taihe::string_view alias);
     ::taihe::string GetDeviceAlias();
     ::ohos::nearlink::remoteDevice::DeviceModel GetDeviceModel();
@@ -427,6 +446,20 @@ void RemoteDeviceImpl::Disconnect()
     NlErrCode err = NearlinkHost::GetInstance().DisconnectAllowedProfiles(device_->GetDeviceAddr());
     HILOGI("ret: %{public}d", err);
     ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, err);
+}
+
+void RemoteDeviceImpl::EnableAutoConnect()
+{
+    NlErrCode err = NearlinkHost::GetInstance().EnableAutoConnect(device_->GetDeviceAddr());
+    HILOGI("ret: %{public}d", err);
+    ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, NormalizeAutoConnectErrCode(err));
+}
+
+void RemoteDeviceImpl::DisableAutoConnect()
+{
+    NlErrCode err = NearlinkHost::GetInstance().DisableAutoConnect(device_->GetDeviceAddr());
+    HILOGI("ret: %{public}d", err);
+    ANI_NL_ASSERT_RETURN_VOID(err == NL_NO_ERROR, NormalizeAutoConnectErrCode(err));
 }
 
 void RemoteDeviceImpl::SetDeviceAlias(::taihe::string_view alias)

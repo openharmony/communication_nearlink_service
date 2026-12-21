@@ -622,6 +622,28 @@ public:
     NlErrCode DisconnectAllowedProfiles(const std::string &remoteAddr) const;
 
     /**
+     * @brief Enables auto connect for a paired remote device.
+     *
+     * After enabled, the device will be connected automatically when it is connectable, and
+     * reconnected automatically after disconnection until DisableAutoConnect is called.
+     *
+     * @param remoteAddr remote device addr, remoteAddr is little endian order.
+     * @return Returns the status code for this function called.
+     */
+    NlErrCode EnableAutoConnect(const std::string &remoteAddr) const;
+
+    /**
+     * @brief Disables auto connect for a remote device.
+     *
+     * Only cancels subsequent auto connection and reconnection. It does not disconnect an
+     * established connection, but may cancel an ongoing CONNECTING connection.
+     *
+     * @param remoteAddr remote device addr, remoteAddr is little endian order.
+     * @return Returns the status code for this function called.
+     */
+    NlErrCode DisableAutoConnect(const std::string &remoteAddr) const;
+
+    /**
      * @brief Update a virtual connection device
      *
      * @param cmd cmd of add or delete.
