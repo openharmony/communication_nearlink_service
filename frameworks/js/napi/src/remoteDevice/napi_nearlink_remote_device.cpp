@@ -784,7 +784,6 @@ napi_value NapiNearlinkRemoteDevice::GetRssiValue(napi_env env, napi_callback_in
 
 napi_value OnPairingRequest(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.RegisterWithName(
@@ -795,7 +794,6 @@ napi_value OnPairingRequest(napi_env env, napi_callback_info info)
 
 napi_value OffPairingRequest(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.DeregisterWithName(
@@ -806,7 +804,6 @@ napi_value OffPairingRequest(napi_env env, napi_callback_info info)
 
 napi_value OnPairingStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.RegisterWithName(
@@ -817,7 +814,6 @@ napi_value OnPairingStateChange(napi_env env, napi_callback_info info)
 
 napi_value OffPairingStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.DeregisterWithName(
@@ -828,7 +824,6 @@ napi_value OffPairingStateChange(napi_env env, napi_callback_info info)
 
 napi_value OnConnectionStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.RegisterWithName(
@@ -839,7 +834,6 @@ napi_value OnConnectionStateChange(napi_env env, napi_callback_info info)
 
 napi_value OffConnectionStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.DeregisterWithName(
@@ -850,7 +844,6 @@ napi_value OffConnectionStateChange(napi_env env, napi_callback_info info)
 
 napi_value OnAcbStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.RegisterWithName(
@@ -861,7 +854,6 @@ napi_value OnAcbStateChange(napi_env env, napi_callback_info info)
 
 napi_value OffAcbStateChange(napi_env env, napi_callback_info info)
 {
-    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkRemoteDeviceCallback->eventSubscribe.DeregisterWithName(
