@@ -364,44 +364,20 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return device.macAddress_ == devAddr;
 }
 
-static bool IsSupportedMediaUsage(AudioStandard::StreamUsage usage)
-{
-    return usage == AudioStandard::StreamUsage::STREAM_USAGE_MUSIC ||
-        usage == AudioStandard::StreamUsage::STREAM_USAGE_MEDIA ||
-        usage == AudioStandard::StreamUsage::STREAM_USAGE_MOVIE ||
-        usage == AudioStandard::StreamUsage::STREAM_USAGE_AUDIOBOOK ||
-        usage == AudioStandard::StreamUsage::STREAM_USAGE_NAVIGATION;
-}
-
 // 从音频框架快照中提取指定星闪设备的分流流信息。
-// 仅收集输出到该设备且带分流标记(outputDeviceInfo.isSplitDevice_)的活跃流(RUNNING/PAUSED)，
-// 排除STOPPED/RELEASED的陈旧renderer。
+// 收集输出到该设备且带分流标记(outputDeviceInfo.isSplitDevice_)的流。
 static void CollectDevicePlaybackInfo(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
     const std::string &devAddr, SleDevicePlaybackInfo &info)
 {
     info = SleDevicePlaybackInfo{};
-    std::set<int32_t> splitUidSet;
     for (const auto &stream : rendererInfos) {
-        if (stream == nullptr || stream->clientUID < 0) {
+        if (stream == nullptr || !IsRendererOnDevice(*stream, devAddr) ||
+            !stream->outputDeviceInfo.isSplitDevice_) {
             continue;
         }
-        const bool isRunning = stream->rendererState == AudioStandard::RendererState::RENDERER_RUNNING;
-        const bool isPaused = stream->rendererState == AudioStandard::RendererState::RENDERER_PAUSED;
-        if (!isRunning && !isPaused) {
-            continue;
-        }
-        if (!IsRendererOnDevice(*stream, devAddr) || !stream->outputDeviceInfo.isSplitDevice_) {
-            continue;
-        }
-        splitUidSet.insert(stream->clientUID);
-        if (isRunning) {
-            info.hasPlayingSplitStream = true;
-        } else if (IsSupportedMediaUsage(stream->rendererInfo.streamUsage)) {
-            info.hasPausedMediaSplitStream = true;
-        }
+        info.splitUids.push_back(stream->clientUID);
     }
-    info.splitUids.assign(splitUidSet.begin(), splitUidSet.end());
 }
 
 // 分流查询：查询指定星闪设备上的分流流快照。
@@ -416,10 +392,8 @@ bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, S
         return false;
     }
     CollectDevicePlaybackInfo(rendererInfos, device.GetAddress(), info);
-    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d uidSize=%{public}zu "
-        "playing=%{public}d pausedMedia=%{public}d",
-        info.splitUids.empty() ? 0 : 1, info.splitUids.size(),
-        info.hasPlayingSplitStream ? 1 : 0, info.hasPausedMediaSplitStream ? 1 : 0);
+    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d uidSize=%{public}zu",
+        info.splitUids.empty() ? 0 : 1, info.splitUids.size());
     return true;
 }
 

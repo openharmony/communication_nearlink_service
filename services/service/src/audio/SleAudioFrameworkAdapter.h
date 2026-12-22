@@ -60,7 +60,7 @@ public:
     void RegisterAudioFrameworkAdapterListener();
     void UnregisterAudioFrameworkAdapterListener();
     void GetCurrentOutputPipeInfos();
-    // 查询指定星闪设备的分流流快照（uid集合、在播状态、暂停媒体分流流）
+    // 查询指定星闪设备的分流流快照（uid集合）
     bool GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info);
     bool IsMusicActive();
     bool IsVoiceCallActive();

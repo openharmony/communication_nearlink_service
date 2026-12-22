@@ -617,26 +617,17 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
         return;
     }
-    // 分流定向控制：仅分流态生效，非分流直接走下方原路径；
-    // 已处理/无需控制即收尾，其余情形（非分流、故障）走下方原路径
-    if (SendTargetedControlCommand(device, key, *ascService)) {
-        HILOGI("[McpServer]targeted control handled");
-        // 佩戴检测暂停/恢复与回落路径共用暂停记录：定向暂停成功才记录，恢复成功清空
-        if (requestId == 0 && instanceId == 0) {
-            if (key == MCP_ID_PAUSE) {
-                wearPauseSessionId_ =
-                    avSessionController_ != nullptr ? avSessionController_->GetSessionId() : "";
-            } else if (key == MCP_ID_PLAY) {
-                wearPauseSessionId_.clear();
-            }
-        }
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
-        return;
-    }
     // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
     if (requestId == 0 && instanceId == 0) {
         SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
+        return;
+    }
+    // 分流定向控制：仅分流态生效，非分流直接走下方原路径；
+    // 已处理即收尾，其余情形（非分流、故障）走下方原路径
+    if (SendTargetedControlCommand(device, key, *ascService)) {
+        HILOGI("[McpServer]targeted control handled");
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
     }
     SendKeyEventToActiveDevice(device, key, requestId, instanceId, *ascService, *keyEvent);

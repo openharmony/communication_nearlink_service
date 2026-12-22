@@ -1362,25 +1362,6 @@ bool TwsService::IsMusicActive()
         OHOS::AudioStandard::AudioStreamType::STREAM_MUSIC);
 }
 
-bool TwsService::IsMusicActiveOnDevice(const RawAddress &devAddr)
-{
-    bool isMusicActive = IsMusicActive();
-    ProfileASC *ascService = static_cast<ProfileASC *>(
-        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
-    SleDevicePlaybackInfo playbackInfo;
-    if (ascService != nullptr && ascService->GetDevicePlaybackInfo(devAddr, playbackInfo) &&
-        !playbackInfo.splitUids.empty()) {
-        if (playbackInfo.hasPlayingSplitStream) {
-            // 本设备已有在播流，不自动恢复，避免向在播应用下发 PLAY
-            isMusicActive = true;
-        } else if (playbackInfo.hasPausedMediaSplitStream) {
-            // 本设备只有暂停的媒体分流流，绕过全局 IsMusicActive 判断
-            isMusicActive = false;
-        }
-    }
-    return isMusicActive;
-}
-
 bool TwsService::IsCalling() const
 {
     ProfileASC *ascService = static_cast<ProfileASC *>(
@@ -1401,9 +1382,8 @@ void TwsService::ResumePlayIfNeeded(const RawAddress &devAddr, int action, int64
         pauseRecordMap_.Erase(devAddr.GetAddress());
         return;
     }
-    bool isMusicActive = IsMusicActiveOnDevice(devAddr);
 
-    bool isNoNeedResume = isMusicActive && currentTime > pauseRecord.pauseTime &&
+    bool isNoNeedResume = IsMusicActive() && currentTime > pauseRecord.pauseTime &&
                           currentTime - pauseRecord.pauseTime > DOUBLE_REMOVE_CHECK_TIME;
     if (isNoNeedResume) {
         HILOGW("[Tws Service]: do nothing, current audio music active");
