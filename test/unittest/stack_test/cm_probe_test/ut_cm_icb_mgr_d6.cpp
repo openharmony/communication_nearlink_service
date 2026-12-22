@@ -167,7 +167,7 @@ DLI_ExecuteCmdRetParam MakeCmdRes(uint16_t opcode, void *evt, uint32_t size)
 }
 
 // 按上下文注入一次参数设置完成事件，创建id对应的一组同步通道
-void FireSetIogParamEvt(const DLI_ICGCbkParam &context, uint8_t paramCnt, const uint16_t *connHandles)
+void FireSetIogParamEvt(DLI_ICGCbkParam &context, uint8_t paramCnt, const uint16_t *connHandles)
 {
     DLI_SetIOGParamEvt *evt = MakeSetIogParamEvt(context.id, paramCnt, connHandles);
     ASSERT_NE(evt, nullptr);
@@ -230,12 +230,15 @@ void CheckIobEstablishedEvt(void)
     EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
     EXPECT_EQ(g_connRecords[0].firstConnHandle, connHandle);
 
-    // 单通道create事件句柄未回填（为0）：回退上下文句柄上报建链失败
-    ClearIcbRecords();
-    FireIobEstablishedEvt(0, DLI_UNSPECIFIED_ERROR, &context);
-    ASSERT_EQ(g_connRecords.size(), 1U);
-    EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
-    EXPECT_EQ(g_connRecords[0].firstConnHandle, connHandle);
+    // 单通道create事件句柄未回填（为0）或不对应任何节点：回退上下文句柄上报建链失败
+    const uint16_t invalidHandles[] = { 0, connHandle + 0x20 };
+    for (uint16_t evtHandle : invalidHandles) {
+        ClearIcbRecords();
+        FireIobEstablishedEvt(evtHandle, DLI_UNSPECIFIED_ERROR, &context);
+        ASSERT_EQ(g_connRecords.size(), 1U);
+        EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
+        EXPECT_EQ(g_connRecords[0].firstConnHandle, connHandle);
+    }
 
     // 成功事件：建链成功并触发状态回调；成功后迟到失败事件忽略
     ClearIcbRecords();
@@ -264,7 +267,7 @@ void CheckIobPassiveNodeEvt(void)
     ASSERT_EQ(g_connRecords.size(), 2U);
     EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_ICB_DELETED);
 
-    // 被动建链失败事件：事件句柄命中或未回填（为0）时回退accept上下文句柄，均上报拒绝并回收节点
+    // 被动建链失败事件：事件句柄命中、未回填（为0）或不对应任何节点时回退accept上下文句柄，均上报拒绝并回收节点
     const struct {
         uint8_t id;
         uint16_t handle;
@@ -272,6 +275,7 @@ void CheckIobPassiveNodeEvt(void)
     } cases[] = {
         { 0x45, 0x0414, 0x0414 },
         { 0x47, 0x0418, 0 },
+        { 0x49, 0x041C, 0x043C },
     };
     for (const auto &item : cases) {
         FireIobConnectReqEvt(item.id, item.handle, item.handle + 1);
