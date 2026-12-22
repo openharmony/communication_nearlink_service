@@ -576,6 +576,10 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
 
 bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
 {
+    auto commandIter = mcpToAvCommandMap_.find(key);
+    if (commandIter == mcpToAvCommandMap_.end()) {
+        return false; // 非媒体控制按键：维持现网行为
+    }
     RawAddress reportAddr(device);
     ProfileCdsm *cdsmService = getCdsmProfileFunc_ ? getCdsmProfileFunc_() : nullptr;
     if (cdsmService != nullptr) {
@@ -597,12 +601,8 @@ bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress 
         // 本星闪设备无分流流（空表），回退原路径
         return false;
     }
-    AVSession::AVControlCommand command;
-    auto commandIter = mcpToAvCommandMap_.find(key);
-    if (commandIter == mcpToAvCommandMap_.end()) {
-        return false; // 非媒体控制按键：维持现网行为
-    }
     const int32_t cmd = commandIter->second;
+    AVSession::AVControlCommand command;
     command.SetCommand(cmd);
     int32_t result = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, splitUids);
     HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
