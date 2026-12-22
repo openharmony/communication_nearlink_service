@@ -77,6 +77,11 @@ void SSAPC_CallMethodRspHandle(SSAP_Link_S *link, SDF_Buff_S *sdfBuff);
  */
 void SSAPC_ExchangeInfoReq(SSAP_Link_S *link, void *arg);
 
+/**
+ * @brief  发送建链初始find请求（兼容者流程，不主动发exchange首包）
+ */
+void SSAPC_InitFindReq(SSAP_Link_S *link, void *arg);
+
 void SSAPC_FindReq(SSAP_Link_S *link, void *arg);
 
 void SSAPC_FindByUuidReq(SSAP_Link_S *link, void *arg);

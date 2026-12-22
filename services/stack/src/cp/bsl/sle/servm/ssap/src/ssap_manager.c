@@ -43,6 +43,8 @@ extern "C" {
 #endif // __cplusplus
 
 #define SSAP_REASSEM_GROW_STEP (SSAP_STACK_MTU_MAX * 4)   // 分包重组缓冲区扩容步长（4倍MTU上限）
+#define SSAP_INIT_FIND_REQ_START_HANDLE 0x0001
+#define SSAP_INIT_FIND_REQ_END_HANDLE 0xFFFF
 
 typedef void (*Dispatch)(SSAP_Link_S *, SDF_Buff_S *);
 
@@ -174,8 +176,11 @@ int SSAP_Recv(DTAP_Data_Info_S *info, SDF_Buff_S *buff)
         return SSAP_STACK_SUCCESS;
     }
     // 如果收到的是响应或者ACK消息，需要调用完成任务的函数，释放任务参数和相关的buffer
-    // appid解注册后task会无效，回复无需处理
-    if (SsapTaskValid(link)) {
+    // 初始find的响应无需处理，仅清除标记并清理任务
+    if (link->hasInitReqTask && type == SSAP_TRANS_RSP) {
+        link->hasInitReqTask = false;
+    } else if (SsapTaskValid(link)) {
+        // appid解注册后task会无效，回复无需处理
         SSAP_DataDispatch(link, buff);
     }
     SSAP_LinkClearCurrentTask(link);
@@ -477,6 +482,10 @@ void SSAP_TimeoutCbk(void *arg)
         SSAP_ExcuteProcessTask(link);
         return;
     }
+    if (link->hasInitReqTask) {
+        CP_LOG_INFO("[SSAP] ssap init req timeout");
+        link->hasInitReqTask = false;
+    }
     switch (link->curTask.opcode) {
         case SSAP_EXCHANGE_INFO_REQ:
             SSAPC_ExchangeInfoErrorHandle(link, SSAP_ERRCODE_TIMEOUT);
@@ -636,26 +645,24 @@ static void SSAP_CMLogicLinkCbk(CM_LogicLinkState_S *param)
     CP_LOG_INFO("[SSAP] cm link lcid: %d, addr: %s, result: %d", param->lcid, GET_ENC_ADDR(&param->addr),
         param->result);
     if (param->result == CM_LINK_STATE_CONNECTED) {
-        // 建链后第一条信令默认为EXCHANGE_INFO_REQ：优先完成MTU/分包能力协商，
-        // 后续FIND请求才能按协商结果设置响应模式（对端支持分包时置MULTI_RSP，避免服务端超MTU截断）
-        SSAP_Link_S *link = SSAP_CreateSsapLink(&param->addr, param->lcid, SSAP_Send);
+        // 建链后首条信令为初始find（兼容老流程，不主动发送EXCHANGE_INFO_REQ，避免对端MTU协商异常）
+        SSAP_Link_S *link = SSAP_CreateSsapLinkWithInitReq(&param->addr, param->lcid, SSAP_Send, true);
         CP_CHECK_LOG_RETURN_VOID(link != NULL, "[SSAP] create ssap link failed");
         // 更新链路的实际连接状态
         SsapLinkHandleRecordLinkStateFromCm(&(param->addr),  SSAP_CONNECT_STATE_CONNECTED);
         SsapTriggerLinkStateMachineChange(&(param->addr), SSAP_LOGIC_LINK_CONNECTED, param->discReason);
         NLSTK_Errcode_E cacheCreateRet = SsapcCacheCreate(&(param->addr));
         CP_LOG_INFO("[SSAP] ssap client cache create ret: %d", cacheCreateRet);
-#ifndef DISABLE_EXCHANGE_INFO_REQ
-        SSAP_ExchangeInfoReqInfo_S *exchangeParam =
-            (SSAP_ExchangeInfoReqInfo_S *)SDF_MemZalloc(sizeof(SSAP_ExchangeInfoReqInfo_S));
-        CP_CHECK_LOG_RETURN_VOID(exchangeParam != NULL, "[SSAP] init exchange info req malloc failed");
-        (void)memcpy_s(&exchangeParam->addr, sizeof(SLE_Addr_S), &param->addr, sizeof(SLE_Addr_S));
-        exchangeParam->mtu = link->mtu;
-        SSAP_TaskParam_S taskParam = {.appId = SSAP_APP_INVALID_ID, .arg = exchangeParam, .freeFunc = SDF_MemFree,
-            .func = SSAPC_ExchangeInfoReq, .timeout = SSAP_INTERACTION_MAX_TIMEOUT, .valid = true};
-        // SSAP默认EXCHANGE_INFO_REQ添加至缓存队列。此时配对之类的流程还未结束，不影响芯片交互流程，因此延迟发送
+        SSAP_ParamFind_S *findParam = (SSAP_ParamFind_S *)SDF_MemZalloc(sizeof(SSAP_ParamFind_S));
+        CP_CHECK_LOG_RETURN_VOID(findParam != NULL, "[SSAP] init find req malloc failed");
+        (void)memcpy_s(&findParam->addr, sizeof(SLE_Addr_S), &param->addr, sizeof(SLE_Addr_S));
+        findParam->type = FIND_STRUCTURE_TYPE_PRIMARY_SERVICE;
+        findParam->startHandle = SSAP_INIT_FIND_REQ_START_HANDLE;
+        findParam->endHandle = SSAP_INIT_FIND_REQ_END_HANDLE;
+        SSAP_TaskParam_S taskParam = {.appId = SSAP_APP_INVALID_ID, .arg = findParam, .freeFunc = SDF_MemFree,
+            .func = SSAPC_InitFindReq, .timeout = SSAP_INTERACTION_MAX_TIMEOUT, .valid = true};
+        // SSAP初始find添加至缓存队列。此时配对之类的流程还未结束，不影响芯片交互流程，因此延迟发送
         SSAP_ProcessRequestTask(link, &taskParam, true);
-#endif
     } else if (param->result == CM_LINK_STATE_DISCONNECTED) {
         SSAP_DeleteSsapLinkByAddr(&param->addr);
         // 更新链路的实际连接状态

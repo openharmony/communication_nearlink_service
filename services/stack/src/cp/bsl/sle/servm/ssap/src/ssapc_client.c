@@ -1457,6 +1457,36 @@ void SSAPC_ExchangeInfoReq(SSAP_Link_S *link, void *arg)
     link->sendFunc(link, sdfBuff, SSAP_EXCHANGE_INFO_REQ);
 }
 
+/**
+ * @brief  发送建链初始find请求（兼容者流程）：建链首条信令为find首要服务，其响应无需处理
+ */
+void SSAPC_InitFindReq(SSAP_Link_S *link, void *arg)
+{
+    CP_LOG_DEBUG("[SSAP] enter init find req");
+    CP_CHECK_LOG_RETURN_VOID(link != NULL && arg != NULL, "[SSAP] init find req arg is null");
+    SSAP_ParamFind_S *findParam = (SSAP_ParamFind_S *)arg;
+    uint32_t realSize = sizeof(SSAP_PduFindStructReq_S);
+    SDF_Buff_S *sdfBuff = SDF_BuffNewWithReserve(realSize);
+    CP_CHECK_LOG_RETURN_VOID(sdfBuff != NULL, "[SSAP] init find req sdfBuff malloc fail");
+    uint8_t *buf = SDF_BuffAppend(sdfBuff, realSize);
+    if (buf == NULL) {
+        SDF_BuffFree(sdfBuff);
+        CP_LOG_ERROR("[SSAP] init find req create buf fail");
+        return;
+    }
+    SSAP_PduFindStructReq_S *findReq = (SSAP_PduFindStructReq_S *)buf;
+    findReq->msgCode = SSAP_FIND_STRUCTURE_REQ;
+    findReq->ctrl.findType = findParam->type;
+    findReq->ctrl.itemType = FIND_ITEM_TYPE_STANDARD;
+    findReq->ctrl.rspMode = FIND_RSP_MODE_SINGLE_RSP;
+    findReq->startHandle = findParam->startHandle;
+    findReq->endHandle = findParam->endHandle;
+    CP_LOG_INFO("[SSAP] init find req find type: %d, item type: %d, rsp mode: %d, start: %d, end: %d",
+        findReq->ctrl.findType, findReq->ctrl.itemType, findReq->ctrl.rspMode,
+        findReq->startHandle, findReq->endHandle);
+    link->sendFunc(link, sdfBuff, SSAP_FIND_STRUCTURE_REQ);
+}
+
 static void SendFindPkt(SSAP_Link_S *link, SSAP_ParamFind_S *findParam)
 {
     uint32_t realSize = sizeof(SSAP_PduFindStructReq_S);
