@@ -95,11 +95,6 @@ public:
     virtual void OnDeleteSleVirtualAudioDevice(const NearlinkRawAddress &device);
 };
 
-/* 设备播放快照：本星闪设备上的分流流信息 */
-struct SleDevicePlaybackInfo {
-    std::vector<int32_t> splitUids;          // 分流流所属应用 uid
-};
-
 class ProfileASC : public SleInterfaceProfile {
 public:
     virtual int AudioControl(const RawAddress &device, AudioStreamType streamType, int cmd) = 0;
@@ -182,14 +177,6 @@ public:
         const std::vector<struct AudioStreamInfo> &streamData, int action) = 0;
 
     virtual void SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8_t playOrPauseKey) = 0;
-
-    /**
-     * @brief 查询该星闪设备上的分流播放快照（音频框架实时快照，一次拉取）。
-     *        分流流指输出到本设备且带 outputDeviceInfo.isSplitDevice_ 分流标记的流。
-     * @param info 输出：分流流所属应用 uid 集合
-     * @return false=音频框架查询失败；true=查询成功（无分流流时 splitUids 为空）
-     */
-    virtual bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) = 0;
 
     virtual void AcbSubrateChanged(const RawAddress &device, uint32_t subrate) = 0;
 

@@ -243,13 +243,6 @@ bool ASCService::IsCalling()
     return isCalling_;
 }
 
-bool ASCService::GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info)
-{
-    HILOGI("[AscService Mocker] GetDevicePlaybackInfo enter");
-    info = SleDevicePlaybackInfo{};
-    return false;
-}
-
 bool ASCService::GetLocalDualRecordAbility()
 {
     return false;

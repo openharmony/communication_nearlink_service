@@ -14,8 +14,6 @@
  */
 #include "SleAudioFrameworkAdapter.h"
 
-#include <set>
-#include "audio_stream_client_policy.h"
 #include "McpServerServiceManager.h"
 #include "McpServerService.h"
 #include "McpDefines.h"
@@ -352,49 +350,6 @@ void SleAudioFrameworkAdapter::GetCurrentOutputPipeInfosInner()
         auto rendererStreams = pipeInfo->GetStreams();
         UpdateRouteFlagList(routeFlag, rendererStreams);
     }
-}
-
-static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
-    const std::string &devAddr)
-{
-    const AudioStandard::AudioDeviceDescriptor &device = info.outputDeviceInfo;
-    if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
-        return false;
-    }
-    return device.macAddress_ == devAddr;
-}
-
-// 从音频框架快照中提取指定星闪设备的分流流信息。
-// 收集输出到该设备且带分流标记(outputDeviceInfo.isSplitDevice_)的流。
-static void CollectDevicePlaybackInfo(
-    const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
-    const std::string &devAddr, SleDevicePlaybackInfo &info)
-{
-    info = SleDevicePlaybackInfo{};
-    for (const auto &stream : rendererInfos) {
-        if (stream == nullptr || !IsRendererOnDevice(*stream, devAddr) ||
-            !stream->outputDeviceInfo.isSplitDevice_) {
-            continue;
-        }
-        info.splitUids.push_back(stream->clientUID);
-    }
-}
-
-// 分流查询：查询指定星闪设备上的分流流快照。
-// 返回false仅表示音频框架查询失败；"查询成功但无分流流"返回true+空uid集合
-bool SleAudioFrameworkAdapter::GetDevicePlaybackInfo(const RawAddress &device, SleDevicePlaybackInfo &info)
-{
-    info = SleDevicePlaybackInfo{};
-    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance().GetCurrentRendererChangeInfos(rendererInfos);
-    if (ret != SUCCESS) {
-        HILOGW("[SleAudioFrameworkAdapter] GetCurrentRendererChangeInfos fail(%{public}d)", ret);
-        return false;
-    }
-    CollectDevicePlaybackInfo(rendererInfos, device.GetAddress(), info);
-    HILOGI("[SleAudioFrameworkAdapter] split=%{public}d uidSize=%{public}zu",
-        info.splitUids.empty() ? 0 : 1, info.splitUids.size());
-    return true;
 }
 
 void SleAudioFrameworkAdapter::RegisterOutputPipeChangeListener()

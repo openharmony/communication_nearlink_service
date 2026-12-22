@@ -125,7 +125,6 @@ public:
     bool IsPlaying(const RawAddress &device) override;
     bool GetAscQosmInfo(const RawAddress& device, AscQosmInfo& qosmInfo) override;
     void SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8_t playOrPauseKey) override;
-    bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) override;
     void AcbSubrateChanged(const RawAddress &device, uint32_t subrate) override;
     void PhyChanged(RawAddress device, uint8_t frameType, uint8_t phyType, uint8_t status) override;
     void AcbSubrateChangeReq(const RawAddress &device, const SleAcbSubrateParam &subrateParam) override;

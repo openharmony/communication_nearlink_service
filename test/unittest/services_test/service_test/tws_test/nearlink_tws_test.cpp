@@ -1399,11 +1399,6 @@ public:
     {
         playPauseCalls.push_back({devAddr.GetAddress(), playOrPauseKey});
     }
-    bool GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info) override
-    {
-        info = SleDevicePlaybackInfo{};
-        return false;
-    }
     void AcbSubrateChanged(const RawAddress &device, uint32_t subrate) override {}
     void AcbSubrateChangeReq(const RawAddress &device, const SleAcbSubrateParam &subrateParam) override {}
     bool GetDualRecordAbility(const RawAddress &device) override

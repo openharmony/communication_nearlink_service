@@ -5593,12 +5593,6 @@ void ASCService::SendPlayOrPauseByWearDetection(const RawAddress &devAddr, uint8
     PostEvent(event);
 }
 
-bool ASCService::GetDevicePlaybackInfo(const RawAddress &devAddr, SleDevicePlaybackInfo &info)
-{
-    RawAddress reportAddr = GetReportAddr(devAddr);
-    return SleAudioFrameworkAdapter::GetInstance().GetDevicePlaybackInfo(reportAddr, info);
-}
-
 void ASCService::SendEventByWearDetection(const RawAddress &device, uint8_t playOrPauseKey)
 {
     HILOGI("[ASCService] send play or pause, playOrPauseKey(%{public}d)", playOrPauseKey);
