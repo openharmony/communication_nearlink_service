@@ -490,7 +490,8 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbRemoveSameIdDifferentTypeEvt)
 
 /*
  * @tc.desc: 同步链路建立完成事件：句柄匹配且成功时通知建链成功并触发连接状态回调，
- *   失败时按上下文句柄逐个上报失败；断链事件按被动/主动连接区别处理节点回收
+ *   未建链时失败事件按上下文句柄定位节点上报失败，建链成功后迟到的失败事件忽略；
+ *   断链事件按被动/主动连接区别处理节点回收
  */
 TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
 {
@@ -517,16 +518,7 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_SUCCESS, &cmdRes);
     EXPECT_TRUE(g_connRecords.empty());
 
-    // 成功事件：建链成功通知 + 连接状态回调
-    evt.connHandle = connHandle;
-    int statusBefore = g_connStatusCount;
-    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_SUCCESS, &cmdRes);
-    ASSERT_EQ(g_connRecords.size(), 1U);
-    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
-    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
-    EXPECT_GT(g_connStatusCount, statusBefore);
-
-    // 失败事件：按上下文中的句柄上报失败
+    // 未建链时失败事件：按上下文中的句柄定位节点上报建链失败
     DLI_ICGCbkParam context = {};
     context.type = CM_IOB;
     context.id = icgId;
@@ -536,7 +528,23 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
     ASSERT_EQ(g_connRecords.size(), 1U);
     EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
-    EXPECT_NE(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_FAILED);
+    EXPECT_EQ(g_connRecords[0].firstConnHandle, connHandle);
+
+    // 成功事件：建链成功通知 + 连接状态回调
+    evt.connHandle = connHandle;
+    ClearIcbRecords();
+    int statusBefore = g_connStatusCount;
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_SUCCESS, &cmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_SUCCESS);
+    EXPECT_GT(g_connStatusCount, statusBefore);
+
+    // 建链成功后收到迟到失败事件：已建链句柄忽略，不回退成失败
+    ClearIcbRecords();
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
 
     // 断链事件：主动建链的节点通知单通道删除后保留
     ClearIcbRecords();
@@ -562,7 +570,8 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
 
 /*
  * @tc.desc: 建链命令错误事件（DLI_CMD_ERROR_EVT）：未建链句柄按上下文上报建链失败且不触发连接状态回调，
- *   已建链句柄忽略迟到错误；空上下文或非create命令不上报
+ *   已建链句柄忽略迟到错误；空上下文不上报；扩展create命令按DLI_ICGCbkParam上报失败；
+ *   accept命令按上下文句柄定位被动节点，上报拒绝并回收节点
  */
 TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
 {
@@ -601,11 +610,107 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
     EXPECT_TRUE(g_connRecords.empty());
 
-    // 空上下文、非create命令（context仅存1字节type）：直接忽略不上报
-    uint8_t passiveContext = CM_IOB;
+    // 空上下文：直接忽略不上报
     errorEvt.cmd = DLI_ACCEPT_IOB_REQ;
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_UNSPECIFIED_ERROR, &cmdRes);
-    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &passiveContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
+
+    // autorate扩展create命令（0x2816）按DLI_ICGCbkParam上下文上报建链失败
+    const uint8_t extIcgId = 0x43;
+    const uint16_t extConnHandle = 0x0411;
+    FireSetIogParamSuccess(extIcgId, extConnHandle);
+    ClearIcbRecords();
+    DLI_ICGCbkParam extContext = {};
+    extContext.type = CM_IOB;
+    extContext.id = extIcgId;
+    extContext.connHandleNum = 1;
+    extContext.connHandle[0] = extConnHandle;
+    errorEvt.cmd = 0x2816;
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &extContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_ICB_FAILED);
+    EXPECT_EQ(g_connRecords[0].firstConnHandle, extConnHandle);
+    ClearIcbRecords();
+
+    // accept命令错误：按上下文句柄定位被动节点，上报拒绝并回收节点
+    const uint8_t passiveIcgId = 0x44;
+    const uint16_t passiveConnHandle = 0x0412;
+    const uint16_t passiveLcid = 0x0413;
+    DLI_ICBConnectReqEvt reqEvt = {};
+    reqEvt.connHandle = passiveConnHandle;
+    reqEvt.lcid = passiveLcid;
+    reqEvt.icgId = passiveIcgId;
+    DLI_ExecuteCmdRetParam reqCmdRes = {};
+    reqCmdRes.cmdOpcode = DLI_CBK_IOB_CONNECT_REQ;
+    reqCmdRes.size = sizeof(reqEvt);
+    reqCmdRes.eventParameter = &reqEvt;
+    FireIcbCbk(DLI_CBK_IOB_CONNECT_REQ, nullptr, DLI_SUCCESS, &reqCmdRes);
+    ClearIcbRecords();
+    DLI_ICGCbkParam acceptContext = {};
+    acceptContext.type = CM_IOB;
+    acceptContext.connHandleNum = 1;
+    acceptContext.connHandle[0] = passiveConnHandle;
+    errorEvt.cmd = DLI_ACCEPT_IOB_REQ;
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &acceptContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_REJECTED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
+    EXPECT_EQ(g_connRecords[0].id, passiveIcgId);
+    EXPECT_EQ(g_connRecords[0].firstConnHandle, passiveConnHandle);
+
+    // 被动节点已回收，再次收到同一accept错误不再上报
+    ClearIcbRecords();
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &acceptContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    EXPECT_TRUE(g_connRecords.empty());
+}
+
+/*
+ * @tc.desc: 被动建链失败事件：按accept上下文句柄定位被动节点，上报拒绝并回收节点且不触发连接状态回调；
+ *   被动节点已回收后再次收到失败事件不再上报
+ */
+TEST_F(UT_CM_ICB_MGR_D6, IcbAcceptEstablishedFailEvt)
+{
+    const uint8_t passiveIcgId = 0x45;
+    const uint16_t passiveConnHandle = 0x0414;
+    const uint16_t passiveLcid = 0x0415;
+
+    DLI_ICBConnectReqEvt reqEvt = {};
+    reqEvt.connHandle = passiveConnHandle;
+    reqEvt.lcid = passiveLcid;
+    reqEvt.icgId = passiveIcgId;
+    DLI_ExecuteCmdRetParam reqCmdRes = {};
+    reqCmdRes.cmdOpcode = DLI_CBK_IOB_CONNECT_REQ;
+    reqCmdRes.size = sizeof(reqEvt);
+    reqCmdRes.eventParameter = &reqEvt;
+    FireIcbCbk(DLI_CBK_IOB_CONNECT_REQ, nullptr, DLI_SUCCESS, &reqCmdRes);
+    ClearIcbRecords();
+
+    DLI_ICBEstablishedEvt evt = {};
+    evt.connHandle = passiveConnHandle;
+    evt.lcid = passiveLcid;
+    DLI_ExecuteCmdRetParam cmdRes = {};
+    cmdRes.cmdOpcode = DLI_IOB_ESTABLISHED_EVT;
+    cmdRes.size = sizeof(evt);
+    cmdRes.eventParameter = &evt;
+    DLI_ICGCbkParam acceptContext = {};
+    acceptContext.type = CM_IOB;
+    acceptContext.connHandleNum = 1;
+    acceptContext.connHandle[0] = passiveConnHandle;
+
+    // 被动建链失败事件：按上下文句柄命中被动节点，上报拒绝并回收节点
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &acceptContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
+    ASSERT_EQ(g_connRecords.size(), 1U);
+    EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_REJECTED);
+    EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
+    EXPECT_EQ(g_connRecords[0].id, passiveIcgId);
+    EXPECT_EQ(g_connRecords[0].channelCnt, 1U);
+    EXPECT_EQ(g_connRecords[0].firstConnHandle, passiveConnHandle);
+    EXPECT_EQ(g_connStatusCount, 0);
+
+    // 被动节点已回收，再次收到同一失败事件不再上报
+    ClearIcbRecords();
+    FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &acceptContext, DLI_UNSPECIFIED_ERROR, &cmdRes);
     EXPECT_TRUE(g_connRecords.empty());
 }
 
