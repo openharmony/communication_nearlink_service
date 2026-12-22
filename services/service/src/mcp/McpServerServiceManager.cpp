@@ -660,20 +660,19 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
         return;
     }
-    // 分流定向控制：仅分流态生效，非分流直接走下方原路径；
-    // 已处理即收尾，其余情形（非分流、故障）走下方原路径
-    if (SendTargetedControlCommand(device, key)) {
-        HILOGI("[McpServer]targeted control handled");
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
-        return;
-    }
     SendKeyEventToActiveDevice(device, key, requestId, instanceId, *ascService, *keyEvent);
 }
 
 void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
     uint16_t requestId, int32_t instanceId, const ProfileASC &ascService, const MMI::KeyEvent &keyEvent)
 {
+    // 分流定向控制：仅分流态生效，命中后直接返回；未命中走下方原路径
+    if (SendTargetedControlCommand(device, key)) {
+        HILOGI("[McpServer]targeted control handled");
+        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
+        return;
+    }
     NearlinkRawAddress activeDevice = ascService.GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
