@@ -97,6 +97,7 @@ struct SSAP_Link {
     uint16_t lcid;                      // 链路id
     uint16_t mtu;                       // ssap mtu
     uint16_t version;                   // 对端星闪version
+    bool hasInitReqTask;                // 初始find任务标记（其响应无需处理）
     SSAP_FragCtx_S fragCtx;             // 分包上下文：能力协商与分片接收重组状态
     bool multiProcessing;               // 对端是否支持多值处理
     int timerHandle;
@@ -105,6 +106,8 @@ struct SSAP_Link {
 uint32_t SSAP_LinkInit(void);
 
 void SSAP_LinkDeInit(void);
+
+SSAP_Link_S *SSAP_CreateSsapLinkWithInitReq(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFunc, bool hasInitReqTask);
 
 SSAP_Link_S *SSAP_CreateSsapLink(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFunc);
 
