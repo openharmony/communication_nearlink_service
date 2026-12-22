@@ -577,11 +577,9 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
 bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
 {
     RawAddress reportAddr(device);
-    if (getCdsmProfileFunc_ != nullptr) {
-        ProfileCdsm *cdsmService = getCdsmProfileFunc_();
-        if (cdsmService != nullptr) {
-            cdsmService->CdsmGetReportAddr(device, reportAddr);
-        }
+    ProfileCdsm *cdsmService = getCdsmProfileFunc_ ? getCdsmProfileFunc_() : nullptr;
+    if (cdsmService != nullptr) {
+        cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
     if (!IsValidAddress(reportAddr.GetAddress()) || reportAddr.GetAddress() == INVALID_MAC_ADDRESS) {
         HILOGW("[McpServer]invalid device addr, fallback");
@@ -668,7 +666,6 @@ void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress 
 {
     // 分流定向控制：仅分流态生效，命中后直接返回；未命中走下方原路径
     if (SendTargetedControlCommand(device, key)) {
-        HILOGI("[McpServer]targeted control handled");
         WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
         return;
