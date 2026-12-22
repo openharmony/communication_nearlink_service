@@ -57,7 +57,8 @@ static bool HiboxCommonRspParse(uint8_t type, uint16_t length, uint8_t* value, v
             STREAM_TO_UINT8(result->rspResult, typeValue);
             break;
         default:
-            break;
+            ALOGW("unknown type: %{public}d", type);
+            return false;
     }
     ALOGI("rspResult: %{public}d", result->rspResult);
     return true;
@@ -70,7 +71,7 @@ void HiboxCommResultParse(uint8_t msgType, uint8_t *data, uint16_t dataLen, uint
     parseResult->msgType = msgType;
     parseResult->datalen = 0;
     uint16_t parseLen = HiboxTlvParseHandler(data, dataLen, HiboxCommonRspParse, parseResult->data);
-    if (parseLen > sizeof(HiboxRspCommonResult)) {
+    if (parseLen != sizeof(HiboxRspCommonResult)) {
         ALOGW("parseLen: %{public}d", parseLen);
         return;
     }
