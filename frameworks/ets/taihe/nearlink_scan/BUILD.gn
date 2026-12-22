@@ -32,6 +32,7 @@ taihe_generated_file_path_scan = "$taihe_file_path/out/$subsystem_name/$part_nam
 
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path_scan"
+  use_ats = true
   deps = [ ":nearlink_scan_taihe" ]
   outputs = [
     "$taihe_generated_file_path_scan/src/ohos.nearlink.scan.ani.cpp",
@@ -100,7 +101,7 @@ taihe_shared_library("nearlinkScanTaihe_native") {
 
 generate_static_abc("nearlinkScanTaihe_abc") {
   base_url = "$taihe_generated_file_path_scan"
-  files = [ "$taihe_generated_file_path_scan/@ohos.nearlink.scan.ets" ]
+  files = [ "$taihe_generated_file_path_scan/@ohos.nearlink.scan.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/nearlinkScanTaihe_abc.abc"
   dependencies = [ ":run_taihe" ]

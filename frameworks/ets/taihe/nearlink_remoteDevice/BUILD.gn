@@ -32,6 +32,7 @@ taihe_generated_file_path_remoteDevice = "$taihe_file_path/out/$subsystem_name/$
 
 ohos_taihe("run_taihe") {
   taihe_generated_file_path = "$taihe_generated_file_path_remoteDevice"
+  use_ats = true
   deps = [ ":nearlink_remoteDevice_taihe" ]
   outputs = [
     "$taihe_generated_file_path/src/ohos.nearlink.remoteDevice.ani.cpp",
@@ -105,7 +106,7 @@ taihe_shared_library("nearlinkRemoteDeviceTaihe_native") {
 
 generate_static_abc("nearlinkRemoteDeviceTaihe_abc") {
   base_url = "$taihe_generated_file_path_remoteDevice"
-  files = [ "$taihe_generated_file_path_remoteDevice/@ohos.nearlink.remoteDevice.ets" ]
+  files = [ "$taihe_generated_file_path_remoteDevice/@ohos.nearlink.remoteDevice.ats" ]
   is_boot_abc = "True"
   device_dst_file = "/system/framework/nearlinkRemoteDeviceTaihe_abc.abc"
   dependencies = [ ":run_taihe" ]
