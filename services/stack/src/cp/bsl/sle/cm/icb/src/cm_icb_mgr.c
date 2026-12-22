@@ -581,7 +581,6 @@ static bool CM_GetChannelPassiveByHandle(CM_ICBType type, uint16_t connHandle, b
             return true;
         }
     }
-    CM_LOGE("establish fail, channel node not exist, type=%u, connHandle=%u", type, connHandle);
     return false;
 }
 
@@ -685,22 +684,31 @@ static void CM_EstablishEvtFailProc(uint8_t type, CM_ICBConnectionState state, v
     CM_CHECK_RETURN(context != NULL, "context is null, type=%u", type);
     DLI_ICGCbkParam *cbkParam = (DLI_ICGCbkParam *)context;
     bool isPassive = false;
-    // 按事件句柄定位通道节点以区分accept/create；节点不存在时直接返回
-    if (!CM_GetChannelPassiveByHandle((CM_ICBType)type, connHandle, &isPassive)) {
+    uint16_t contextHandle = connHandle;
+    // 按事件句柄定位通道节点以区分accept/create；未命中时回退上下文句柄（被动节点或单通道主动建链）
+    bool found = CM_GetChannelPassiveByHandle((CM_ICBType)type, connHandle, &isPassive);
+    if (!found && cbkParam->connHandleNum != 0) {
+        contextHandle = cbkParam->connHandle[0];
+        found = CM_GetChannelPassiveByHandle((CM_ICBType)type, contextHandle, &isPassive) &&
+            (isPassive || cbkParam->connHandleNum == 1);
+    }
+    if (!found) {
+        CM_LOGE("channel node not matched, type=%u, connHandle=%u, connHandleNum=%u",
+            type, connHandle, cbkParam->connHandleNum);
         return;
     }
 
     // 被动建链（accept）事件失败：按句柄命中被动节点，上报拒绝并回收节点
     if (isPassive) {
-        CM_EstablishAcceptFailProc(type, connHandle, status);
+        CM_EstablishAcceptFailProc(type, contextHandle, status);
         return;
     }
-    // 主动建链（create）事件失败：事件只对应单个通道，按id定位节点后仅上报该事件句柄
+    // 主动建链（create）事件失败：事件只对应单个通道，按id定位节点后仅上报对应句柄
     ICGConnectionNode *channelNode = FindICGConnectionNodeByTypeId((CM_ICBType)type, cbkParam->id);
     CM_CHECK_RETURN(channelNode != NULL, "channel node not exist, id=%u", cbkParam->id);
-    CM_CHECK_RETURN(CM_IsChannelExist(channelNode, connHandle), "channel node mismatch, id=%u, connHandle=%u",
-        cbkParam->id, connHandle);
-    NotifySingleChannelEstablishFail(type, state, channelNode, connHandle, status);
+    CM_CHECK_RETURN(CM_IsChannelExist(channelNode, contextHandle), "channel node mismatch, id=%u, connHandle=%u",
+        cbkParam->id, contextHandle);
+    NotifySingleChannelEstablishFail(type, state, channelNode, contextHandle, status);
 }
 
 static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
