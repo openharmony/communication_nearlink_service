@@ -59,6 +59,8 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
         return false;
     }
+    HILOGI("[McpServer]IsRendererOnDevice macAddress=%{public}s, devAddr=%{public}s",
+        GetEncryptAddr(device.macAddress_).c_str(), GetEncryptAddr(devAddr).c_str());
     return device.macAddress_ == devAddr;
 }
 
@@ -87,8 +89,9 @@ public:
     void InitMediaListener();
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
-    /* 分流定向控制：仅分流态生效；返回false回退原路径 */
-    bool SendTargetedControlCommand(const RawAddress &device, uint8_t key);
+    /* 分流定向控制：仅分流态生效；返回AVSession错误码，非0回退原路径 */
+    int32_t SendControlCommandInSplitMode(const RawAddress &device, uint8_t key,
+        const std::vector<int32_t> &splitUids);
 
     /* AVSession相关回调处理 */
     void OnSessionRelease(const AVSession::AVSessionDescriptor &descriptor);
@@ -209,13 +212,20 @@ private:
     void WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, int32_t controlResult);
     void SendKeyEvent(const McpMessage &event);
     void NotifyAudioDeviceAction(const RawAddress &devAddr, int action);
+    /* 通过CDSM将成员地址转换为合作集report地址，失败时回退原地址 */
+    RawAddress GetReportAddr(const RawAddress &device) const;
+    /* 媒体按键映射与分流模式判断，成功时带出分流流uid列表 */
+    bool isSplitMode(const RawAddress &device, uint8_t key, std::vector<int32_t> &splitUids) const;
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
     void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
 
     /* 按键事件下发 */
     std::shared_ptr<MMI::KeyEvent> CreateKeyDownEvent(const RawAddress &device, uint8_t key);
-    void SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key, uint16_t requestId,
-        int32_t instanceId, const ProfileASC &ascService, const MMI::KeyEvent &keyEvent);
+    /* 按键命令下发：分流态定向下发，否则走原系统级按键路径，返回AVSession错误码 */
+    int32_t SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
+        const ProfileASC &ascService, const MMI::KeyEvent &keyEvent);
+    /* 下发系统级按键事件：激活设备有效时指定设备下发，否则全局下发 */
+    int32_t SendControlCommandInNormalMode(const ProfileASC &ascService, const MMI::KeyEvent &keyEvent);
 
     /* 初始化媒体控制实例 */
     void CreateMcpInstance(uint8_t instanceId);
@@ -574,45 +584,14 @@ void McpServerServiceManager::impl::SetAVSessionFilter()
     }
 }
 
-bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress &device, uint8_t key)
+RawAddress McpServerServiceManager::impl::GetReportAddr(const RawAddress &device) const
 {
-    auto commandIter = mcpToAvCommandMap_.find(key);
-    if (commandIter == mcpToAvCommandMap_.end()) {
-        return false; // 非媒体控制按键：维持现网行为
-    }
     RawAddress reportAddr(device);
     ProfileCdsm *cdsmService = getCdsmProfileFunc_ ? getCdsmProfileFunc_() : nullptr;
     if (cdsmService != nullptr) {
         cdsmService->CdsmGetReportAddr(device, reportAddr);
     }
-    if (!IsValidAddress(reportAddr.GetAddress()) || reportAddr.GetAddress() == INVALID_MAC_ADDRESS) {
-        HILOGW("[McpServer]invalid device addr, fallback");
-        return false;
-    }
-    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance()
-        .GetCurrentRendererChangeInfos(rendererInfos);
-    if (ret != 0) {
-        HILOGE("[McpServer]GetCurrentRendererChangeInfos fail(%{public}d), fallback", ret);
-        return false;
-    }
-    std::vector<int32_t> splitUids = CollectSplitUidsOnDevice(rendererInfos, reportAddr.GetAddress());
-    if (splitUids.empty()) {
-        // 本星闪设备无分流流（空表），回退原路径
-        return false;
-    }
-    const int32_t cmd = commandIter->second;
-    AVSession::AVControlCommand command;
-    command.SetCommand(cmd);
-    int32_t result = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, splitUids);
-    if (result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]SendSystemControlCommandForUid error, cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
-            cmd, splitUids.size(), result);
-        return false;
-    }
-    HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
-        cmd, splitUids.size(), result);
-    return true;
+    return reportAddr;
 }
 
 std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent(const RawAddress &device,
@@ -625,10 +604,8 @@ std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent
         return nullptr;
     }
     auto keyEvent = OHOS::MMI::KeyEvent::Create();
-    if (keyEvent == nullptr) {
-        HILOGE("[McpServer]KeyEvent::Create error.");
-        return nullptr;
-    }
+    NL_CHECK_RETURN_RET(keyEvent != nullptr, nullptr, "[McpServer]KeyEvent::Create error.");
+
     keyEvent->SetKeyCode(iter->second);
     keyEvent->SetKeyAction(MMI::KeyEvent::KEY_ACTION_DOWN);
     auto keyItem = MMI::KeyEvent::KeyItem();
@@ -644,12 +621,10 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
 {
     // 下发控制指令的设备和该设备是否为激活设备无关，即使非激活设备有可以进行控制，因此不需要是否激活设备的校验
     HILOGI("[McpServer][SendKeyEventToAvSession]key=%{public}d, requestId=%{public}d, instanceId=%{public}d",
-           key, requestId, instanceId);
+        key, requestId, instanceId);
     auto keyEvent = CreateKeyDownEvent(device, key);
-    if (keyEvent == nullptr) {
-        // 非法按键或事件创建失败：上报与日志已在 CreateKeyDownEvent 内完成
-        return;
-    }
+    // 非法按键或事件创建失败：上报与日志已在 CreateKeyDownEvent 内完成
+    NL_CHECK_RETURN(keyEvent != nullptr, "[McpServer]keyEvent is null");
     NL_CHECK_RETURN(getAscProfileFunc_, "[McpServer]getAscProfileFunc_ is null");
     ProfileASC *ascService = getAscProfileFunc_();
     NL_CHECK_RETURN(ascService != nullptr, "[McpServer]Get ascService error!");
@@ -658,23 +633,71 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
         return;
     }
+
     // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
     if (requestId == 0 && instanceId == 0) {
         SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
         return;
     }
-    SendKeyEventToActiveDevice(device, key, requestId, instanceId, *ascService, *keyEvent);
+
+    // 下发按键控制命令：分流态定向发送，否则走系统级按键路径，返回AVSession结果码
+    int32_t result = SendKeyEventToActiveDevice(device, key, *ascService, *keyEvent);
+    HILOGI("[McpServer]send av key event result = %{public}d.", result);
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
+    // 通知stack处理结果
+    if (result != AVSession::AVSESSION_SUCCESS) {
+        HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
+    } else {
+        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
+    }
 }
 
-void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
-    uint16_t requestId, int32_t instanceId, const ProfileASC &ascService, const MMI::KeyEvent &keyEvent)
+bool McpServerServiceManager::impl::isSplitMode(const RawAddress &device, uint8_t key,
+    std::vector<int32_t> &splitUids) const
 {
-    // 分流定向控制：仅分流态生效，命中后直接返回；未命中走下方原路径
-    if (SendTargetedControlCommand(device, key)) {
-        WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), AVSession::AVSESSION_SUCCESS);
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
-        return;
+    auto commandIter = mcpToAvCommandMap_.find(key);
+    if (commandIter == mcpToAvCommandMap_.end()) {
+        // 非媒体控制按键：回退到不分流场景
+        return false;
     }
+    RawAddress reportAddr = GetReportAddr(device);
+    if (!IsValidAddress(reportAddr.GetAddress())) {
+        HILOGW("[McpServer]invalid device addr, fallback");
+        return false;
+    }
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
+    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance()
+        .GetCurrentRendererChangeInfos(rendererInfos);
+    NL_CHECK_RETURN_RET(ret == 0, false, "[McpServer]GetCurrentRendererChangeInfos fail(%{public}d), fallback", ret);
+
+    splitUids = CollectSplitUidsOnDevice(rendererInfos, reportAddr.GetAddress());
+    if (splitUids.empty()) {
+        // 本星闪设备无分流流（空表），回退到不分流场景
+        return false;
+    }
+    return true;
+}
+
+int32_t McpServerServiceManager::impl::SendControlCommandInSplitMode(const RawAddress &device, uint8_t key,
+    const std::vector<int32_t> &splitUids)
+{
+    auto commandIter = mcpToAvCommandMap_.find(key);
+    int32_t cmd = commandIter->second;
+    AVSession::AVControlCommand command;
+    command.SetCommand(cmd);
+    int32_t result = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, splitUids);
+    NL_CHECK_RETURN_RET(result == AVSession::AVSESSION_SUCCESS, result,
+        "[McpServer]SendSystemControlCommandForUid error, cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
+        cmd, splitUids.size(), result);
+    HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
+        cmd, splitUids.size(), result);
+    return result;
+}
+
+int32_t McpServerServiceManager::impl::SendControlCommandInNormalMode(const ProfileASC &ascService,
+    const MMI::KeyEvent &keyEvent)
+{
     NearlinkRawAddress activeDevice = ascService.GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
@@ -685,16 +708,21 @@ void McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress 
     } else {
         result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(keyEvent);
     }
-    HILOGI("[McpServer]send av key event result = %{public}d.", result);
-    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
-    if (result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
-        // 通知stack处理结果
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
-        return;
+    return result;
+}
+
+int32_t McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
+    const ProfileASC &ascService, const MMI::KeyEvent &keyEvent)
+{
+    // 分流定向控制：仅分流态生效，未命中走原路径
+    std::vector<int32_t> splitUids;
+    if (isSplitMode(device, key, splitUids)) {
+        int32_t result = SendControlCommandInSplitMode(device, key, splitUids);
+        if (result == AVSession::AVSESSION_SUCCESS) {
+            return result;
+        }
     }
-    // 通知stack处理结果
-    UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
+    return SendControlCommandInNormalMode(ascService, keyEvent);
 }
 
 /*
@@ -1013,12 +1041,8 @@ void McpServerServiceManager::impl::WriteAudioSinkDeviceUe(int mcpEvt, std::stri
         return;
     }
 
-    RawAddress reportAddr(addr);
     NL_CHECK_RETURN(getCdsmProfileFunc_, "[McpServer]getCdsmProfileFunc_ is null");
-    ProfileCdsm *cdsmService = getCdsmProfileFunc_();
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(RawAddress(addr), reportAddr);
-    }
+    RawAddress reportAddr = GetReportAddr(RawAddress(addr));
     NlErrCode ret = (controlResult == AVSession::AVSESSION_SUCCESS) ? NL_NO_ERROR : NL_ERR_INTERNAL_ERROR;
     NearlinkDftUe::GetInstance().WriteAudioControlUeAndExcep(reportAddr, MEDIA_CONTROL_SCENE, it->second,
         UPDATE_VOICE_STACK_REASON_INVALID, ret);
@@ -1091,12 +1115,8 @@ void McpServerServiceManager::impl::ProcessEvent(const McpMessage &event)
 
 bool McpServerServiceManager::impl::IsActiveDevice(std::string &addr)
 {
-    RawAddress reportAddr(addr);
     NL_CHECK_RETURN_RET(getCdsmProfileFunc_, false, "[McpServer]getCdsmProfileFunc_ is null");
-    ProfileCdsm *cdsmService = getCdsmProfileFunc_();
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(RawAddress(addr), reportAddr);
-    }
+    RawAddress reportAddr = GetReportAddr(RawAddress(addr));
     NL_CHECK_RETURN_RET(getAscProfileFunc_, false, "[McpServer]getAscProfileFunc_ is null");
     ProfileASC *ascService = getAscProfileFunc_();
     NL_CHECK_RETURN_RET(ascService != nullptr, false, "[McpServer]Get ascService error!");
@@ -1123,12 +1143,8 @@ bool McpServerServiceManager::impl::GetAVPlaybackState(AVSession::AVPlaybackStat
 
 void McpServerServiceManager::impl::NotifyMediaStackChanged(const McpMessage &event)
 {
-    RawAddress reportAddr(event.device_);
     NL_CHECK_RETURN(getCdsmProfileFunc_, "[McpServer]getCdsmProfileFunc_ is null");
-    ProfileCdsm *cdsmService = getCdsmProfileFunc_();
-    if (cdsmService != nullptr) {
-        cdsmService->CdsmGetReportAddr(RawAddress(event.device_), reportAddr);
-    }
+    RawAddress reportAddr = GetReportAddr(RawAddress(event.device_));
     // 播放抢占
     NotifyAudioDeviceAction(reportAddr, static_cast<int>(UpdateOutputStackAction::ACTION_USER_OPERATION));
 }
