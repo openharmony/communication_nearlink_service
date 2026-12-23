@@ -64,7 +64,7 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return device.macAddress_ == devAddr;
 }
 
-// 从音频框架快照中提取处于分流状态指定星闪设备的uid列表
+// 从音频框架快照中提取输出到指定星闪设备、处于分流状态的播放流所属应用的 uid 列表
 static std::vector<int32_t> CollectSplitUidsOnDevice(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
     const std::string &devAddr)
@@ -214,7 +214,7 @@ private:
     void NotifyAudioDeviceAction(const RawAddress &devAddr, int action);
     /* 通过CDSM将成员地址转换为合作集report地址，失败时回退原地址 */
     RawAddress GetReportAddr(const RawAddress &device) const;
-    /* 媒体按键映射与分流模式判断，成功时带出分流流uid列表 */
+    /* 媒体按键映射与分流模式判断，成功时带出本星闪设备分流播放流所属应用的 uid 列表 */
     bool isSplitMode(const RawAddress &device, uint8_t key, std::vector<int32_t> &splitUids) const;
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
     void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
@@ -673,7 +673,7 @@ bool McpServerServiceManager::impl::isSplitMode(const RawAddress &device, uint8_
 
     splitUids = CollectSplitUidsOnDevice(rendererInfos, reportAddr.GetAddress());
     if (splitUids.empty()) {
-        // 本星闪设备无分流流（空表），回退到不分流场景
+        // 本星闪设备无分流播放流（空表），回退到不分流场景
         return false;
     }
     return true;
