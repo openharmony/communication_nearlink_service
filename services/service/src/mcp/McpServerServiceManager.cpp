@@ -89,7 +89,7 @@ public:
     void InitMediaListener();
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
-    /* 分流定向控制：仅分流态生效；返回AVSession错误码，非0回退原路径 */
+    /* 分流定向控制：仅分流态生效；返回AVSession结果码 */
     int32_t SendControlCommandInSplitMode(const RawAddress &device, uint8_t key,
         const std::vector<int32_t> &splitUids);
 
@@ -646,7 +646,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
     // 通知stack处理结果
     if (result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
+        HILOGE("[McpServer]execute SendKeyEventToActiveDevice error result=%{public}d", result);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
     } else {
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
@@ -717,10 +717,7 @@ int32_t McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddre
     // 分流定向控制：仅分流态生效，未命中走原路径
     std::vector<int32_t> splitUids;
     if (isSplitMode(device, key, splitUids)) {
-        int32_t result = SendControlCommandInSplitMode(device, key, splitUids);
-        if (result == AVSession::AVSESSION_SUCCESS) {
-            return result;
-        }
+        return SendControlCommandInSplitMode(device, key, splitUids);
     }
     return SendControlCommandInNormalMode(ascService, keyEvent);
 }
