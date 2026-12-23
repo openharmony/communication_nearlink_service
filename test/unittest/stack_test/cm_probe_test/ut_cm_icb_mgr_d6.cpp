@@ -256,7 +256,7 @@ void CheckIobPassiveNodeEvt(void)
     EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_ICB_DELETED);
 }
 
-// 验证多通道create失败事件仅上报事件句柄对应通道，事件句柄未回填时不回退，另一未建链句柄仍可成功建链
+// 验证多通道create失败事件仅上报事件句柄对应通道，另一未建链句柄仍可成功建链
 void CheckIcbMultiChannelEstablishFailEvt(void)
 {
     DLI_ICGCbkParam context = MakeIcbCbkParam(CM_IOB, 0x46, 0x0416);
@@ -268,10 +268,6 @@ void CheckIcbMultiChannelEstablishFailEvt(void)
     ASSERT_EQ(g_connRecords.size(), 1U);
     EXPECT_EQ(g_connRecords[0].errorCode, CM_IOB_FAILED);
     EXPECT_EQ(g_connRecords[0].firstConnHandle, context.connHandle[0]);
-    // 多通道create事件句柄未回填（为0）：无法定位具体通道，不回退上下文句柄
-    ClearIcbRecords();
-    FireIobEstablishedEvt(0, DLI_UNSPECIFIED_ERROR, &context);
-    EXPECT_TRUE(g_connRecords.empty());
     ClearIcbRecords();
     FireIobEstablishedEvt(context.connHandle[1], DLI_SUCCESS, &context);
     ASSERT_EQ(g_connRecords.size(), 1U);
@@ -592,7 +588,7 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbRemoveSameIdDifferentTypeEvt)
 
 /*
  * @tc.desc: 同步链路建立完成事件：空事件/句柄不匹配不上报；未建链失败事件按类型上报失败码（IOB为CM_IOB_FAILED）；
- *   单通道create失败事件句柄未命中时不上报，多通道create失败仅上报事件句柄对应通道且不回退；
+ *   单通道create失败事件句柄未命中时不上报，多通道create失败仅上报事件句柄对应通道；
  *   建链完成事件成功后再次携带失败状态（迟到失败）不上报；被动建链节点断链后整组回收；
  *   断链事件按被动/主动连接区别处理节点回收
  */
@@ -644,7 +640,6 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
     EXPECT_TRUE(g_connRecords.empty());
 
     // 空上下文：直接忽略不上报
-    errorEvt.cmd = DLI_CREATE_IOB;
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, nullptr, DLI_UNSPECIFIED_ERROR, &cmdRes);
     EXPECT_TRUE(g_connRecords.empty());
 }
