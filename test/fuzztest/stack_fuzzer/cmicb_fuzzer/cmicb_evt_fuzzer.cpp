@@ -457,10 +457,11 @@ void FuzzIcbEventLoop(const uint8_t *fuzzData, size_t size)
     ICB_EVT_CHECK(g_evtLastConnErr == CM_ICB_SUCCESS);
     ICB_EVT_CHECK(g_evtLastConnHandle == connHandle);
 
-    /* status!=0 且通道已建链成功：迟到失败事件按新语义忽略，不上报也不覆盖成功状态 */
+    /* status!=0 且通道已建链成功：已建链通道忽略迟到失败事件，不产生回调且保持成功态 */
     hitsBefore = g_evtConnCbkHits;
     IcbEvtInject(estRegOpcode, &labelCtx, &estEvt, sizeof(estEvt), failStatus);
     ICB_EVT_CHECK(g_evtConnCbkHits == hitsBefore);
+    ICB_EVT_CHECK(g_evtConnStatusHits == statusHitsBefore + 1);
     ICB_EVT_CHECK(g_evtLastConnState == estState);
     ICB_EVT_CHECK(g_evtLastConnErr == CM_ICB_SUCCESS);
 

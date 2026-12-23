@@ -563,27 +563,6 @@ static bool CM_IsChannelExist(const ICGConnectionNode *channelNode, uint16_t con
     return false;
 }
 
-static bool CM_GetChannelPassiveByHandle(CM_ICBType type, uint16_t connHandle, bool *isPassive)
-{
-    ICGConnectionNode *channelNode = NULL;
-    ICGConnectionNode *temp = NULL;
-    SDF_DListElmSafeForeach(channelNode, temp, &g_icgConnectionListHead, entry) {
-        if (channelNode->type != type) {
-            continue;
-        }
-        for (uint8_t i = 0; i < channelNode->channelCnt && i < CM_MAX_CHANNEL_COUNT; i++) {
-            if (channelNode->channel[i].connHandle != connHandle) {
-                continue;
-            }
-            if (isPassive != NULL) {
-                *isPassive = channelNode->channel[i].isPassiveConn;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool CM_IsChannelConnected(const ICGConnectionNode *channelNode, uint16_t connHandle)
 {
     for (uint8_t i = 0; i < channelNode->channelCnt && i < CM_MAX_CHANNEL_COUNT; i++) {
@@ -597,6 +576,12 @@ static bool CM_IsChannelConnected(const ICGConnectionNode *channelNode, uint16_t
 static void NotifySingleChannelEstablishFail(uint8_t type, CM_ICBConnectionState state,
     ICGConnectionNode *channelNode, uint16_t connHandle, uint16_t status)
 {
+    // 句柄必须存在于节点通道列表，避免无效句柄误上报建链失败
+    if (!CM_IsChannelExist(channelNode, connHandle)) {
+        CM_LOGE("channel node mismatch, id=%u, connHandle=%u", channelNode->id, connHandle);
+        return;
+    }
+
     // 已建链成功的句柄收到迟到错误（如 0x000B COMMAND_DISALLOWED）视为已存在，直接忽略
     // 不能回退成建链失败，否则会把建链成功的句柄也视为失败
     if (CM_IsChannelConnected(channelNode, connHandle)) {
@@ -609,52 +594,6 @@ static void NotifySingleChannelEstablishFail(uint8_t type, CM_ICBConnectionState
     NotifySingleChannelCallback(state, errorCode, connHandle, 0, channelNode);
 }
 
-static void CM_EstablishAcceptFailProc(uint8_t type, uint16_t connHandle, uint16_t status)
-{
-    CM_ICBConnectionState state = type == CM_IMB ? CM_ICB_STATE_IMB_REJECTED : CM_ICB_STATE_IOB_REJECTED;
-    CM_ICBErrorCode errorCode = GetICBErrorCode(DLI_UNSPECIFIED_ERROR, type);
-    ICGConnectionNode *channelNode = NULL;
-    ICGConnectionNode *temp = NULL;
-    SDF_DListElmSafeForeach(channelNode, temp, &g_icgConnectionListHead, entry) {
-        if (channelNode->type != (CM_ICBType)type) {
-            continue;
-        }
-        for (uint8_t i = 0; i < channelNode->channelCnt && i < CM_MAX_CHANNEL_COUNT; i++) {
-            ICBChannelInfo *channel = &channelNode->channel[i];
-            if (!channel->isPassiveConn || channel->connHandle != connHandle) {
-                continue;
-            }
-            // 已建链成功的被动句柄收到迟到错误（如 0x000B COMMAND_DISALLOWED）视为已存在，直接忽略
-            if (channel->isConnected) {
-                CM_LOGE("passive connHandle=%u already established, ignore later accept establish fail, "
-                    "status=0x%04X", connHandle, status);
-                return;
-            }
-            CM_LOGE("accept establish fail, remove passive channel node, type=%u, id=%u, connHandle=%u, lcid=%u, "
-                "status=0x%04X", type, channelNode->id, channel->connHandle, channel->lcid, status);
-            NotifySingleChannelCallback(state, errorCode, channel->connHandle, channel->lcid, channelNode);
-            SDF_DListElmDel(&g_icgConnectionListHead, channelNode, entry);
-            FreeICGChannelNode((SDF_DListEntry_S *)channelNode);
-            return;
-        }
-    }
-    CM_LOGE("accept establish fail, passive channel not exist, type=%u, connHandle=%u, status=0x%04X",
-        type, connHandle, status);
-}
-
-static void CM_NotifyEstablishCmdError(uint8_t type, CM_ICBConnectionState state, DLI_ICGCbkParam *cbkParam,
-    uint16_t status)
-{
-    ICGConnectionNode *channelNode = FindICGConnectionNodeByTypeId((CM_ICBType)type, cbkParam->id);
-    CM_CHECK_RETURN(channelNode != NULL, "channel node not exist, id=%u", cbkParam->id);
-    CM_CHECK_RETURN(cbkParam->connHandleNum != 0 && CM_IsChannelExist(channelNode, cbkParam->connHandle[0]),
-        "channel node mismatch, id=%u, connHandleNum=%u", cbkParam->id, cbkParam->connHandleNum);
-
-    for (uint8_t i = 0; i < cbkParam->connHandleNum && i < SLE_ICB_MAX_NUM; i++) {
-        NotifySingleChannelEstablishFail(type, state, channelNode, cbkParam->connHandle[i], status);
-    }
-}
-
 static void CM_EstablishCmdErrorProc(uint8_t type, CM_ICBConnectionState state, void *context,
     DLI_ExecuteCmdRetParam *cmdRes)
 {
@@ -662,20 +601,21 @@ static void CM_EstablishCmdErrorProc(uint8_t type, CM_ICBConnectionState state, 
     CM_CHECK_RETURN(cmdRes->size >= sizeof(DLI_CommandErrorStru), "param size is too small, size=%u, type=%u",
         cmdRes->size, type);
 
-    DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
     DLI_ICGCbkParam *cbkParam = (DLI_ICGCbkParam *)context;
-    CM_LOGE("establish cmd error, type=%u, cmd: 0x%04X, status: 0x%04X, connHandleNum: %u",
-        type, param->cmd, param->status, cbkParam->connHandleNum);
-
+    DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
     if (param->cmd == DLI_ACCEPT_IOB_REQ || param->cmd == DLI_ACCEPT_IMB_REQ) {
-        // accept命令保存的context为DLI_ICGCbkParam，connHandleNum为1，connHandle[0]为被动建链句柄
-        CM_CHECK_RETURN(cbkParam->connHandleNum != 0, "accept connHandleNum is 0, type=%u", type);
-        CM_EstablishAcceptFailProc(type, cbkParam->connHandle[0], param->status);
+        // accept命令为被动建链，当前不再使用，不再处理直接返回
         return;
     }
 
     // create命令（含autorate扩展create命令）发送时保存的context均为完整DLI_ICGCbkParam
-    CM_NotifyEstablishCmdError(type, state, cbkParam, param->status);
+    CM_LOGE("establish cmd error, type=%u, cmd: 0x%04X, status: 0x%04X, connHandleNum: %u",
+        type, param->cmd, param->status, cbkParam->connHandleNum);
+    ICGConnectionNode *channelNode = FindICGConnectionNodeByTypeId((CM_ICBType)type, cbkParam->id);
+    CM_CHECK_RETURN(channelNode != NULL, "channel node not exist, id=%u", cbkParam->id);
+    for (uint8_t i = 0; i < cbkParam->connHandleNum && i < SLE_ICB_MAX_NUM; i++) {
+        NotifySingleChannelEstablishFail(type, state, channelNode, cbkParam->connHandle[i], param->status);
+    }
 }
 
 static void CM_EstablishEvtFailProc(uint8_t type, CM_ICBConnectionState state, void *context,
@@ -683,32 +623,10 @@ static void CM_EstablishEvtFailProc(uint8_t type, CM_ICBConnectionState state, v
 {
     CM_CHECK_RETURN(context != NULL, "context is null, type=%u", type);
     DLI_ICGCbkParam *cbkParam = (DLI_ICGCbkParam *)context;
-    bool isPassive = false;
-    uint16_t contextHandle = connHandle;
-    // 按事件句柄定位通道节点以区分accept/create；未命中时回退上下文句柄（被动节点或单通道主动建链）
-    bool found = CM_GetChannelPassiveByHandle((CM_ICBType)type, connHandle, &isPassive);
-    if (!found && cbkParam->connHandleNum != 0) {
-        contextHandle = cbkParam->connHandle[0];
-        found = CM_GetChannelPassiveByHandle((CM_ICBType)type, contextHandle, &isPassive) &&
-            (isPassive || cbkParam->connHandleNum == 1);
-    }
-    if (!found) {
-        CM_LOGE("channel node not matched, type=%u, connHandle=%u, connHandleNum=%u",
-            type, connHandle, cbkParam->connHandleNum);
-        return;
-    }
-
-    // 被动建链（accept）事件失败：按句柄命中被动节点，上报拒绝并回收节点
-    if (isPassive) {
-        CM_EstablishAcceptFailProc(type, contextHandle, status);
-        return;
-    }
     // 主动建链（create）事件失败：事件只对应单个通道，按id定位节点后仅上报对应句柄
     ICGConnectionNode *channelNode = FindICGConnectionNodeByTypeId((CM_ICBType)type, cbkParam->id);
     CM_CHECK_RETURN(channelNode != NULL, "channel node not exist, id=%u", cbkParam->id);
-    CM_CHECK_RETURN(CM_IsChannelExist(channelNode, contextHandle), "channel node mismatch, id=%u, connHandle=%u",
-        cbkParam->id, contextHandle);
-    NotifySingleChannelEstablishFail(type, state, channelNode, contextHandle, status);
+    NotifySingleChannelEstablishFail(type, state, channelNode, connHandle, status);
 }
 
 static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
@@ -716,7 +634,6 @@ static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_
     CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
     // 该路径长度由上游 DLI 层负责，此处不重复校验
     CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null, type=%u", type);
-
     CM_ICBConnectionState state = type == CM_IMB ? CM_ICB_STATE_IMB_CREATED : CM_ICB_STATE_IOB_CREATED;
 
     // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle/lcid字段，
@@ -726,14 +643,12 @@ static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_
         return;
     }
 
-    // 事件携带的connHandle/lcid才对应本次建链事件，不能从context取（create多通道时context可能有多个句柄）
     DLI_ICBEstablishedEvt *param = (DLI_ICBEstablishedEvt *)cmdRes->eventParameter;
     uint16_t connHandle = DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle);
     uint16_t lcid = DECODE2BYTE_LITTLE((uint8_t *)&param->lcid);
-    CM_LOGI("establish evt, type=%u, connHandle=%u, lcid=%u, status=0x%04X",
-        type, connHandle, lcid, status);
+    CM_LOGI("type=%u, connHandle=%u, lcid=%u, status=%u", type, connHandle, lcid, status);
 
-    // 建链事件携带失败状态：按事件句柄定位节点处理，不能按链表首节点误上报
+    // 建链事件携带失败状态：按事件句柄定位节点处理，不能全部节点上报
     if (status != DLI_SUCCESS) {
         CM_EstablishEvtFailProc(type, state, context, connHandle, status);
         return;
@@ -811,15 +726,6 @@ static void CM_ICBDisconnectCbk(void *context, uint16_t status, DLI_ExecuteCmdRe
 {
     CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
     CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null");
-
-    // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle字段，
-    // 不能按DLI_DisconnectEvt解析，否则会读取错位字段得到垃圾句柄误匹配节点
-    if (cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT) {
-        CM_CHECK_RETURN(cmdRes->size >= sizeof(DLI_CommandErrorStru), "param size is too small, size=%u", cmdRes->size);
-        DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
-        CM_LOGE("disconnect cmd error, cmd: 0x%04X, status: 0x%04X", param->cmd, param->status);
-        return;
-    }
 
     DLI_DisconnectEvt *param = (DLI_DisconnectEvt *)cmdRes->eventParameter;
     uint16_t connHandle = DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle);
@@ -916,7 +822,7 @@ static void CM_ConnectReqCbk(CM_ICBType type, void *context, uint16_t status, DL
     CM_CHECK_RETURN(ret != DLI_SUCCESS, "reject connect req success");
     CM_LOGE("reject connect req failed, ret = %u", ret);
     NotifyEstablishedCbk(type == CM_IMB ? CM_ICB_STATE_IMB_REJECTED : CM_ICB_STATE_IOB_REJECTED,
-        GetICBErrorCode(DLI_UNSPECIFIED_ERROR, type), param->icgId,
+        type == CM_IMB ? CM_IMB_FAILED : CM_IOB_FAILED, param->icgId,
         DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle), DECODE2BYTE_LITTLE((uint8_t *)&param->lcid));
 }
 

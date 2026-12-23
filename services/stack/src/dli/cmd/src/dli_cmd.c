@@ -1268,7 +1268,7 @@ uint32_t DLI_AcceptICBReq(DLI_AcceptICBReqParam *param)
     DLI_CHECK_RETURN_RET(param, DLI_STACK_PARAMS_ERRNO, "param is null");
     uint16_t connHandle;
     DLI_ENCODE2BYTE_LITTLE(&connHandle, param->connHandle);
-    // 命令错误链及accept失败事件回退按DLI_ICGCbkParam解析context，connHandle[0]为被动建链句柄
+    // 回调侧统一按DLI_ICGCbkParam解析context，accept失败当前不处理，此处传完整结构避免越界读取
     DLI_ICGCbkParam cbkParam = {0};
     cbkParam.type = param->type;
     cbkParam.connHandleNum = 1;
