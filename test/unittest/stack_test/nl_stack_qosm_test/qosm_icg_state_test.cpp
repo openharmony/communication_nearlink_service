@@ -58,14 +58,6 @@ static void ConnectToLabelStage(uint8_t qosId)
     TestLabelReportCbk(qosId, g_lcid2, g_connHandle2, true, false);
 }
 
-// 一条链路已建链成功、另一条建链失败并挂重试定时器，供组建链超时失败场景复用
-static void ConnectFailedGroupWithConnectedLink(void)
-{
-    ConnectToLabelStage(g_qosId);
-    TestEstablishedCbk(g_qosId, g_lcid1, g_connHandle1, true);
-    TestEstablishedCbk(g_qosId, g_lcid2, g_connHandle2, false);
-}
-
 /*
  * @tc.desc: 音频ICG从设参到建链的完整链路：逐档下发自动调参、按链路数保存句柄、
  *           组内建链成功后回调调用方
@@ -413,93 +405,4 @@ TEST_F(UT_QOSM_ICG_STATE_TEST, DataPathSetupAndRemove)
     QOSM_ICGMgrDeleteDataPath(&deletedPath);
     TestDataPathCbk(g_qosId, CM_ICB_STATE_ICB_DATA_PATH_REMOVED, 0);
     EXPECT_EQ(g_dataPathCbk[1].result, 0);
-}
-
-/*
- * @tc.desc: 组建链超时失败时组内已建链链路先下发断链且不提前复位，
- *           断链回调到达后再复位链路并移除ICG参数
- */
-TEST_F(UT_QOSM_ICG_STATE_TEST, ConnectFailGroupWithConnectedLinkDisconnectsFirst)
-{
-    ConnectFailedGroupWithConnectedLink();
-    TestFireTimer(QOSM_TEST_ADD_CONN_TIMER);
-
-    // 已建链链路先断链，断链回调到达前不复位状态、不提前删参
-    EXPECT_NE(g_connCbk[0].result, 0);
-    EXPECT_EQ(g_disconnectParam.channelCnt, 1);
-    EXPECT_EQ(g_disconnectChannel[0].connHandle, g_connHandle1);
-    EXPECT_EQ(g_removedParam.id, 0);
-    QOSM_ICGInfo *icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
-    ASSERT_NE(icgInfo, nullptr);
-    EXPECT_EQ(icgInfo->link[0].connectStatus, LINK_CONNECTED);
-    EXPECT_EQ(icgInfo->link[1].connectStatus, LINK_NONE);
-
-    // 断链回调到达：复位链路并通知删除，全部为NONE后发起删参
-    TestDisconnectCbk(g_qosId, g_lcid1, g_connHandle1, CM_LINK_ICB, CM_ICB_SUCCESS);
-    EXPECT_EQ(g_connCbk[1].state, QOSM_CONNECTION_DELETED);
-    EXPECT_EQ(g_removedParam.id, g_qosId);
-    icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
-    ASSERT_NE(icgInfo, nullptr);
-    EXPECT_EQ(icgInfo->link[0].connectStatus, LINK_NONE);
-
-    TestRemoveParamCbk(g_qosId, CM_ICB_STATE_IOG_REMOVED);
-    EXPECT_EQ(g_paramCbk[1].state, QOSM_PARAM_REMOVED);
-}
-
-/*
- * @tc.desc: 断链失败兜底：组失败（shouldReset=true）时同步断链失败立即本地复位链路状态并删参
- */
-TEST_F(UT_QOSM_ICG_STATE_TEST, TerminateConnectedLinkDisconnectFailReset)
-{
-    ConnectFailedGroupWithConnectedLink();
-    g_deleteConnectionRet = CM_FAIL;
-    TestFireTimer(QOSM_TEST_ADD_CONN_TIMER);
-
-    EXPECT_NE(g_connCbk[0].result, 0);
-    EXPECT_EQ(g_removedParam.id, g_qosId);
-    QOSM_ICGInfo *icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
-    ASSERT_NE(icgInfo, nullptr);
-    EXPECT_EQ(icgInfo->link[0].connectStatus, LINK_NONE);
-    EXPECT_EQ(icgInfo->link[1].connectStatus, LINK_NONE);
-    TestRemoveParamCbk(g_qosId, CM_ICB_STATE_IOG_REMOVED);
-}
-
-/*
- * @tc.desc: 断链失败兜底：已建链ICG重设参（shouldReset=false）时断链失败不提前复位，
- *           由延时定时器兜底删参
- */
-TEST_F(UT_QOSM_ICG_STATE_TEST, TerminateConnectedLinkDisconnectFailDelayRemove)
-{
-    TestConnectIcg(g_qosId);
-    g_useDelayParamTimer = true;
-    g_deleteConnectionRet = CM_FAIL;
-    TestSetAudioAutorateParam(g_qosId, QOS_LEVEL_3);
-    EXPECT_EQ(g_timerParam[QOSM_TEST_DELAY_PARAM_TIMER].args, (void *)(uintptr_t)g_qosId);
-    EXPECT_EQ(g_removedParam.id, 0);
-    QOSM_ICGInfo *icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
-    ASSERT_NE(icgInfo, nullptr);
-    EXPECT_EQ(icgInfo->link[0].connectStatus, LINK_SUCCESS);
-    EXPECT_EQ(icgInfo->link[1].connectStatus, LINK_SUCCESS);
-    TestFireTimer(QOSM_TEST_DELAY_PARAM_TIMER);
-    EXPECT_EQ(g_removedParam.id, g_qosId);
-}
-
-/*
- * @tc.desc: 断链失败兜底：组内仅剩已建链链路时同步断链失败，复位后立即回补删参
- */
-TEST_F(UT_QOSM_ICG_STATE_TEST, TerminateConnectedLinkDisconnectFailRemoveParam)
-{
-    ConnectToLabelStage(g_qosId);
-    TestEstablishedCbk(g_qosId, g_lcid1, g_connHandle1, false);
-    TestEstablishedCbk(g_qosId, g_lcid2, g_connHandle2, true);
-    g_deleteConnectionRet = CM_FAIL;
-    TestFireTimer(QOSM_TEST_ADD_CONN_TIMER);
-
-    EXPECT_NE(g_connCbk[0].result, 0);
-    EXPECT_EQ(g_removedParam.id, g_qosId);
-    QOSM_ICGInfo *icgInfo = QOSM_FindQosIcbInfoByQosId(g_qosId);
-    ASSERT_NE(icgInfo, nullptr);
-    EXPECT_EQ(icgInfo->link[0].connectStatus, LINK_NONE);
-    EXPECT_EQ(icgInfo->link[1].connectStatus, LINK_NONE);
-    TestRemoveParamCbk(g_qosId, CM_ICB_STATE_IOG_REMOVED);
 }

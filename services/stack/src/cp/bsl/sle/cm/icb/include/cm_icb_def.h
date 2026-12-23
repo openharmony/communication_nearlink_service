@@ -62,9 +62,9 @@ typedef enum {
 
 typedef enum {
     CM_ICB_SUCCESS = 0,
-    CM_IOB_FAILED, /* IOB 类型失败 */
-    CM_IMB_FAILED, /* IMB 类型失败 */
-    CM_ICB_FAILED, /* 通用失败（无类型区分/非 status event 失败） */
+    CM_IOB_FAILED,
+    CM_IMB_FAILED,
+    CM_ICB_FAILED, /* 非 status event 失败 */
     CM_ICB_STATUS_EVENT_FAILED, /* status event 失败专用 */
 } CM_ICBErrorCode;
 

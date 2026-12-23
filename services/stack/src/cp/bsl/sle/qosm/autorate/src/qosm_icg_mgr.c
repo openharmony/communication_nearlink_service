@@ -442,7 +442,6 @@ static void QOSM_RemoveICGParam(QOSM_ICGInfo *icgInfo)
         }
     }
     if (!isAllDisconnected) {
-        QOSM_LOGI("still has alive link, skip remove param, icg type: %u, id: %u", icgInfo->icbType, icgInfo->icgId);
         return;
     }
     if (icgInfo->delayConnParam != NULL) {
@@ -455,19 +454,6 @@ static void QOSM_RemoveICGParam(QOSM_ICGInfo *icgInfo)
         QOSM_ExecuteDelayParamTask(icgInfo);
     }
     QOSM_AudioDfxStop();
-}
-
-static uint32_t QOSM_ICBDelSingleConnection(QOSM_ICGInfo *icgInfo, uint16_t connHandle, uint16_t lcid)
-{
-    CM_ICBConnectionParam icbParam = {};
-    icbParam.type = icgInfo->icbType;
-    icbParam.id = icgInfo->icgId;
-    icbParam.channelCnt = 1;
-    CM_ICBChannel channel = {};
-    channel.connHandle = connHandle;
-    channel.lcid = lcid;
-    icbParam.channel = &channel;
-    return CM_ICBDelConnection(&icbParam);
 }
 
 static void QOSM_ResetICBLinkStatus(struct QosICBInfo *link)
@@ -522,20 +508,6 @@ static void QOSM_TerminateConnectProcess(QOSM_ICGInfo *icgInfo, uint8_t linkInde
     bool hasCreateICB = QOSM_HasICBCreate(icgInfo, icgInfo->link[linkIndex].connectSeq);
     bool needDisconnect = QOSM_ICBIsNeedDisconnect(&icgInfo->link[linkIndex]);
 
-    // 已建链成功的链路必须先断链，且不能提前复位状态
-    // 断链完成后再由QOSM_DestoryICB -> QOSM_RemoveICGParam下发删参数，避免链路未断就发0x280A
-    if (QOSM_IsICBConnected(&icgInfo->link[linkIndex])) {
-        uint32_t ret = QOSM_ICBDelSingleConnection(icgInfo, connHandle, lcid);
-        QOSM_LOGI("disconnect alive link first, id: %hu, conn handle: 0x%04x, lcid: 0x%04x, ret: %u, shouldReset: %u",
-            icgInfo->icgId, connHandle, lcid, ret, shouldReset);
-        if (ret != CM_SUCCESS && shouldReset) {
-            // 同步断链失败不会再有断链回调，复位后需立即回补删参
-            QOSM_ResetICBLinkStatus(&icgInfo->link[linkIndex]);
-            QOSM_RemoveICGParam(icgInfo);
-        }
-        return;
-    }
-
     if (shouldReset) {
         QOSM_ResetICBLinkStatus(&icgInfo->link[linkIndex]);
     }
@@ -551,7 +523,15 @@ static void QOSM_TerminateConnectProcess(QOSM_ICGInfo *icgInfo, uint8_t linkInde
             QOSM_RemoveICGParam(icgInfo);
         }
     } else if (needDisconnect) {
-        uint32_t ret = QOSM_ICBDelSingleConnection(icgInfo, connHandle, lcid);
+        CM_ICBConnectionParam icbParam = {};
+        icbParam.type = icgInfo->icbType;
+        icbParam.id = icgInfo->icgId;
+        icbParam.channelCnt = 1;
+        CM_ICBChannel channel = {};
+        channel.connHandle = connHandle;
+        channel.lcid = lcid;
+        icbParam.channel = &channel;
+        uint32_t ret = CM_ICBDelConnection(&icbParam);
         QOSM_LOGI("disconnect, id: %hu, conn handle: 0x%04x, lcid: 0x%04x, ret: %u",
             icgInfo->icgId, connHandle, lcid, ret);
         return;
@@ -2178,7 +2158,16 @@ void QOSM_ICGMgrDeleteConnection(void *param)
                 QOSM_NotifyConnCbk(icgInfo, QOSM_CONNECTION_DELETED, QOSM_FAIL, &connParam->link[i], 1);
                 break;
             }
-            uint32_t ret = QOSM_ICBDelSingleConnection(icgInfo, icgInfo->link[j].connHandle, icgInfo->link[j].lcid);
+
+            CM_ICBConnectionParam icbParam = {};
+            icbParam.type = icgInfo->icbType;
+            icbParam.id = icgInfo->icgId;
+            icbParam.channelCnt = 1;
+            CM_ICBChannel channel = {};
+            channel.connHandle = icgInfo->link[j].connHandle;
+            channel.lcid = icgInfo->link[j].lcid;
+            icbParam.channel = &channel;
+            uint32_t ret = CM_ICBDelConnection(&icbParam);
             if (ret != CM_SUCCESS) {
                 QOSM_LOGE("CM_ICBDelConnection failed, ret = %x", ret);
                 QOSM_NotifyConnCbk(icgInfo, QOSM_CONNECTION_DELETED, QOSM_FAIL, &connParam->link[i], 1);
