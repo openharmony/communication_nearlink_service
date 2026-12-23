@@ -172,6 +172,14 @@ static CM_ICBErrorCode GetICBErrorCode(uint16_t status, uint8_t type)
     return (type == CM_IMB) ? CM_IMB_FAILED : CM_IOB_FAILED;
 }
 
+static CM_ICBConnectionState GetICBEstablishedState(uint8_t type)
+{
+    if (type == CM_IMB) {
+        return CM_ICB_STATE_IMB_CREATED;
+    }
+    return CM_ICB_STATE_IOB_CREATED;
+}
+
 static void NotifyUpperCallback(CM_ICBConnection *param)
 {
     CM_ICBCallback cb = g_icbCallback;
@@ -611,20 +619,9 @@ static void CM_EstablishEvtFailProc(uint8_t type, CM_ICBConnectionState state, v
     NotifySingleChannelEstablishFail(type, state, channelNode, connHandle, status);
 }
 
-static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
+static void CM_EstablishEvtProc(uint8_t type, CM_ICBConnectionState state, void *context, uint16_t status,
+    DLI_ExecuteCmdRetParam *cmdRes)
 {
-    CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
-    // 该路径长度由上游 DLI 层负责，此处不重复校验
-    CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null, type=%u", type);
-    CM_ICBConnectionState state = type == CM_IMB ? CM_ICB_STATE_IMB_CREATED : CM_ICB_STATE_IOB_CREATED;
-
-    // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle/lcid字段，
-    // 不能按DLI_ICBEstablishedEvt解析，否则会读取错位字段得到垃圾句柄；此时用发送命令时保存的context（含type/id）上报失败
-    if (cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT) {
-        CM_EstablishCmdErrorProc(type, state, context, cmdRes);
-        return;
-    }
-
     DLI_ICBEstablishedEvt *param = (DLI_ICBEstablishedEvt *)cmdRes->eventParameter;
     uint16_t connHandle = DECODE2BYTE_LITTLE((uint8_t *)&param->connHandle);
     uint16_t lcid = DECODE2BYTE_LITTLE((uint8_t *)&param->lcid);
@@ -654,6 +651,25 @@ static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_
         }
     }
     CM_LOGE("channelNode is not exist, connHandle=%u, lcid=%u", connHandle, lcid);
+}
+
+static void CM_EstablishedCbk(uint8_t type, void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
+{
+    CM_CHECK_RETURN(CM_ICBIsInited(), "icb mgr is not inited");
+    // 该路径长度由上游 DLI 层负责，此处不重复校验
+    CM_CHECK_RETURN(cmdRes != NULL && cmdRes->eventParameter != NULL, "param is null, type=%u", type);
+    CM_ICBConnectionState state = GetICBEstablishedState(type);
+
+    // 命令错误链（cmdRes->cmdOpcode == DLI_CMD_ERROR_EVT）传入的是DLI_CommandErrorStru，没有connHandle/lcid字段，
+    // 不能按DLI_ICBEstablishedEvt解析，否则会读取错位字段得到垃圾句柄；此时用发送命令时保存的context（含type/id）上报失败
+    switch (cmdRes->cmdOpcode) {
+        case DLI_CMD_ERROR_EVT:
+            CM_EstablishCmdErrorProc(type, state, context, cmdRes);
+            break;
+        default:
+            CM_EstablishEvtProc(type, state, context, status, cmdRes);
+            break;
+    }
 }
 
 static void CM_IOBEstablishedCbk(void *context, uint16_t status, DLI_ExecuteCmdRetParam *cmdRes)
