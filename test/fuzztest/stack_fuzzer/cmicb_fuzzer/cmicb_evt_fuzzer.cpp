@@ -457,13 +457,12 @@ void FuzzIcbEventLoop(const uint8_t *fuzzData, size_t size)
     ICB_EVT_CHECK(g_evtLastConnErr == CM_ICB_SUCCESS);
     ICB_EVT_CHECK(g_evtLastConnHandle == connHandle);
 
-    /* status!=0 且通道已建链成功：已建链通道忽略迟到失败事件，不产生回调且保持成功态 */
+    /* status!=0 变体：走 context 失败分支，按类型返回失败码（NotifySingleChannelCallback 失败态） */
     hitsBefore = g_evtConnCbkHits;
     IcbEvtInject(estRegOpcode, &labelCtx, &estEvt, sizeof(estEvt), failStatus);
-    ICB_EVT_CHECK(g_evtConnCbkHits == hitsBefore);
-    ICB_EVT_CHECK(g_evtConnStatusHits == statusHitsBefore + 1);
+    ICB_EVT_CHECK(g_evtConnCbkHits == hitsBefore + 1);
     ICB_EVT_CHECK(g_evtLastConnState == estState);
-    ICB_EVT_CHECK(g_evtLastConnErr == CM_ICB_SUCCESS);
+    ICB_EVT_CHECK(g_evtLastConnErr == (type == CM_IMB ? CM_IMB_FAILED : CM_IOB_FAILED));
 
     /* --- 数据路径：Setup/Remove 请求 + 成功事件（节点 channel 已含 connHandle） --- */
     uint8_t codecConfigData[FUZZ_EVT_CODEC_BUF_LEN] = {};

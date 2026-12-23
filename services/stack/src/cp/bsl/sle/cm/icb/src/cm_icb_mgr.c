@@ -563,30 +563,12 @@ static bool CM_IsChannelExist(const ICGConnectionNode *channelNode, uint16_t con
     return false;
 }
 
-static bool CM_IsChannelConnected(const ICGConnectionNode *channelNode, uint16_t connHandle)
-{
-    for (uint8_t i = 0; i < channelNode->channelCnt && i < CM_MAX_CHANNEL_COUNT; i++) {
-        if (channelNode->channel[i].connHandle == connHandle) {
-            return channelNode->channel[i].isConnected;
-        }
-    }
-    return false;
-}
-
 static void NotifySingleChannelEstablishFail(uint8_t type, CM_ICBConnectionState state,
     ICGConnectionNode *channelNode, uint16_t connHandle, uint16_t status)
 {
     // 句柄必须存在于节点通道列表，避免无效句柄误上报建链失败
     if (!CM_IsChannelExist(channelNode, connHandle)) {
         CM_LOGE("channel node mismatch, id=%u, connHandle=%u", channelNode->id, connHandle);
-        return;
-    }
-
-    // 已建链成功的句柄收到迟到错误（如 0x000B COMMAND_DISALLOWED）视为已存在，直接忽略
-    // 不能回退成建链失败，否则会把建链成功的句柄也视为失败
-    if (CM_IsChannelConnected(channelNode, connHandle)) {
-        CM_LOGE("connHandle=%u already established, ignore later establish fail, status=0x%04X",
-            connHandle, status);
         return;
     }
     CM_ICBErrorCode errorCode = GetICBErrorCode(DLI_UNSPECIFIED_ERROR, type);
