@@ -64,7 +64,7 @@ static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &inf
     return device.macAddress_ == devAddr;
 }
 
-// 从音频框架快照中提取指定星闪设备的分流流 uid
+// 从音频框架快照中提取处于分流状态指定星闪设备的uid列表
 static std::vector<int32_t> CollectSplitUidsOnDevice(
     const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
     const std::string &devAddr)
