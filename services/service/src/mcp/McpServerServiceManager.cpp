@@ -605,9 +605,14 @@ bool McpServerServiceManager::impl::SendTargetedControlCommand(const RawAddress 
     AVSession::AVControlCommand command;
     command.SetCommand(cmd);
     int32_t result = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, splitUids);
+    if (result != AVSession::AVSESSION_SUCCESS) {
+        HILOGE("[McpServer]SendSystemControlCommandForUid error, cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
+            cmd, splitUids.size(), result);
+        return false;
+    }
     HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
         cmd, splitUids.size(), result);
-    return result == AVSession::AVSESSION_SUCCESS;
+    return true;
 }
 
 std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent(const RawAddress &device,
