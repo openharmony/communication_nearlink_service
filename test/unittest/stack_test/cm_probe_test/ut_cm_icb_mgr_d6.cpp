@@ -155,13 +155,13 @@ DLI_ExecuteCmdRetParam MakeCmdRes(uint16_t opcode, void *evt, uint32_t size)
 }
 
 // 按上下文注入一次参数设置完成事件，创建id对应的一组同步通道
-void FireSetIogParamEvt(DLI_ICGCbkParam &context, uint8_t paramCnt, const uint16_t *connHandles)
+void FireSetIogParamEvt(const DLI_ICGCbkParam &context, uint8_t paramCnt, const uint16_t *connHandles)
 {
     DLI_SetIOGParamEvt *evt = MakeSetIogParamEvt(context.id, paramCnt, connHandles);
     ASSERT_NE(evt, nullptr);
     DLI_ExecuteCmdRetParam cmdRes = MakeCmdRes(DLI_CBK_SET_IOG_PARAM, evt,
         sizeof(DLI_SetIOGParamEvt) + paramCnt * sizeof(uint16_t));
-    FireIcbCbk(DLI_CBK_SET_IOG_PARAM, &context, DLI_SUCCESS, &cmdRes);
+    FireIcbCbk(DLI_CBK_SET_IOG_PARAM, const_cast<DLI_ICGCbkParam *>(&context), DLI_SUCCESS, &cmdRes);
     SDF_MemFree(evt);
 }
 
@@ -591,7 +591,7 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedAndDisconnectEvt)
 
 /*
  * @tc.desc: 建链命令错误事件（DLI_CMD_ERROR_EVT）：未建链句柄按上下文上报建链失败且不触发连接状态回调；
- *   空上下文不上报；扩展create命令按DLI_ICGCbkParam上报失败
+ *   空上下文不上报；create命令按DLI_ICGCbkParam上报失败
  */
 TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
 {
@@ -605,10 +605,8 @@ TEST_F(UT_CM_ICB_MGR_D6, IcbEstablishedCmdErrorEvt)
     errorEvt.status = DLI_COMMAND_TIMEOUT;
     DLI_ExecuteCmdRetParam cmdRes = MakeCmdRes(DLI_CMD_ERROR_EVT, &errorEvt, sizeof(errorEvt));
 
-    // autorate扩展create命令opcode，本仓无宏定义（外部扩展so通过getExtRegOpcode映射到建链回调）
-    const uint16_t kAutorateExtCreateCmd = 0x2816;
     // 未建链句柄收到create命令错误：上报建链失败，不触发连接状态回调
-    errorEvt.cmd = kAutorateExtCreateCmd;
+    errorEvt.cmd = DLI_CREATE_IOB;
     FireIcbCbk(DLI_CBK_IOB_ESTABLISHED, &context, DLI_UNSPECIFIED_ERROR, &cmdRes);
     ASSERT_EQ(g_connRecords.size(), 1U);
     EXPECT_EQ(g_connRecords[0].state, CM_ICB_STATE_IOB_CREATED);
