@@ -180,8 +180,7 @@ uint16_t ActmAllocConnHandle(SLE_Addr_S *addr, uint16_t icgId)
             link->used = true;
             link->state = ACTM_QOSM_DISCONNECTED;
             link->direction = NLSTK_ACTM_DIRECTION_UNCONFIG;
-            NLSTK_LOG_INFO("[ACTM] alloc connHandle: %d, slot: %d, addr: %s, link addr: %s",
-                link->connHandle, i, GET_ENC_ADDR(addr), GET_ENC_ADDR(&link->addr));
+            NLSTK_LOG_INFO("[ACTM] alloc connHandle: %d, slot: %d, addr: %s", link->connHandle, i, GET_ENC_ADDR(addr));
             return link->connHandle;
         }
     }
