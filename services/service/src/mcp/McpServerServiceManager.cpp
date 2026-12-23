@@ -619,7 +619,7 @@ std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent
 void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId,
     int32_t instanceId)
 {
-    // 下发控制指令的设备和该设备是否为激活设备无关，即使非激活设备有可以进行控制，因此不需要是否激活设备的校验
+    // 下发控制指令的设备和该设备是否为激活设备无关，即使非激活设备也可以进行控制，因此不需要是否激活设备的校验
     HILOGI("[McpServer][SendKeyEventToAvSession]key=%{public}d, requestId=%{public}d, instanceId=%{public}d",
         key, requestId, instanceId);
     auto keyEvent = CreateKeyDownEvent(device, key);
