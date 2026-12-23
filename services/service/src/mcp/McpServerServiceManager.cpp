@@ -646,7 +646,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
     // 通知stack处理结果
     if (result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]execute SendKeyEventToActiveDevice error result=%{public}d", result);
+        HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", result);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
     } else {
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
@@ -687,9 +687,6 @@ int32_t McpServerServiceManager::impl::SendControlCommandInSplitMode(const RawAd
     AVSession::AVControlCommand command;
     command.SetCommand(cmd);
     int32_t result = AVSession::AVSessionManager::GetInstance().SendSystemControlCommandForUid(command, splitUids);
-    NL_CHECK_RETURN_RET(result == AVSession::AVSESSION_SUCCESS, result,
-        "[McpServer]SendSystemControlCommandForUid error, cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
-        cmd, splitUids.size(), result);
     HILOGI("[McpServer]SendSystemControlCommandForUid cmd=%{public}d uidSize=%{public}zu ret=%{public}d",
         cmd, splitUids.size(), result);
     return result;
@@ -708,6 +705,7 @@ int32_t McpServerServiceManager::impl::SendControlCommandInNormalMode(const Prof
     } else {
         result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(keyEvent);
     }
+    HILOGI("[McpServer]SendSystemAVKeyEvent ret=%{public}d", result);
     return result;
 }
 
