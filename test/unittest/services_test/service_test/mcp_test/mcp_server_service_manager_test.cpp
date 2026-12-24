@@ -1250,6 +1250,56 @@ HWTEST_F(McpServerServiceManagerTest, ResetMediaPlaybackState003, TestSize.Level
     HILOGI("ResetMediaPlaybackState003 end");
 }
 
+/*
+ * @tc.number: SendPauseForPreemption001
+ * @tc.name: 合法地址抢占暂停下发
+ * @tc.desc: 设备地址合法时按设备参数下发系统暂停键事件，并按暂停子场景打控制点；该链路不回告协议栈
+ */
+// 测试目的：抢占暂停下发主路径——键映射命中后下发系统暂停键（带设备参数重载），
+// 媒体控制打点命中暂停子场景，且不产生按键控制结果回告（区别于佩戴/对端按键链路）。
+HWTEST_F(McpServerServiceManagerTest, SendPauseForPreemption001, TestSize.Level1)
+{
+    HILOGI("SendPauseForPreemption001 start");
+    NlstkMcpMockReset();
+    DftUeMockReset();
+    std::string addr = "00:11:22:33:44:55";
+    CdsmTestMock::CreateGroup(addr, {addr});
+    RawAddress device(addr);
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _))
+        .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
+
+    g_McpManager->pimpl->SendPauseForPreemption(device);
+
+    EXPECT_EQ(1, DftUeMockAudioControlCount());
+    EXPECT_EQ(MEDIA_CONTROL_SUB_SCENE_PAUSE, DftUeMockLastControlSubScene());
+    EXPECT_EQ(0U, NlstkMcpMockPlayControlResultCount());
+    HILOGI("SendPauseForPreemption001 end");
+}
+
+/*
+ * @tc.number: SendPauseForPreemption002
+ * @tc.name: 无效地址抢占暂停降级下发
+ * @tc.desc: 设备地址不合法时改走无设备参数的系统暂停键接口，仍按暂停子场景打控制点
+ */
+// 测试目的：地址兜底分支——地址非法时不携带设备参数下发（单参重载），保证抢占暂停不因地址异常丢失，
+// 控制点仍按原地址上报。
+HWTEST_F(McpServerServiceManagerTest, SendPauseForPreemption002, TestSize.Level1)
+{
+    HILOGI("SendPauseForPreemption002 start");
+    NlstkMcpMockReset();
+    DftUeMockReset();
+    RawAddress device("invalid");
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_))
+        .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
+
+    g_McpManager->pimpl->SendPauseForPreemption(device);
+
+    EXPECT_EQ(1, DftUeMockAudioControlCount());
+    EXPECT_EQ(MEDIA_CONTROL_SUB_SCENE_PAUSE, DftUeMockLastControlSubScene());
+    EXPECT_EQ(0U, NlstkMcpMockPlayControlResultCount());
+    HILOGI("SendPauseForPreemption002 end");
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS

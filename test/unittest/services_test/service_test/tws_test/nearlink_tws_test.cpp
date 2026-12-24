@@ -32,6 +32,11 @@
 #include "SleInterfaceProfileASC.h"
 #include "interface_profile_ssap_client.h"
 #include "SleConfig.h"
+#include "audio_devices_client_manager.h"
+#include "audio_volume_client_manager.h"
+#include "audio_device_info.h"
+#include "McpServerService.h"
+#include "../mcp_test/stub.h"
 
 namespace OHOS {
 namespace Nearlink {
@@ -3356,6 +3361,214 @@ HWTEST_F(NearlinkTwsDeepTest, SingleWearLearn006, TestSize.Level1)
     EXPECT_TRUE(service_->TwsIsSingleEarMode(dev));
     ASSERT_TRUE(service_->singleWearLearnMap_.GetValue(dev.GetAddress(), info));
     EXPECT_TRUE(info.learned);
+}
+
+/* ==================== 抢占暂停（收到媒体不可用触发 AvSession 暂停）用例 ==================== */
+static OHOS::AudioStandard::DeviceType g_utActiveOutputDevice =
+    OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK;
+static bool g_utMusicActive = false;
+static int g_utPreemptPauseCalls = 0;
+static std::string g_utPreemptPauseAddr;
+
+static OHOS::AudioStandard::DeviceType StubUtGetActiveOutputDevice(
+    OHOS::AudioStandard::AudioDevicesClientManager *self)
+{
+    (void)self;
+    return g_utActiveOutputDevice;
+}
+
+static bool StubUtIsStreamActive(OHOS::AudioStandard::AudioVolumeClientManager *self,
+    OHOS::AudioStandard::AudioStreamType streamType)
+{
+    (void)self;
+    return streamType == OHOS::AudioStandard::AudioStreamType::STREAM_MUSIC ? g_utMusicActive : false;
+}
+
+/* 记录下发抢占暂停的调用次数与设备地址；桩函数首参为成员函数 this */
+static void StubUtSendPauseForPreemption(McpServerService *self, const RawAddress &device)
+{
+    (void)self;
+    g_utPreemptPauseCalls++;
+    g_utPreemptPauseAddr = device.GetAddress();
+}
+
+static void InstallPreemptPauseAudioStubs(Stub &stub)
+{
+    stub.set(ADDR(OHOS::AudioStandard::AudioDevicesClientManager, GetActiveOutputDevice),
+        StubUtGetActiveOutputDevice);
+    stub.set(ADDR(OHOS::AudioStandard::AudioVolumeClientManager, IsStreamActive), StubUtIsStreamActive);
+}
+
+/* 注册 MCP 服务到 profile 槽位（fixture 的 TearDown 不清理该槽位，用例结束前须解绑） */
+static std::unique_ptr<McpServerService> RegisterMcpServiceForPreemptPause()
+{
+    auto mcpService = std::make_unique<McpServerService>();
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
+        SleTransport::ADAPTER_SLE, PROFILE_NAME_MCP_SERVER, mcpService.get());
+    return mcpService;
+}
+
+static void UnregisterMcpServiceForPreemptPause(std::unique_ptr<McpServerService> &mcpService)
+{
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
+        SleTransport::ADAPTER_SLE, PROFILE_NAME_MCP_SERVER, nullptr);
+    mcpService.reset();
+}
+
+/**
+ * @tc.name: PreemptionPause001
+ * @tc.desc: 校验抢占暂停完整链路：媒体由可用变为不可用且设备活跃、音乐播放中时下发暂停一次；
+ *           同场景重复到达不重复下发；媒体恢复可用后清除去重记录，再次不可用时可重新下发
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, PreemptionPause001, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    g_utActiveOutputDevice = OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK;
+    g_utMusicActive = true;
+    g_utPreemptPauseCalls = 0;
+    g_utPreemptPauseAddr.clear();
+    Stub st;
+    InstallPreemptPauseAudioStubs(st);
+    st.set(ADDR(McpServerService, SendPauseForPreemption), StubUtSendPauseForPreemption);
+    auto mcpService = RegisterMcpServiceForPreemptPause();
+    ascMock_.activeSinkAddr = dev.GetAddress();
+
+    // 基线：耳机上报媒体可用，不构成抢占
+    TwsClientData data(dev);
+    data.audioState_.audioType[static_cast<uint8_t>(TwsStreamType::MUSIC)] = StreamState(
+        TwsStreamUsability::AVAILABLE);
+    service_->UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUDIO_PROFILE_STATE), data);
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+
+    // 媒体由可用变为不可用：设备活跃且媒体播放中，发送暂停一次
+    data.audioState_.audioType[static_cast<uint8_t>(TwsStreamType::MUSIC)] = StreamState(
+        TwsStreamUsability::DISABLE);
+    service_->UpdateClientData(static_cast<uint8_t>(TwsHiBoxMsgType::HIBOX_AUDIO_PROFILE_STATE), data);
+    EXPECT_EQ(1, g_utPreemptPauseCalls);
+    EXPECT_EQ(dev.GetAddress(), g_utPreemptPauseAddr);
+    bool recorded = false;
+    EXPECT_TRUE(service_->preemptPauseRecordMap_.GetValue(dev.GetAddress(), recorded));
+    EXPECT_TRUE(recorded);
+
+    // 同一抢占场景重复到达：去重记录命中，不再重复发送
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(1, g_utPreemptPauseCalls);
+
+    // 媒体恢复可用：清除去重记录
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::DISABLE),
+        StreamState(TwsStreamUsability::AVAILABLE));
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(dev.GetAddress(), recorded));
+
+    // 恢复后再次被抢占：重新发送暂停
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(2, g_utPreemptPauseCalls);
+
+    UnregisterMcpServiceForPreemptPause(mcpService);
+}
+
+/**
+ * @tc.name: PreemptionPause002
+ * @tc.desc: 校验抢占暂停前置条件：输出设备非星闪、激活设备不匹配、音乐未播放、非“可用转不可用”迁移
+ *           均不下发暂停且不写入去重记录；条件满足后仍可正常下发
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, PreemptionPause002, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    g_utPreemptPauseCalls = 0;
+    g_utPreemptPauseAddr.clear();
+    Stub st;
+    InstallPreemptPauseAudioStubs(st);
+    st.set(ADDR(McpServerService, SendPauseForPreemption), StubUtSendPauseForPreemption);
+    auto mcpService = RegisterMcpServiceForPreemptPause();
+
+    // 输出设备非星闪：跳过
+    g_utActiveOutputDevice = OHOS::AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER;
+    g_utMusicActive = true;
+    ascMock_.activeSinkAddr = dev.GetAddress();
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+
+    // 输出设备是星闪但激活设备不是当前设备：跳过
+    g_utActiveOutputDevice = OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK;
+    ascMock_.activeSinkAddr.clear();
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+
+    // 设备匹配但音乐流未播放：跳过
+    ascMock_.activeSinkAddr = dev.GetAddress();
+    g_utMusicActive = false;
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+
+    // 非“可用转不可用”迁移（已是不可用）：不触发
+    g_utMusicActive = true;
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::DISABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+    bool recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(dev.GetAddress(), recorded));
+
+    // 前置条件满足：正常下发一次
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(1, g_utPreemptPauseCalls);
+
+    UnregisterMcpServiceForPreemptPause(mcpService);
+}
+
+/**
+ * @tc.name: PreemptionPause003
+ * @tc.desc: 校验边界行为：MCP 服务未注册时安全跳过且不写入去重记录；通话中仍下发暂停（当前未加
+ *           通话拦截）；设备断开清理去重记录后可再次下发
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, PreemptionPause003, TestSize.Level1)
+{
+    RawAddress dev = FreshAddr();
+    g_utActiveOutputDevice = OHOS::AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK;
+    g_utMusicActive = true;
+    g_utPreemptPauseCalls = 0;
+    g_utPreemptPauseAddr.clear();
+    Stub st;
+    InstallPreemptPauseAudioStubs(st);
+    st.set(ADDR(McpServerService, SendPauseForPreemption), StubUtSendPauseForPreemption);
+    ascMock_.activeSinkAddr = dev.GetAddress();
+    // 先显式清空槽位，使“服务未注册”场景不依赖前置用例的清理
+    ProfileServiceManager::GetInstance().pimpl->startedProfiles_.SetProfile(
+        SleTransport::ADAPTER_SLE, PROFILE_NAME_MCP_SERVER, nullptr);
+
+    // MCP 服务槽位为空：安全跳过，不写入去重记录（后续注册后可正常下发）
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    bool recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(dev.GetAddress(), recorded));
+    EXPECT_EQ(0, g_utPreemptPauseCalls);
+
+    auto mcpService = RegisterMcpServiceForPreemptPause();
+
+    // 通话中仍下发暂停（当前实现未做通话拦截，用例固化实际行为）
+    ascMock_.isCalling = true;
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(1, g_utPreemptPauseCalls);
+
+    // 断开连接清理去重记录：同一设备再次被抢占时可重新下发
+    service_->PauseRecordProcessWhenDisconnect(dev);
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(dev.GetAddress(), recorded));
+    service_->UpdatePreemptionPauseState(dev, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(2, g_utPreemptPauseCalls);
+
+    UnregisterMcpServiceForPreemptPause(mcpService);
 }
 
 } // namespace TEST
