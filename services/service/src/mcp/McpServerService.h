@@ -55,7 +55,7 @@ public:
     /**
      * @brief 耳机被抢占时暂停当前媒体，不参与佩戴恢复记录
      */
-    void SendPauseForPreemption(const RawAddress &device)
+    void SendPauseForPreemption(const RawAddress &device);
     void PostMediaEvent(const McpMessage &event);
     void LoadMediaSo() const;
     std::shared_ptr<McpServerServiceManagerLoader> GetMediaLoader();

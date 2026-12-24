@@ -604,7 +604,7 @@ void McpServerServiceManager::impl::SendPauseForPreemption(const RawAddress &dev
     keyItem.SetKeyCode(iter->second);
     keyItem.SetDownTime(1);
     keyItem.SetPressed(true);
-    keyItem->AddKeyItem(keyItem);
+    keyEvent->AddKeyItem(keyItem);
 
     int32_t result = 0;
     if (IsValidAddress(device.GetAddress()) && device.GetAddress() != INVALID_MAC_ADDRESS) {

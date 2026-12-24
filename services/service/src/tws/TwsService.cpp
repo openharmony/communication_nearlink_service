@@ -323,7 +323,7 @@ void TwsService::PauseRecordProcessWhenDisconnect(const RawAddress &device)
 {
     HILOGI("[Tws Service]:remove pause record,addr:%{public}s", GET_ENCRYPT_ADDR(device));
     pauseRecordMap_.Erase(device.GetAddress());
-    preemptPauseRecordMap_.Erase(device.GetAddress);
+    preemptPauseRecordMap_.Erase(device.GetAddress());
     twsDevWearStatus_.Erase(device.GetAddress());
     hangUpRecord_.Erase(device.GetAddress());
     // 断开视为单耳会话边界：结算已戴时长，兜住入盒时不上报佩戴状态的场景
@@ -622,11 +622,11 @@ void TwsService::UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t p
         return;
     }
 
-    bool isAvtiveDevNow = IsActiveDeviceNow(reportAddr);
+    bool isActiveDevNow = IsActiveDeviceNow(reportAddr);
     bool isMusicActive = IsMusicActive();
     if (!isActiveDevNow || !isMusicActive) {
         HILOGI("[Tws Service]: skip preemption pause, active:%{public}d musicActive:%{public}d",
-            isAvtiveDevNow, isMusicActive);
+            isActiveDevNow, isMusicActive);
         return;
     }
     McpServerService *mcpService = McpServerService::GetService();
