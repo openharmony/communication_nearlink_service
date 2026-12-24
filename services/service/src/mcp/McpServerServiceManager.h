@@ -132,6 +132,7 @@ public:
      *
      * @since 6
      */
+
     virtual void SendPauseForPreemption(const RawAddress &device) = 0;
     /**
      * @brief change the renderer stream state.
