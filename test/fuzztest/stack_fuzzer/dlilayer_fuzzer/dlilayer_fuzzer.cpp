@@ -78,6 +78,7 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
     const uint16_t MIN_ACB_LEN = 3;
     const uint16_t TEST_DEFAULT_NUM = 10;
     const uint32_t DLI_FUZZ_TEST_SLEEP_TIME = 100;
+    const int DLI_FUZZ_BLOCK_TIMEOUT = 1000;
     /* DLI_SetCallback 三必选回调的同步桩：本工程 sources 无 cp_worker.c，直接执行
      * 任务与释放（照 hadm_fuzzer SchedulePostTask 同步 mock 模式）。注册后
      * DLI_PacketReceived 的 ACB/EVENT 包分发（DLI_PostOtherThread/DLI_PostTask）
@@ -225,6 +226,14 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
         DLI_DataLenGet(type);
     }
 
+    /* 生产路径 DLI_Disable 通过 DLI_BlockPostTask 投递到 DLI 线程执行，与命令/事件/定时器
+     * 回调串行；主线程直调 DLI_LayerDisable 会与异步任务并发释放 cmdTx 节点。 */
+    static void FuzzDliLayerDisableOnThread(void *arg)
+    {
+        (void)arg;
+        DLI_LayerDisable();
+    }
+
     void FuzzDliLayerAllApi(uint8_t* data, size_t size)
     {
         DLI_LOGE("FuzzDliLayerAllApi enter");
@@ -240,7 +249,7 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
         FuzzDliLayerFragmentSeq(data, size);
         FuzzDliLayerUtilsApi(data, size);
         FuzzDliLayerConfigApi(data, size);
-        DLI_LayerDisable();
+        (void)DLI_BlockPostTask(FuzzDliLayerDisableOnThread, nullptr, nullptr, DLI_FUZZ_BLOCK_TIMEOUT);
         DLI_LayerDeinit();
         DLI_LOGE("FuzzDliLayerAllApi exit");
     }
