@@ -75,6 +75,7 @@ napi_status CheckPortUuid(napi_env env, std::string &uuid)
 
 napi_value NapiNearlinkDataTransfer::CreatePort(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {nullptr};
@@ -96,6 +97,7 @@ napi_value NapiNearlinkDataTransfer::CreatePort(napi_env env, napi_callback_info
 
 napi_value NapiNearlinkDataTransfer::DestroyPort(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {nullptr};
@@ -186,6 +188,7 @@ napi_status CheckDataTransferConnStateParam(napi_env env, napi_value object, Con
 
 napi_value NapiNearlinkDataTransfer::Connect(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context =
@@ -222,6 +225,7 @@ napi_value NapiNearlinkDataTransfer::Connect(napi_env env, napi_callback_info in
 
 napi_value NapiNearlinkDataTransfer::Disconnect(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context =
@@ -260,6 +264,7 @@ napi_value NapiNearlinkDataTransfer::Disconnect(napi_env env, napi_callback_info
 
 napi_value NapiNearlinkDataTransfer::GetConnectionState(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {nullptr};
@@ -312,6 +317,7 @@ napi_status NapiParseDataParam(napi_env env, napi_value object, NapiDataTransfer
 
 napi_value NapiNearlinkDataTransfer::WriteData(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("dataTransfer.WriteData", 0, false);
     size_t argc = ARGS_SIZE_ONE;
@@ -348,6 +354,7 @@ napi_value NapiNearlinkDataTransfer::WriteData(napi_env env, napi_callback_info 
 
 napi_value NapiNearlinkDataTransfer::OnConnectionStateChanged(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkDataTransferCallback::GetInstance()->eventSubscribe.RegisterWithName(
@@ -359,6 +366,7 @@ napi_value NapiNearlinkDataTransfer::OnConnectionStateChanged(napi_env env, napi
 
 napi_value NapiNearlinkDataTransfer::OffConnectionStateChanged(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkDataTransferCallback::GetInstance()->eventSubscribe.DeregisterWithName(
@@ -369,6 +377,7 @@ napi_value NapiNearlinkDataTransfer::OffConnectionStateChanged(napi_env env, nap
 
 napi_value NapiNearlinkDataTransfer::onReadData(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkDataTransferCallback::GetInstance()->eventSubscribe.RegisterWithName(
@@ -380,6 +389,7 @@ napi_value NapiNearlinkDataTransfer::onReadData(napi_env env, napi_callback_info
 
 napi_value NapiNearlinkDataTransfer::offReadData(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkDataTransferCallback::GetInstance()->eventSubscribe.DeregisterWithName(

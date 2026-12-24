@@ -24,6 +24,28 @@
 namespace OHOS {
 namespace Nearlink {
 
+#ifdef IS_EMULATOR
+#define ANI_NL_ASSERT_NOT_EMULATOR(retObj)                  \
+do {                                                        \
+    HandleSyncErr(NlErrCode::NL_ERR_EMULATOR);              \
+    HILOGE("nearlink api is not supported on emulator");    \
+    return retObj;                                          \
+} while (0)
+#define ANI_NL_ASSERT_NOT_EMULATOR_VOID()                   \
+do {                                                        \
+    HandleSyncErr(NlErrCode::NL_ERR_EMULATOR);              \
+    HILOGE("nearlink api is not supported on emulator");    \
+    return;                                                 \
+} while (0)
+#else
+#define ANI_NL_ASSERT_NOT_EMULATOR(retObj) \
+do {                                       \
+} while (0)
+#define ANI_NL_ASSERT_NOT_EMULATOR_VOID() \
+do {                                      \
+} while (0)
+#endif
+
 #ifndef ANI_NL_ASSERT_RETURN
 #define ANI_NL_ASSERT_RETURN(cond, errCode, retObj)     \
 do {                                                      \

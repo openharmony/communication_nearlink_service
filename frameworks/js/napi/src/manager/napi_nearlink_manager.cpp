@@ -70,6 +70,7 @@ void NapiNearlinkManager::RegisterManagerObserverToHost()
 
 napi_value NapiNearlinkManager::Enable(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NlErrCode err = NearlinkHost::GetInstance().EnableNl();
     NAPI_NL_ASSERT_RETURN_FALSE(env, err == NL_NO_ERROR, err);
@@ -78,6 +79,7 @@ napi_value NapiNearlinkManager::Enable(napi_env env, napi_callback_info info)
 
 napi_value NapiNearlinkManager::EnableWithOptions(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {nullptr};
@@ -125,6 +127,7 @@ napi_value NapiNearlinkManager::EnableWithOptions(napi_env env, napi_callback_in
 
 napi_value NapiNearlinkManager::Disable(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NlErrCode err = NearlinkHost::GetInstance().DisableNl();
     NAPI_NL_ASSERT_RETURN_FALSE(env, err == NL_NO_ERROR, err);
@@ -133,6 +136,7 @@ napi_value NapiNearlinkManager::Disable(napi_env env, napi_callback_info info)
 
 napi_value NapiNearlinkManager::GetState(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     int32_t state = (NearlinkHost::GetInstance().IsSleEnabled()) ?
@@ -146,6 +150,7 @@ napi_value NapiNearlinkManager::GetState(napi_env env, napi_callback_info info)
 
 napi_value NapiNearlinkManager::OnStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("start");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkManagerObserver->eventSubscribe.RegisterWithName(
@@ -157,6 +162,7 @@ napi_value NapiNearlinkManager::OnStateChange(napi_env env, napi_callback_info i
 
 napi_value NapiNearlinkManager::OffStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = g_nearlinkManagerObserver->eventSubscribe.DeregisterWithName(
@@ -167,6 +173,7 @@ napi_value NapiNearlinkManager::OffStateChange(napi_env env, napi_callback_info 
 
 napi_value NapiNearlinkManager::GetLocalAddress(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::string localAddress;
     NlErrCode err = NearlinkHost::GetInstance().GetLocalAddress(localAddress);
@@ -178,6 +185,7 @@ napi_value NapiNearlinkManager::GetLocalAddress(napi_env env, napi_callback_info
 
 napi_value NapiNearlinkManager::GetLocalName(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::string localName;
     NlErrCode err = NearlinkHost::GetInstance().GetLocalName(localName);
@@ -189,6 +197,7 @@ napi_value NapiNearlinkManager::GetLocalName(napi_env env, napi_callback_info in
 
 napi_value NapiNearlinkManager::SetLocalName(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     size_t argc = ARGS_SIZE_ONE;
     napi_value argv[ARGS_SIZE_ONE] = {nullptr};
@@ -208,6 +217,7 @@ napi_value NapiNearlinkManager::SetLocalName(napi_env env, napi_callback_info in
 
 napi_value NapiNearlinkManager::GetPairedDevices(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::vector<NearlinkRemoteDevice> pairedDevices;
     NlErrCode err = NearlinkHost::GetInstance().GetPairedDevices(SleTransport::ADAPTER_SLE, pairedDevices);
@@ -226,6 +236,7 @@ napi_value NapiNearlinkManager::GetPairedDevices(napi_env env, napi_callback_inf
 
 napi_value NapiNearlinkManager::SetConnectionMode(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("SetConnectionMode", 0, false);
     size_t argc = ARGS_SIZE_TWO;
@@ -261,6 +272,7 @@ napi_value NapiNearlinkManager::SetConnectionMode(napi_env env, napi_callback_in
 
 napi_value NapiNearlinkManager::FactoryReset(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("FactoryReset", 0, false);
     auto func = []() {
@@ -275,6 +287,7 @@ napi_value NapiNearlinkManager::FactoryReset(napi_env env, napi_callback_info in
 
 napi_value NapiNearlinkManager::IsNearLinkSupported(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     bool isNearlinkSupport = NearlinkHost::GetInstance().IsNearlinkSupport();
@@ -285,6 +298,7 @@ napi_value NapiNearlinkManager::IsNearLinkSupported(napi_env env, napi_callback_
 
 napi_value NapiNearlinkManager::IsFrameType4Supported(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     bool isFrameType4Supported = NearlinkHost::GetInstance().IsFeatureSupported(

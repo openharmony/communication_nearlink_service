@@ -40,6 +40,7 @@ namespace OHOS {
 namespace Nearlink {
 ::ohos::nearlink::ssap::Client CreateClient(taihe::string_view address)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR((taihe::make_holder<SsapClientImpl, ::ohos::nearlink::ssap::Client>("")));
     HILOGI("enter");
     std::string remoteAddr = std::string(address);
     std::string invalidAddr = "";
@@ -60,6 +61,7 @@ namespace Nearlink {
 
 ::ohos::nearlink::ssap::Server CreateServer()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR((taihe::make_holder<SsapServerImpl, ::ohos::nearlink::ssap::Server>()));
     HILOGI("enter");
     bool isGranted = false;
     NlErrCode checkResult = NearlinkHost::GetInstance().CheckPermissionForNapi(ACCESS_NEARLINK_PERMISSION, isGranted);
