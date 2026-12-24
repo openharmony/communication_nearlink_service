@@ -650,11 +650,14 @@ std::vector<int32_t> McpServerServiceManager::impl::CollectSplitUidsOnDevice(
 {
     std::vector<int32_t> splitUids;
     for (const auto &stream : rendererInfos) {
-        if (!stream || !IsRendererOnDevice(*stream, devAddr) ||
-            !stream->outputDeviceInfo.isSplitDevice_) {
+        if (!stream) {
             continue;
         }
-        splitUids.push_back(stream->clientUID);
+        const AudioStandard::AudioRendererChangeInfo &info = *stream;
+        if (!IsRendererOnDevice(info, devAddr) || !info.outputDeviceInfo.isSplitDevice_) {
+            continue;
+        }
+        splitUids.push_back(info.clientUID);
     }
     return splitUids;
 }
