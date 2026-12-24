@@ -51,34 +51,6 @@ int32_t ConvertMcpKeyToEvt(uint8_t key)
     auto it = keyToEvtMap.find(key);
     return (it == keyToEvtMap.end()) ? MCP_EVT_INVALID : static_cast<int32_t>(it->second);
 }
-
-static bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
-    const std::string &devAddr)
-{
-    const AudioStandard::AudioDeviceDescriptor &device = info.outputDeviceInfo;
-    if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
-        return false;
-    }
-    HILOGI("[McpServer]IsRendererOnDevice macAddress=%{public}s, devAddr=%{public}s",
-        GetEncryptAddr(device.macAddress_).c_str(), GetEncryptAddr(devAddr).c_str());
-    return device.macAddress_ == devAddr;
-}
-
-// 从音频框架快照中提取输出到指定星闪设备、处于分流状态的播放流所属应用的 uid 列表
-static std::vector<int32_t> CollectSplitUidsOnDevice(
-    const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
-    const std::string &devAddr)
-{
-    std::vector<int32_t> splitUids;
-    for (const auto &stream : rendererInfos) {
-        if (stream == nullptr || !IsRendererOnDevice(*stream, devAddr) ||
-            !stream->outputDeviceInfo.isSplitDevice_) {
-            continue;
-        }
-        splitUids.push_back(stream->clientUID);
-    }
-    return splitUids;
-}
 } // namespace
 
 struct McpServerServiceManager::impl : public std::enable_shared_from_this<McpServerServiceManager::impl>{
@@ -215,13 +187,20 @@ private:
     /* 通过CDSM将成员地址转换为合作集report地址，失败时回退原地址 */
     RawAddress GetReportAddr(const RawAddress &device) const;
     /* 媒体按键映射与分流模式判断，成功时带出本星闪设备分流播放流所属应用的 uid 列表 */
-    bool isSplitMode(const RawAddress &device, uint8_t key, std::vector<int32_t> &splitUids) const;
+    bool IsSplitMode(const RawAddress &device, uint8_t key, std::vector<int32_t> &splitUids) const;
+    /* 判断播放流的输出设备是否为指定星闪设备 */
+    bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
+        const std::string &devAddr) const;
+    /* 从音频框架快照中提取输出到指定星闪设备、处于分流状态的播放流所属应用的 uid 列表 */
+    std::vector<int32_t> CollectSplitUidsOnDevice(
+        const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
+        const std::string &devAddr) const;
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
     void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
 
     /* 按键事件下发 */
     std::shared_ptr<MMI::KeyEvent> CreateKeyDownEvent(const RawAddress &device, uint8_t key);
-    /* 按键命令下发：分流态定向下发，否则走原系统级按键路径，返回AVSession错误码 */
+    /* 按键命令下发：分流态定向发令，否则回退到系统级按键路径，返回AVSession错误码 */
     int32_t SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
         const ProfileASC &ascService, const MMI::KeyEvent &keyEvent);
     /* 下发系统级按键事件：激活设备有效时指定设备下发，否则全局下发 */
@@ -653,7 +632,34 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     }
 }
 
-bool McpServerServiceManager::impl::isSplitMode(const RawAddress &device, uint8_t key,
+bool McpServerServiceManager::impl::IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
+    const std::string &devAddr) const
+{
+    const AudioStandard::AudioDeviceDescriptor &device = info.outputDeviceInfo;
+    if (device.deviceType_ != AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK) {
+        return false;
+    }
+    HILOGI("[McpServer]IsRendererOnDevice macAddress=%{public}s, devAddr=%{public}s",
+        GetEncryptAddr(device.macAddress_).c_str(), GetEncryptAddr(devAddr).c_str());
+    return device.macAddress_ == devAddr;
+}
+
+std::vector<int32_t> McpServerServiceManager::impl::CollectSplitUidsOnDevice(
+    const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
+    const std::string &devAddr) const
+{
+    std::vector<int32_t> splitUids;
+    for (const auto &stream : rendererInfos) {
+        if (!stream || !IsRendererOnDevice(*stream, devAddr) ||
+            !stream->outputDeviceInfo.isSplitDevice_) {
+            continue;
+        }
+        splitUids.push_back(stream->clientUID);
+    }
+    return splitUids;
+}
+
+bool McpServerServiceManager::impl::IsSplitMode(const RawAddress &device, uint8_t key,
     std::vector<int32_t> &splitUids) const
 {
     auto commandIter = mcpToAvCommandMap_.find(key);
@@ -712,9 +718,9 @@ int32_t McpServerServiceManager::impl::SendControlCommandInNormalMode(const Prof
 int32_t McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
     const ProfileASC &ascService, const MMI::KeyEvent &keyEvent)
 {
-    // 分流定向控制：仅分流态生效，未命中走原路径
+    // 分流定向控制：仅分流态生效，否则回退到系统级按键路径
     std::vector<int32_t> splitUids;
-    if (isSplitMode(device, key, splitUids)) {
+    if (IsSplitMode(device, key, splitUids)) {
         return SendControlCommandInSplitMode(device, key, splitUids);
     }
     return SendControlCommandInNormalMode(ascService, keyEvent);

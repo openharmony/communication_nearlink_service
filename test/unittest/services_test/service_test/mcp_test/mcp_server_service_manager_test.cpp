@@ -1303,7 +1303,7 @@ HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice001, TestSize.Leve
         CreateRendererChangeInfo(-1, "AA:BB:CC:DD:EE:FF", true),
         nullptr,
     };
-    std::vector<int32_t> splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     ASSERT_EQ(splitUids.size(), 3u);
     EXPECT_EQ(splitUids[0], 1001);
     EXPECT_EQ(splitUids[1], 1001);
@@ -1328,14 +1328,14 @@ HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice002, TestSize.Leve
         CreateRendererChangeInfo(2003, "AA:BB:CC:DD:EE:FF", true,
             AudioStandard::RendererState::RENDERER_PREPARED),
     };
-    std::vector<int32_t> splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     ASSERT_EQ(splitUids.size(), 3u);
     EXPECT_EQ(splitUids[0], 2001);
     EXPECT_EQ(splitUids[1], 2002);
     EXPECT_EQ(splitUids[2], 2003);
 
     rendererInfos.clear();
-    splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     EXPECT_TRUE(splitUids.empty());
     HILOGI("CollectSplitUidsOnDevice002 end");
 }
@@ -1354,26 +1354,26 @@ HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice003, TestSize.Leve
         CreateRendererChangeInfo(3002, "AA:BB:CC:DD:EE:FF", false,
             AudioStandard::RendererState::RENDERER_PAUSED),
     };
-    std::vector<int32_t> splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     EXPECT_TRUE(splitUids.empty());
 
     // 其它设备、其它设备类型的流即使带标记也不计入
     rendererInfos.push_back(CreateRendererChangeInfo(3003, "11:22:33:44:55:66", true));
     rendererInfos.push_back(CreateRendererChangeInfo(3004, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_RUNNING, AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER));
-    splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     EXPECT_TRUE(splitUids.empty());
 
     // 本设备带分流标记的流计入，不区分流状态和usage
     rendererInfos.push_back(CreateRendererChangeInfo(3005, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_PAUSED));
-    splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     ASSERT_EQ(splitUids.size(), 1u);
     EXPECT_EQ(splitUids[0], 3005);
 
     rendererInfos.push_back(CreateRendererChangeInfo(3006, "AA:BB:CC:DD:EE:FF", true,
         AudioStandard::RendererState::RENDERER_PAUSED, AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK));
-    splitUids = CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
     ASSERT_EQ(splitUids.size(), 2u);
     EXPECT_EQ(splitUids[0], 3005);
     EXPECT_EQ(splitUids[1], 3006);
