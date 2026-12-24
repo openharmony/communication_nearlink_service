@@ -162,6 +162,7 @@ private:
     NearlinkSafeMap<std::string, std::shared_ptr<TwsClient>> twsClient_ {};
     NearlinkSafeMap<std::string, std::shared_ptr<TwsClientData>> twsClientDatas_ {};
     NearlinkSafeMap<std::string, TwsPauseRecord> pauseRecordMap_ {};
+    NearlinkSafeMap<std::string, bool> preemptPauseRecordMap_ {}; /* key: reportAddr, 抢占暂停去重 */
     NearlinkSafeMap<std::string, int64_t> hangUpRecord_ {};
     /* 缓存消息，应用场景：客户端未连接时上层发送消息，此时缓存消息，待连接完成后发送消息 */
     NearlinkSafeMap<std::string, TwsCacheMessage> msgCache_ {};
@@ -228,6 +229,7 @@ private:
     void DisconnectProcess(const RawAddress &device);
 
     void OnProfileStateChange(TwsClientData &clientData); /* 音频流状态变化上报 */
+    void UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t preMediaState, uint8_t mediaState);
     bool GetProfileStatus(const std::string addr, uint8_t &mediaState, uint8_t &callState);
     bool IsNeedShowCapsule(TwsClientData &clientData);
     void OnClientDataChanged(uint8_t dataType, TwsClientData &clientData);

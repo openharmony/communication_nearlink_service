@@ -179,6 +179,15 @@ void McpServerService::SendKeyEventByWearDetection(const RawAddress &device, uin
     });
 }
 
+void McpServerService::SendPauseForPreemption(const RawAddress &device)
+{
+    HILOGD("Enter");
+    DoInMcpThread([this, device, key] ()-> void {
+        NL_CHECK_RETURN(pimpl->mediaLoader_, "[McpServer]mediaLoader is null.");
+        pimpl->mediaLoader_->SendPauseForPreemption(device);
+    });
+}
+
 std::shared_ptr<McpServerServiceManagerLoader> McpServerService::GetMediaLoader()
 {
     HILOGD("Enter");

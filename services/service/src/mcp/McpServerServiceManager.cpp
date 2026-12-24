@@ -60,6 +60,7 @@ public:
     void InitMediaListener();
     /* 收到控制事件后转发给AvSession：对端按键下发到系统，佩戴检测只控制top应用 */
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key, uint16_t requestId = 0, int32_t instanceId = 0);
+    void SendPauseForPreemption(const RawAddress &device);
 
     /* AVSession相关回调处理 */
     void OnSessionRelease(const AVSession::AVSessionDescriptor &descriptor);
@@ -588,6 +589,35 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
 }
 
+void McpServerServiceManager::impl::SendPauseForPreemption(const RawAddress &device)
+{
+    HILOGI("[McpServer][SendPauseForPreemption] device=%{public}s",
+        GetEncryptAddr(device.GetAddress()).c_str());
+    auto iter = mcpToAKeyEventCodeMap_.find(MCP_ID_PAUSE);
+    NL_CHECK_RETURN(iter != mcpToAKeyEventCodeMap_.end(), "[MCPServer]pause key not found.");
+    auto keyEvent = OHOS::MMI::KeyEvent::Create();
+    NL_CHECK_RETURN(keyEvent != nullptr, "[MCPServer]KeyEvent::Create error.");
+    keyEvent->SetKeyCode(iter->second);
+    keyEvent->SetKeyAction(MMI::KeyEvent::KEY_ACTION_DOWN);
+
+    auto keyItem = MMI::KeyEvent::KeyItem();
+    keyItem.SetKeyCode(iter->second);
+    keyItem.SetDownTime(1);
+    keyItem.SetPressed(true);
+    keyItem->AddKeyItem(keyItem);
+
+    int32_t result = 0;
+    if (IsValidAddress(device.GetAddress()) && device.GetAddress() != INVALID_MAC_ADDRESS) {
+        AAFwk::Want addressParams;
+        addressParams.SetParam("deviceId", device.GetAddress());
+        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(*keyEvent, addressParams);
+    } else {
+        result = AVSession::AVSessionManager::GetInstance().SendSystemAVKeyEvent(*keyEvent);
+    }
+    HILOGI("[McpServer]preemption pause result = %{public}d", result);
+    WriteAudioSinkDeviceUe(MCP_EVT_PAUSE, device.GetAddress(), result);
+}
+
 /*
  * 佩戴检测触发的play/pause只作用于top应用：
  * 1. 只感知top应用的session，top应用销毁后controller为空，不再下发任何key命令；
@@ -1073,6 +1103,12 @@ void McpServerServiceManager::SendKeyEventToAvSession(const RawAddress &device, 
 {
     HILOGI("enter");
     pimpl->SendKeyEventToAvSession(device, key);
+}
+
+void McpServerServiceManager::SendPauseForPreemption(const RawAddress &device)
+{
+    HILOGI("enter");
+    pimpl->SendPauseForPreemption(device);
 }
 
 bool McpServerServiceManager::IsAVPlaybackStatePlay()
