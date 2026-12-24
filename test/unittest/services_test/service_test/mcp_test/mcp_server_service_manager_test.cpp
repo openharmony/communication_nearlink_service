@@ -69,7 +69,7 @@ namespace {
 int32_t g_mockRendererQueryRet = 0;
 std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> g_mockRendererInfos;
 
-int32_t StubGetCurrentRendererChangeInfos(AudioStandard::AudioStreamPolicyClient *self,
+int32_t StubGetCurrentRendererChangeInfos(AudioStandard::AudioStreamManager *self,
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos)
 {
     (void)self;
@@ -160,7 +160,7 @@ void McpServerServiceManagerTest::SetUp()
     stub_.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
     g_mockRendererQueryRet = 0;
     g_mockRendererInfos.clear();
-    stub_.set(ADDR(AudioStandard::AudioStreamPolicyClient, GetCurrentRendererChangeInfos),
+    stub_.set(ADDR(AudioStandard::AudioStreamManager, GetCurrentRendererChangeInfos),
         StubGetCurrentRendererChangeInfos);
     // 测试目的：注册链默认动作——每用例重建监听（isCreatedAVSession 复位）都经 mock 完成，
     // 顶层会话固定 "123" 并注入 mock controller，构成可断言的受控基线。

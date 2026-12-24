@@ -31,7 +31,7 @@
 #include "nearlink_dft_ue.h"
 #include "nearlink_dft_exception.h"
 #include "nearlink_timer.h"
-#include "audio_stream_client_policy.h"
+#include "audio_stream_manager.h"
 #include <future>
 
 namespace OHOS {
@@ -676,8 +676,8 @@ bool McpServerServiceManager::impl::IsSplitMode(const RawAddress &device, uint8_
         return false;
     }
     std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos;
-    int32_t ret = AudioStandard::AudioStreamPolicyClient::GetInstance()
-        .GetCurrentRendererChangeInfos(rendererInfos);
+    int32_t ret = AudioStandard::AudioStreamManager::GetInstance()->GetCurrentRendererChangeInfos(
+        rendererInfos);
     NL_CHECK_RETURN_RET(ret == 0, false, "[McpServer]GetCurrentRendererChangeInfos fail(%{public}d), fallback", ret);
 
     splitUids = CollectSplitUidsOnDevice(rendererInfos, reportAddr.GetAddress());
