@@ -588,9 +588,6 @@ static void CM_EstablishCmdErrorProc(uint8_t type, CM_ICBConnectionState state, 
     DLI_ExecuteCmdRetParam *cmdRes)
 {
     CM_CHECK_RETURN(context != NULL, "context is null, type=%u", type);
-    CM_CHECK_RETURN(cmdRes->size >= sizeof(DLI_CommandErrorStru), "param size is too small, size=%u, type=%u",
-        cmdRes->size, type);
-
     DLI_ICGCbkParam *cbkParam = (DLI_ICGCbkParam *)context;
     DLI_CommandErrorStru *param = (DLI_CommandErrorStru *)cmdRes->eventParameter;
     if (param->cmd == DLI_ACCEPT_IOB_REQ || param->cmd == DLI_ACCEPT_IMB_REQ) {
