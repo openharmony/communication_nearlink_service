@@ -1268,7 +1268,7 @@ HWTEST_F(McpServerServiceManagerTest, SendPauseForPreemption001, TestSize.Level1
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _))
         .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
 
-    g_McpManager->pimpl->SendPauseForPreemption(device);
+    g_McpManager->SendPauseForPreemption(device);
 
     EXPECT_EQ(1, DftUeMockAudioControlCount());
     EXPECT_EQ(MEDIA_CONTROL_SUB_SCENE_PAUSE, DftUeMockLastControlSubScene());
@@ -1292,7 +1292,7 @@ HWTEST_F(McpServerServiceManagerTest, SendPauseForPreemption002, TestSize.Level1
     EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_))
         .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
 
-    g_McpManager->pimpl->SendPauseForPreemption(device);
+    g_McpManager->SendPauseForPreemption(device);
 
     EXPECT_EQ(1, DftUeMockAudioControlCount());
     EXPECT_EQ(MEDIA_CONTROL_SUB_SCENE_PAUSE, DftUeMockLastControlSubScene());

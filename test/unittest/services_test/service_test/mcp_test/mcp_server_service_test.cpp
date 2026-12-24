@@ -509,32 +509,6 @@ HWTEST_F(McpServerServiceTest, InitMediaListener002, TestSize.Level1)
     HILOGI("InitMediaListener002 end");
 }
 
-/*
- * @tc.number: SendPauseForPreemption001
- * @tc.name:
- * @tc.desc:
-*/
-// 测试目的：服务层抢占暂停转发冒烟——按线程异步入口执行到媒体装载器；库未加载或装载失败时
-// 经判空安全跳过，服务层调用不崩溃。
-HWTEST_F(McpServerServiceTest, SendPauseForPreemption001, TestSize.Level1)
-{
-    HILOGI("SendPauseForPreemption001 start");
-    Stub stub;
-    stub.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_))
-        .Times(testing::AnyNumber()).WillOnce(Return(AVSESSION_SUCCESS));
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _))
-        .Times(testing::AnyNumber()).WillOnce(Return(AVSESSION_SUCCESS));
-
-    McpServerService* mcpServerService = McpServerService::GetService();
-    ASSERT_NE(nullptr, mcpServerService);
-    mcpServerService->LoadMediaSo();
-    RawAddress device("00:11:22:33:44:55");
-    mcpServerService->SendPauseForPreemption(device);
-
-    HILOGI("SendPauseForPreemption001 end");
-}
-
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS
