@@ -52,6 +52,35 @@ namespace OHOS {
         (void)buff;
         (void)opcode;
     }
+    static void SsapCliFuzzResetTask(SSAP_Link_S *link)
+    {
+        if (link == nullptr) {
+            return;
+        }
+        if (link->curTask.param != nullptr || link->curTask.buff != nullptr) {
+            SSAP_LinkClearCurrentTask(link);
+        }
+    }
+
+    /* 直调响应处理器绕过 SSAP_Recv 的 SSAP_CheckOpcode 守卫；ValueNtf 服务变更通知会
+     * 触发 SsapcAppServChange 挂起 Find 任务，后续其他响应处理器会把不匹配的回调与
+     * 报文结构传入 SsapTaskExecuteCallback。每次直调后清理当前任务，保持链路状态一致。 */
+    static void SsapCliFuzzInvokeHandlers(SSAP_Link_S *link, SDF_Buff_S *buff)
+    {
+        SSAPC_ExchangeInfoRspHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+        SSAPC_ReadRspHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+        SSAPC_ReadByUuidRspHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+        SSAPC_WriteRspHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+        SSAPC_ValueNtfHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+        SSAPC_ValueIndHandle(link, buff);
+        SsapCliFuzzResetTask(link);
+    }
+
     void FuzzSsapClientHandle(uint8_t* data, size_t size)
     {
         FuzzedDataProvider fdp(data, size);
@@ -74,12 +103,7 @@ namespace OHOS {
         for (size_t i = 0; i < size; i++) {
             buf[i] = fdp.ConsumeIntegral<uint8_t>();
         }
-        SSAPC_ExchangeInfoRspHandle(link, sdfBuff);
-        SSAPC_ReadRspHandle(link, sdfBuff);
-        SSAPC_ReadByUuidRspHandle(link, sdfBuff);
-        SSAPC_WriteRspHandle(link, sdfBuff);
-        SSAPC_ValueNtfHandle(link, sdfBuff);
-        SSAPC_ValueIndHandle(link, sdfBuff);
+        SsapCliFuzzInvokeHandlers(link, sdfBuff);
 
         /* 合法响应模板族（取自产品客户端单测夹具，含边界/错误码变体）：
          * 随机字节几乎全被报文守卫拦截，模板保证进入真实成功解析路径；
@@ -106,12 +130,7 @@ namespace OHOS {
             uint8_t *tplBuf = SDF_BuffAppend(tplBuff, tplLens[t]);
             if (tplBuf != nullptr) {
                 (void)memcpy_s(tplBuf, tplLens[t], rspTemplates[t], tplLens[t]);
-                SSAPC_ExchangeInfoRspHandle(link, tplBuff);
-                SSAPC_ReadRspHandle(link, tplBuff);
-                SSAPC_ReadByUuidRspHandle(link, tplBuff);
-                SSAPC_WriteRspHandle(link, tplBuff);
-                SSAPC_ValueNtfHandle(link, tplBuff);
-                SSAPC_ValueIndHandle(link, tplBuff);
+                SsapCliFuzzInvokeHandlers(link, tplBuff);
             }
             SDF_BuffFree(tplBuff);
         }

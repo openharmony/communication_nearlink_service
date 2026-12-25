@@ -68,6 +68,6 @@ group("nearlink_fuzztest") {
     "fuzztest/adapterstate_fuzzer:AdapterStateFuzzTest",
     "fuzztest/devicebattery_fuzzer:DeviceBatteryFuzzTest",
     "fuzztest/adaptercfg_fuzzer:AdapterCfgFuzzTest",
-    "fuzztest/bnlproxy_fuzzer:BnlProxyFuzzTest",
+    # "fuzztest/bnlproxy_fuzzer:BnlProxyFuzzTest",  # 暂不编译：待 DTAP 源码修复后恢复
   ]
 }

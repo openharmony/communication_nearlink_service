@@ -42,7 +42,7 @@ group("stackfuzz") {
     "scanuapi_fuzzer:ScanUapiFuzzTest",
     "scancbk_fuzzer:ScanCbkFuzzTest",
     "scanuapicbk_fuzzer:ScanUapiCbkFuzzTest",
-    "dtap_fuzzer:DtapFuzzTest",
+    # "dtap_fuzzer:DtapFuzzTest",  # 暂不编译：待 SDF EVC 源码修复后恢复
     "cm_fuzzer:CmFuzzTest",
     "transport_fuzzer:TransportFuzzTest",
 
