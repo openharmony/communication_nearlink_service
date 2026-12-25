@@ -3573,6 +3573,64 @@ HWTEST_F(NearlinkTwsDeepTest, PreemptionPause003, TestSize.Level1)
     EXPECT_EQ(2, env.Calls());
 }
 
+/**
+ * @tc.name: PreemptionPause004
+ * @tc.desc: 校验合作集内报告地址变化后的去重清理：按旧报告地址写入的记录，在报告地址切到对端后
+ *           随媒体恢复被清除；地址切回旧报告地址时仍可重新下发；断连时也按合作集清理两个成员的记录
+ * @tc.type: FUNC
+ */
+HWTEST_F(NearlinkTwsDeepTest, PreemptionPause004, TestSize.Level1)
+{
+    RegisterCdsm();
+    RawAddress left = FreshAddr();
+    RawAddress right = FreshAddr();
+    uint32_t groupId = SeedCdsmGroup(*cdsmService_, left, right);
+    PreemptPauseTestEnv env;
+    // 初始合作集报告地址为 left，激活输出设备随之匹配
+    ascMock_.activeSinkAddr = left.GetAddress();
+
+    // 以 right 触发抢占：按当时报告地址 left 记录并下发一次
+    service_->UpdatePreemptionPauseState(right, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(1, env.Calls());
+    EXPECT_EQ(left.GetAddress(), env.LastAddr());
+    bool recorded = false;
+    EXPECT_TRUE(service_->preemptPauseRecordMap_.GetValue(left.GetAddress(), recorded));
+
+    // 模拟配对流程改写报告地址：由 left 切到 right，激活输出设备同步变化
+    cdsmService_->cdsmList_.GetValueAndOpt(groupId, [&right](uint32_t, const std::shared_ptr<CdsmInfo> &info) {
+        info->reportAddr_ = right.GetAddress();
+    });
+    ascMock_.activeSinkAddr = right.GetAddress();
+
+    // 媒体恢复：旧报告地址 left 的残留记录应被一并清除
+    service_->UpdatePreemptionPauseState(right, StreamState(TwsStreamUsability::DISABLE),
+        StreamState(TwsStreamUsability::AVAILABLE));
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(left.GetAddress(), recorded));
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(right.GetAddress(), recorded));
+
+    // 报告地址切回 left：旧记录已清理，再次被抢占时仍可下发暂停
+    cdsmService_->cdsmList_.GetValueAndOpt(groupId, [&left](uint32_t, const std::shared_ptr<CdsmInfo> &info) {
+        info->reportAddr_ = left.GetAddress();
+    });
+    ascMock_.activeSinkAddr = left.GetAddress();
+    service_->UpdatePreemptionPauseState(right, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(2, env.Calls());
+
+    // 断连：按合作集清除 left 与 right 两个地址的记录，重连后仍可重新下发
+    service_->PauseRecordProcessWhenDisconnect(right);
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(left.GetAddress(), recorded));
+    recorded = true;
+    EXPECT_FALSE(service_->preemptPauseRecordMap_.GetValue(right.GetAddress(), recorded));
+    service_->UpdatePreemptionPauseState(right, StreamState(TwsStreamUsability::AVAILABLE),
+        StreamState(TwsStreamUsability::DISABLE));
+    EXPECT_EQ(3, env.Calls());
+}
+
 } // namespace TEST
 } // namespace Nearlink
 } // namespace OHOS
