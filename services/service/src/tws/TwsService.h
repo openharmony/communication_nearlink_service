@@ -230,6 +230,7 @@ private:
 
     void OnProfileStateChange(TwsClientData &clientData); /* 音频流状态变化上报 */
     void UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t preMediaState, uint8_t mediaState);
+    void ClearPreemptPauseRecord(const RawAddress &addr); /* 按合作集清理抢占暂停去重记录 */
     bool GetProfileStatus(const std::string addr, uint8_t &mediaState, uint8_t &callState);
     bool IsNeedShowCapsule(TwsClientData &clientData);
     void OnClientDataChanged(uint8_t dataType, TwsClientData &clientData);

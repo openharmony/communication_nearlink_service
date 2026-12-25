@@ -323,7 +323,7 @@ void TwsService::PauseRecordProcessWhenDisconnect(const RawAddress &device)
 {
     HILOGI("[Tws Service]:remove pause record,addr:%{public}s", GET_ENCRYPT_ADDR(device));
     pauseRecordMap_.Erase(device.GetAddress());
-    preemptPauseRecordMap_.Erase(device.GetAddress());
+    ClearPreemptPauseRecord(device);
     twsDevWearStatus_.Erase(device.GetAddress());
     hangUpRecord_.Erase(device.GetAddress());
     // 断开视为单耳会话边界：结算已戴时长，兜住入盒时不上报佩戴状态的场景
@@ -613,7 +613,8 @@ void TwsService::UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t p
 {
     RawAddress reportAddr = GetReportAddr(devAddr);
     if (mediaState == static_cast<uint8_t>(TwsStreamUsability::AVAILABLE)) {
-        preemptPauseRecordMap_.Erase(reportAddr.GetAddress());
+        // 按合作集清理：报告地址变化前的旧键与当前设备键一并清掉
+        ClearPreemptPauseRecord(reportAddr);
         return;
     }
     bool isPreempted = (preMediaState != static_cast<uint8_t>(TwsStreamUsability::DISABLE)) &&
@@ -639,6 +640,17 @@ void TwsService::UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t p
     mcpService->SendPauseForPreemption(reportAddr);
     HILOGI("[Tws Service]: send preemption pause, addr %{public}s",
         GetEncryptAddr(reportAddr.GetAddress()).c_str());
+}
+
+void TwsService::ClearPreemptPauseRecord(const RawAddress &addr)
+{
+    preemptPauseRecordMap_.Erase(addr.GetAddress());
+    ProfileCdsm *cdsmService = static_cast<ProfileCdsm *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_CDSM));
+    RawAddress otherAddr;
+    if (cdsmService != nullptr && cdsmService->CdsmGetOtherAddr(addr, otherAddr)) {
+        preemptPauseRecordMap_.Erase(otherAddr.GetAddress());
+    }
 }
 
 bool TwsService::GetProfileStatus(const std::string addr, uint8_t &mediaState, uint8_t &callState)

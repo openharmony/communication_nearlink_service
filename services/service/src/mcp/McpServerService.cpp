@@ -182,9 +182,10 @@ void McpServerService::SendKeyEventByWearDetection(const RawAddress &device, uin
 void McpServerService::SendPauseForPreemption(const RawAddress &device)
 {
     HILOGD("Enter");
-    DoInMcpThread([this, device] ()-> void {
-        NL_CHECK_RETURN(pimpl->mediaLoader_, "[McpServer]mediaLoader is null.");
-        pimpl->mediaLoader_->SendPauseForPreemption(device);
+    // 加载器指针在投递前取出并按值带入任务，避免任务执行时本对象已释放仍去读成员
+    DoInMcpThread([mediaLoader = pimpl->mediaLoader_, device] ()-> void {
+        NL_CHECK_RETURN(mediaLoader, "[McpServer]mediaLoader is null.");
+        mediaLoader->SendPauseForPreemption(device);
     });
 }
 
