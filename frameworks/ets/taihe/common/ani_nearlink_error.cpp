@@ -37,6 +37,7 @@ static std::map<int32_t, std::string> aniErrCommonMsgMap {
     { NlErrCode::NL_ERR_API_NOT_SUPPORT,
         "Capability not supported. Possible causes: 1. The hardware does not support the capability; "
         "2. The chip does not support the capability; 3. A dependent service feature is not supported." },
+    { NlErrCode::NL_ERR_EMULATOR, "The capability is not supported on the emulator at this time." },
     { NlErrCode::NL_ERR_SLE_OFF, "NearLink disabled." },
     { NlErrCode::NL_ERR_DATATRANSFER_DUPLICATE_REGISTER, "The UUID is already registered." },
     { NlErrCode::NL_ERR_DATATRANSFER_LIMITED, "Port exceeds the upper limit." },

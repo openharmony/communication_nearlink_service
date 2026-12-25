@@ -44,6 +44,7 @@ constexpr int32_t SCAN_RSSI_MAX = 127;
 
 napi_value NapiNearlinkScan::OnDeviceFound(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkCentralManagerCallback::GetInstance()->eventSubscribe.RegisterWithName(
@@ -54,6 +55,7 @@ napi_value NapiNearlinkScan::OnDeviceFound(napi_env env, napi_callback_info info
 
 napi_value NapiNearlinkScan::OffDeviceFound(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkCentralManagerCallback::GetInstance()->eventSubscribe.DeregisterWithName(
@@ -383,6 +385,7 @@ static napi_status CheckFilterScanParams(napi_env env, napi_callback_info info,
 
 napi_value NapiNearlinkScan::StartScanWithFilter(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("startScan", beginTime, true);
@@ -414,6 +417,7 @@ napi_value NapiNearlinkScan::StartScanWithFilter(napi_env env, napi_callback_inf
 
 napi_value NapiNearlinkScan::StopScan(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("stopScan", beginTime, true);

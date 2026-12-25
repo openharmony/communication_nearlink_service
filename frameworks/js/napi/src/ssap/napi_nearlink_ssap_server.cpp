@@ -56,6 +56,7 @@ static NapiNearlinkSsapServer *NapiGetSsapServer(napi_env env, napi_callback_inf
 
 napi_value NapiNearlinkSsapServer::CreateServer(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     napi_value result;
     napi_value constructor = nullptr;
@@ -138,6 +139,7 @@ napi_value NapiNearlinkSsapServer::SsapServerConstructor(napi_env env, napi_call
 
 napi_value NapiNearlinkSsapServer::OnConnectionStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -151,6 +153,7 @@ napi_value NapiNearlinkSsapServer::OnConnectionStateChange(napi_env env, napi_ca
 
 napi_value NapiNearlinkSsapServer::OffConnectionStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -164,6 +167,7 @@ napi_value NapiNearlinkSsapServer::OffConnectionStateChange(napi_env env, napi_c
 
 napi_value NapiNearlinkSsapServer::OnPropertyRead(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -177,6 +181,7 @@ napi_value NapiNearlinkSsapServer::OnPropertyRead(napi_env env, napi_callback_in
 
 napi_value NapiNearlinkSsapServer::OffPropertyRead(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -190,6 +195,7 @@ napi_value NapiNearlinkSsapServer::OffPropertyRead(napi_env env, napi_callback_i
 
 napi_value NapiNearlinkSsapServer::OnPropertyWrite(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -203,6 +209,7 @@ napi_value NapiNearlinkSsapServer::OnPropertyWrite(napi_env env, napi_callback_i
 
 napi_value NapiNearlinkSsapServer::OffPropertyWrite(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -216,6 +223,7 @@ napi_value NapiNearlinkSsapServer::OffPropertyWrite(napi_env env, napi_callback_
 
 napi_value NapiNearlinkSsapServer::OnMtuChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -229,6 +237,7 @@ napi_value NapiNearlinkSsapServer::OnMtuChange(napi_env env, napi_callback_info 
 
 napi_value NapiNearlinkSsapServer::OffMtuChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto ssapServer = NapiGetSsapServer(env, info);
@@ -310,6 +319,7 @@ static int32_t CheckSsapsAddService(napi_env env, napi_callback_info info, std::
 
 napi_value NapiNearlinkSsapServer::AddService(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<SsapServer> server {nullptr};
     std::unique_ptr<SsapService> ssapService {nullptr};
@@ -337,6 +347,7 @@ static napi_status CheckSsapServerClose(napi_env env, napi_callback_info info, s
 
 napi_value NapiNearlinkSsapServer::Close(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<SsapServer> server {nullptr};
     auto status = CheckSsapServerClose(env, info, server);
@@ -424,6 +435,7 @@ napi_value NapiNearlinkSsapServer::PermissionInit(napi_env env, napi_value expor
 
 napi_value NapiNearlinkSsapServer::RemoveService(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     NapiNearlinkSsapServer *ssapServer = nullptr;
     size_t argc = ARGS_SIZE_ONE;
@@ -448,6 +460,7 @@ napi_value NapiNearlinkSsapServer::RemoveService(napi_env env, napi_callback_inf
 
 napi_value NapiNearlinkSsapServer::NotifyPropertyChanged(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("NotifyPropertyChanged", 0, false);
     NapiNearlinkSsapServer *server = nullptr;
@@ -484,6 +497,7 @@ napi_value NapiNearlinkSsapServer::NotifyPropertyChanged(napi_env env, napi_call
 
 napi_value NapiNearlinkSsapServer::SendResponse(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     NapiNearlinkSsapServer *server = nullptr;
@@ -514,6 +528,7 @@ napi_value NapiNearlinkSsapServer::SendResponse(napi_env env, napi_callback_info
 
 napi_value NapiNearlinkSsapServer::Disconnect(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("SsapServer.Disconnect", 0, false);
     NapiNearlinkSsapServer *server = nullptr;

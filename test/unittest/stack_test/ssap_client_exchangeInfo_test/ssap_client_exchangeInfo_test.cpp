@@ -136,3 +136,33 @@ TEST_F(UT_SSAP_CLIENT_EXCHANGEINFO, EXCHANGEINFO_ERR)
 
     DeleteLink();
 }
+
+// 建链初始find：发送首要服务find请求，其响应被忽略并清除标记
+TEST_F(UT_SSAP_CLIENT_EXCHANGEINFO, INIT_FIND_REQ_AND_RSP_IGNORED)
+{
+    SSAP_Link_S *link = CreateLink();
+
+    SSAP_ParamFind_S *findParam = (SSAP_ParamFind_S *)SDF_MemZalloc(sizeof(SSAP_ParamFind_S));
+    findParam->type = FIND_STRUCTURE_TYPE_PRIMARY_SERVICE;
+    findParam->startHandle = SSAP_START_HANDLE;
+    findParam->endHandle = SSAP_END_HANDLE;
+    link->hasInitReqTask = true;
+    SSAP_TaskParam_S taskParam = {.appId = SSAP_APP_INVALID_ID, .arg = findParam, .freeFunc = SDF_MemFree,
+        .func = SSAPC_InitFindReq, .timeout = 3000, .valid = true, .appCallback = NULL};
+    SSAP_ProcessRequestTask(link, &taskParam, false);
+    // findType=PRIMARY_SERVICE, itemType=STANDARD, rspMode=SINGLE_RSP, handle 0x0001~0xFFFF
+    static uint8_t initFindPkt[] = {0x04, 0x01, 0x01, 0x00, 0xFF, 0xFF};
+    EXPECT_EQ(g_buffLen, sizeof(initFindPkt));
+    EXPECT_EQ(memcmp(g_buffCache, initFindPkt, g_buffLen), 0);
+    EXPECT_EQ(link->hasInitReqTask, true);
+
+    static uint8_t initFindRsp[] = {0x05, 0x03, 0x00};
+    SDF_Buff_S *tmp = SDF_BuffNewWithReserve(sizeof(initFindRsp));
+    uint8_t *tmpBuf = SDF_BuffAppend(tmp, sizeof(initFindRsp));
+    (void)memcpy_s(tmpBuf, sizeof(initFindRsp), initFindRsp, sizeof(initFindRsp));
+    SSAP_Recv(&g_dtapDataInfo, tmp);
+    SDF_BuffFree(tmp);
+    EXPECT_EQ(link->hasInitReqTask, false);
+
+    DeleteLink();
+}

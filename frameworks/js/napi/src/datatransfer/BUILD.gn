@@ -60,6 +60,10 @@ ohos_shared_library("datatransfer") {
     "LOG_DOMAIN = 0xD000150",
   ]
 
+  if (is_emulator) {
+    defines += [ "IS_EMULATOR" ]
+  }
+
   sources = [
     "napi_nearlink_datatransfer_callback.cpp",
     "napi_nearlink_datatransfer.cpp",

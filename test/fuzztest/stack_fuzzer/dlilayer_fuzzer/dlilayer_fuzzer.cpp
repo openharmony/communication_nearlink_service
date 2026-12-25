@@ -40,16 +40,10 @@
 static SleDliCallbackFunc g_func = {NULL, NULL};
 extern "C" int SleHalInit(SleDliCallbackFunc *func)
 {
-    static int count = -1;
-    if (count == -1 || count == 0) {
-        count++;
-        return count;
-    }
     if (func != NULL && func->initializationComplete != NULL) {
         func->initializationComplete(SUCCESS);
         g_func = *func;
     }
-    count++;
     return 0;
 }
 
@@ -104,18 +98,18 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
     {
     }
 
-    void FuzzDlilayRecvData(uint8_t *data, uint32_t len)
+    void FuzzDlilayRecvData(uint8_t *data, uint32_t len, SlePacketType type)
     {
         SlePacket packet = {data, len};
         if (g_func.dliPacketReceived != NULL) {
-            g_func.dliPacketReceived((SlePacketType)*data, &packet);
+            g_func.dliPacketReceived(type, &packet);
         }
     }
 
     void FuzzDliAcbRecvHander(uint16_t lcid, SDF_Buff_S *buf)
     {
         (void)lcid;
-        SDF_BuffFree(buf); /* 投递后所有权移交消费者 */
+        (void)buf; /* 缓冲区由 DLI 层在回调返回后释放（dli_layer.c:468/:479），这里不重复释放 */
     }
 
     void FuzzDliRecvEventHandler(uint16_t event, void *context, const uint8_t *data, uint32_t len)
@@ -151,11 +145,12 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
         DLI_AllDataSet(len, OHOS::TEST_DEFAULT_NUM, 0, 0);
         DLI_DataSend(dataStru);
         SDF_ThreadSleep(DLI_FUZZ_TEST_SLEEP_TIME);
-        FuzzDlilayRecvData(data, size);
+        FuzzDlilayRecvData(data, size, static_cast<SlePacketType>(*data));
         SDF_ThreadSleep(DLI_FUZZ_TEST_SLEEP_TIME);
-        uint8_t tmp[] = {0x00, 0x20, 0x10, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+        /* 合法 ACB FULL 帧（RX 帧头 4 字节：handle(2) + len(2)，无 type 字节） */
+        uint8_t tmp[] = {0x20, 0x00, 0x10, 0x00, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
             0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01};
-        FuzzDlilayRecvData(tmp, sizeof(tmp));
+        FuzzDlilayRecvData(tmp, sizeof(tmp), static_cast<SlePacketType>(DLI_DATATYPE_ACB));
     }
 
     void FuzzDliLayerCallbackApi(uint8_t* data, size_t size)
@@ -245,35 +240,35 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
         DLI_LOGE("FuzzDliLayerAllApi exit");
     }
 
-    /* FUZZ-012: 分片重组序列——同 lcid 连续 FIRST/MIDDLE/LAST 真实帧投递
-     * DLI_AcbRecvHander（原 buf 恒 NULL，重组状态机浅触）；超 FragmentMaxLen
+    /* FUZZ-012: 分片重组序列——同 lcid 连续 FULL/FIRST/MIDDLE/LAST 真实帧投递
+     * DLI_AcbRecvHander（覆盖 dli_layer.c:467/:478 两条真实投递路径）；超 FragmentMaxLen
      * 的 DataSend 触发 DLI_SplitData 真实分片；结构化 CMD_STATUS 回执触发
      * 命令节点回收（dli_layer.c:597 CmdNodeRemove 路径）。 */
     void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size)
     {
         FuzzedDataProvider provider(data, size);
-        uint16_t lcid = provider.ConsumeIntegral<uint16_t>();
-        uint8_t fragType = provider.ConsumeIntegral<uint8_t>();
+        constexpr uint16_t lcidMask = 0x0FFF;
+        constexpr uint16_t rxLenOffset = 2;
+        constexpr uint16_t opcodeByteLen = 2;
+        uint16_t lcid = static_cast<uint16_t>(provider.ConsumeIntegral<uint16_t>() & lcidMask);
         uint16_t cmdOpcode = provider.ConsumeIntegral<uint16_t>(); /* EVENT 帧回执 opcode */
 
         /* ACB 帧走真实收包入口 g_func.dliPacketReceived（SleHalInit 桩保存的
-         * DLI_PacketReceived）：解析帧头 → AcbPacketReceived → 重组状态机
-         * DLI_ReceiveDataNodeUpdate（dli_layer.c:472/:475）→ 投递 recvAcbHandler。 */
+         * DLI_PacketReceived）：RX 帧头 4 字节无 type 字段，格式为
+         * handle|lid|pb<<12 (2) + len (2) + payload；解析后经 AcbPacketReceived →
+         * 重组状态机 DLI_ReceiveDataNodeUpdate（dli_layer.c:472/:475）→ 投递 recvAcbHandler。 */
         static const DLI_PbFlag pbStages[] = {
-            DLI_FIRST_FRAGMENT, DLI_MIDDLE_FRAGMENT, DLI_LAST_FRAGMENT,
+            DLI_FULL_FRAGMENT, DLI_FIRST_FRAGMENT, DLI_MIDDLE_FRAGMENT, DLI_LAST_FRAGMENT,
         };
         for (size_t s = 0; s < sizeof(pbStages) / sizeof(pbStages[0]); s++) {
             uint16_t payloadLen = (uint16_t)(provider.ConsumeIntegral<uint8_t>() + 1);
-            uint8_t frame[UINT8_MAX + 1 + DLI_HEADER] = {0}; /* PR331 修复：payloadLen≤256 另有 DLI_HEADER 帧头 */
-            uint32_t frameLen = (uint32_t)(DLI_HEADER + payloadLen);
-            /* 帧格式照 DLI_SplitData 写入：type(1) + lcid|pb<<12|ts<<14|prio<<15(2)
-             * + length(2)，DLI_ENCODE2BYTE 为小端。 */
-            frame[0] = fragType;
+            uint8_t frame[UINT8_MAX + 1 + DLI_HEADER_WITHOUT_TYPE_SIZE] = {0};
+            uint32_t frameLen = (uint32_t)(DLI_HEADER_WITHOUT_TYPE_SIZE + payloadLen);
             uint16_t flags = (uint16_t)(lcid | ((uint16_t)pbStages[s] << 12));
-            DLI_ENCODE2BYTE(frame + 1, flags);
-            DLI_ENCODE2BYTE(frame + 3, payloadLen);
+            DLI_ENCODE2BYTE(frame, flags);
+            DLI_ENCODE2BYTE(frame + rxLenOffset, payloadLen);
             for (uint16_t i = 0; i < payloadLen; i++) {
-                frame[DLI_HEADER + i] = provider.ConsumeIntegral<uint8_t>();
+                frame[DLI_HEADER_WITHOUT_TYPE_SIZE + i] = provider.ConsumeIntegral<uint8_t>();
             }
             if (g_func.dliPacketReceived != NULL) {
                 SlePacket packet = {frame, frameLen};
@@ -282,12 +277,12 @@ void FuzzDliLayerFragmentSeq(uint8_t* data, size_t size);
         }
 
         /* EVENT 帧（STATUS/COMPLETE）同入口 → DLI_EventPacketReceived →
-         * DLI_CmdNodeRemove（dli_layer.c:597，红蓝对抗确认唯一真实触发路径）：
-         * 前 2 字节事件码 + 4 字节头 + 2 字节 opcode。 */
+         * DLI_CmdNodeRemove（dli_layer.c:597）：RX 格式为 event(2) + len(2) + opcode(2)。 */
         if (g_func.dliPacketReceived != NULL) {
-            uint8_t evtFrame[DLI_HEADER + 2] = {0};
+            uint8_t evtFrame[DLI_HEADER_WITHOUT_TYPE_SIZE + opcodeByteLen] = {0};
             DLI_ENCODE2BYTE(evtFrame, DLI_CMD_STATUS_EVT);
-            DLI_ENCODE2BYTE(evtFrame + DLI_HEADER, cmdOpcode);
+            DLI_ENCODE2BYTE(evtFrame + rxLenOffset, opcodeByteLen);
+            DLI_ENCODE2BYTE(evtFrame + DLI_HEADER_WITHOUT_TYPE_SIZE, cmdOpcode);
             SlePacket evtPacket = {evtFrame, (uint32_t)sizeof(evtFrame)};
             g_func.dliPacketReceived(static_cast<SlePacketType>(DLI_DATATYPE_EVENT), &evtPacket);
         }

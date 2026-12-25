@@ -20,8 +20,24 @@
 #include <string>
 #include "napi/native_api.h"
 #include "log.h"
+#include "nearlink_errorcode.h"
 namespace OHOS {
 namespace Nearlink {
+
+#ifdef IS_EMULATOR
+#define NAPI_NL_ASSERT_NOT_EMULATOR(env)                 \
+do {                                                     \
+    napi_value emulatorRet = nullptr;                    \
+    HandleSyncErr((env), NlErrCode::NL_ERR_EMULATOR);    \
+    HILOGW("nearlink api is not supported on emulator"); \
+    napi_get_undefined((env), &emulatorRet);             \
+    return emulatorRet;                                  \
+} while (0)
+#else
+#define NAPI_NL_ASSERT_NOT_EMULATOR(env) \
+do {                                     \
+} while (0)
+#endif
 
 #ifndef NAPI_NL_ASSERT_RETURN
 #define NAPI_NL_ASSERT_RETURN(env, cond, errCode, retObj)                      \

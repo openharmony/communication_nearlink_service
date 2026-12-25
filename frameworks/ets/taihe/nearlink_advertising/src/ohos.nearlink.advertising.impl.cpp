@@ -201,6 +201,7 @@ static TaiheStatus CheckAdvertisingParamWith(const ::ohos::nearlink::advertising
 
 uintptr_t StartAdvertising(const ::ohos::nearlink::advertising::AdvertisingParams &params)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(reinterpret_cast<uintptr_t>(nullptr));
     HILOGI("enter");
     SleAdvertiserSettings settings;
     SleAdvertiserData advData;
@@ -238,6 +239,7 @@ uintptr_t StartAdvertising(const ::ohos::nearlink::advertising::AdvertisingParam
 
 void StopAdvertising(int32_t advertisingId)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     auto sleAdvertiser = SleAdvertiserGetInstance();
     ANI_NL_ASSERT_RETURN_VOID(sleAdvertiser != nullptr, NL_ERR_INTERNAL_ERROR);
@@ -258,6 +260,7 @@ void StopAdvertising(int32_t advertisingId)
 void OnAdvertisingStateChange(
     ::taihe::callback_view<void(::ohos::nearlink::advertising::AdvertisingStateChangeInfo const& data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkAdvertisingCallback::GetInstance()->eventSubscribe_.RegisterEvent<
@@ -269,6 +272,7 @@ void OffAdvertisingStateChange(
     ::taihe::optional_view<
         ::taihe::callback<void(::ohos::nearlink::advertising::AdvertisingStateChangeInfo const& data)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkAdvertisingCallback::GetInstance()->eventSubscribe_.DeregisterEvent<

@@ -60,6 +60,10 @@ ohos_shared_library("ssap") {
     "LOG_DOMAIN = 0xD000150",
   ]
 
+  if (is_emulator) {
+    defines += [ "IS_EMULATOR" ]
+  }
+
   sources = [
     "napi_nearlink_ssap_utils.cpp",
     "napi_nearlink_ssap_client_callback.cpp",

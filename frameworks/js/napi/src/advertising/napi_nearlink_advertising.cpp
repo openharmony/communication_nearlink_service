@@ -41,6 +41,7 @@ std::shared_ptr<SleAdvertiser> SleAdvertiserGetInstance(void)
 
 napi_value NapiNearlinkAdvertising::OnAdvertisingStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkAdvertiseCallback::GetInstance()->eventSubscribe.RegisterWithName(
@@ -51,6 +52,7 @@ napi_value NapiNearlinkAdvertising::OnAdvertisingStateChange(napi_env env, napi_
 
 napi_value NapiNearlinkAdvertising::OffAdvertisingStateChange(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     HILOGD("enter");
     NAPI_NL_ASSERT_RETURN_UNDEF(env, NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     auto status = NapiNearlinkAdvertiseCallback::GetInstance()->eventSubscribe.DeregisterWithName(
@@ -244,6 +246,7 @@ napi_status CheckAdvertisingParamWith(napi_env env, napi_value object, SleAdvert
 
 napi_value NapiNearlinkAdvertising::StartAdvertising(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGI("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("startAdvertising", beginTime, true);
@@ -310,6 +313,7 @@ napi_status CheckStopAdvWithAdvId(napi_env env, napi_value object, uint32_t &out
 
 napi_value NapiNearlinkAdvertising::StopAdvertising(napi_env env, napi_callback_info info)
 {
+    NAPI_NL_ASSERT_NOT_EMULATOR(env);
     int64_t beginTime = NapiHaManager::GetCurrentTimestamp();
     HILOGD("enter");
     std::shared_ptr<AsyncWorkContext> context = std::make_shared<AsyncWorkContext>("StopAdvertising", beginTime, true);

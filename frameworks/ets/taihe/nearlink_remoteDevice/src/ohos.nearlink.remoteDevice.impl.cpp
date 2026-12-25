@@ -522,6 +522,8 @@ void RemoteDeviceImpl::SetConnectionInterval(::ohos::nearlink::constant::Connect
 
 ::ohos::nearlink::remoteDevice::RemoteDevice CreateRemoteDevice(taihe::string_view address)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR(
+        (taihe::make_holder<RemoteDeviceImpl, ::ohos::nearlink::remoteDevice::RemoteDevice>("")));
     HILOGI("enter");
     std::string invalidAddr = "";
     ANI_NL_ASSERT_RETURN(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT,
@@ -536,6 +538,7 @@ void RemoteDeviceImpl::SetConnectionInterval(::ohos::nearlink::constant::Connect
 void OnPairingRequest(
     taihe::callback_view<void(::ohos::nearlink::remoteDevice::PairingRequestParam const& data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_pairingRequestMutex);
@@ -557,6 +560,7 @@ void OffPairingRequest(
     taihe::optional_view<::taihe::callback<void(::ohos::nearlink::remoteDevice::PairingRequestParam const& data)>>
     callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_pairingRequestMutex);
@@ -576,6 +580,7 @@ void OffPairingRequest(
 void OnPairingStateChange(
     ::taihe::callback_view<void(::ohos::nearlink::remoteDevice::PairingStateParam const& data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_pairStatusChangedMutex);
@@ -597,6 +602,7 @@ void OffPairingStateChange(
     taihe::optional_view<::taihe::callback<void(::ohos::nearlink::remoteDevice::PairingStateParam const& data)>>
     callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_pairStatusChangedMutex);
@@ -616,6 +622,7 @@ void OffPairingStateChange(
 void OnConnectionStateChange(
     taihe::callback_view<void(::ohos::nearlink::remoteDevice::ConnectionStateParam const& data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_connectionStateChangedMutex);
@@ -637,6 +644,7 @@ void OffConnectionStateChange(
     taihe::optional_view<::taihe::callback<void(::ohos::nearlink::remoteDevice::ConnectionStateParam const& data)>>
     callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_connectionStateChangedMutex);
@@ -655,6 +663,7 @@ void OffConnectionStateChange(
 
 void OnAcbStateChange(::taihe::callback_view<void(::ohos::nearlink::remoteDevice::AcbStateParam const& data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_acbStateChangedMutex);
@@ -674,6 +683,7 @@ void OnAcbStateChange(::taihe::callback_view<void(::ohos::nearlink::remoteDevice
 void OffAcbStateChange(
     taihe::optional_view<::taihe::callback<void(::ohos::nearlink::remoteDevice::AcbStateParam const& data)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     std::unique_lock<std::shared_mutex> guard(g_acbStateChangedMutex);

@@ -64,7 +64,7 @@ void SSAP_LinkDeInit(void)
     SDF_DListHeadInit(&g_SsapLinkList);
 }
 
-SSAP_Link_S *SSAP_CreateSsapLink(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFunc)
+SSAP_Link_S *SSAP_CreateSsapLinkWithInitReq(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFunc, bool hasInitReqTask)
 {
     CP_CHECK_LOG_RETURN(addr != NULL && sendFunc != NULL, NULL, "[SSAP] param is null");
     SSAP_Link_S *link = (SSAP_Link_S *)SDF_MemZalloc(sizeof(SSAP_Link_S));
@@ -76,6 +76,7 @@ SSAP_Link_S *SSAP_CreateSsapLink(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFun
     link->version = SSAP_EXCHANGE_VERSION;
     link->status = SSAP_LINK_IDLE;
     link->sendFunc = sendFunc;
+    link->hasInitReqTask = hasInitReqTask;
     link->timerHandle = SSAP_TIMER_NO_USED_HANDLE;
     link->fragCtx.reassemTimerHandle = SSAP_TIMER_NO_USED_HANDLE;
     SSAP_LinkNode_S *linkNode = (SSAP_LinkNode_S *)SDF_MemZalloc(sizeof(SSAP_LinkNode_S));
@@ -89,6 +90,11 @@ SSAP_Link_S *SSAP_CreateSsapLink(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFun
     CP_LOG_INFO("[SSAP] ssap create link, addr = %s, lcid = %d", GET_ENC_ADDR(&link->addr), link->lcid);
 
     return link;
+}
+
+SSAP_Link_S *SSAP_CreateSsapLink(SLE_Addr_S *addr, uint16_t lcid, SendCb sendFunc)
+{
+    return SSAP_CreateSsapLinkWithInitReq(addr, lcid, sendFunc, false);
 }
 
 SSAP_TaskParam_S *SSAP_AllocTaskParam(SSAP_TaskParam_S *taskParam)

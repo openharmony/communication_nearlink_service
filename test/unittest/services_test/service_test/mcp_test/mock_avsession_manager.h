@@ -61,6 +61,8 @@ public:
     MOCK_METHOD(int32_t, SendSystemAVKeyEvent, (const MMI::KeyEvent& keyEvent, const AAFwk::Want &wantParam),
         (override));
     MOCK_METHOD(int32_t, SendSystemControlCommand, (const AVControlCommand& command), (override));
+    MOCK_METHOD(int32_t, SendSystemControlCommandForUid, (const AVControlCommand& command,
+        const std::vector<int32_t>& uidList), (override));
     MOCK_METHOD(int32_t, SendSystemCommonCommand, (const std::string& commonCommand,
         const AAFwk::WantParams& commandArgs), (override));
     MOCK_METHOD(int32_t, CastAudio, (const SessionToken& token,

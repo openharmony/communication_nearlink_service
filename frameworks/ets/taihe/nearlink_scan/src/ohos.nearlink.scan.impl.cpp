@@ -239,6 +239,7 @@ void StartScan(
     ::ohos::nearlink::scan::Filters const& filters,
     ::taihe::optional<::ohos::nearlink::scan::ScanOptions> const &options)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     std::vector<SleScanFilter> scanFilters;
     SleScanSettings nativeSettings;
@@ -257,6 +258,7 @@ void StartScan(
 
 void StopScan()
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     // 提前校验ACCESS权限
     bool isGranted = false;
@@ -270,6 +272,7 @@ void StopScan()
 
 void OnDeviceFound(::taihe::callback_view<void(::taihe::array_view<::ohos::nearlink::scan::ScanResults> data)> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkScanCallback::GetInstance()->eventSubscribe_.RegisterEvent(callback);
@@ -278,6 +281,7 @@ void OnDeviceFound(::taihe::callback_view<void(::taihe::array_view<::ohos::nearl
 void OffDeviceFound(
     taihe::optional_view<taihe::callback<void(::taihe::array_view<::ohos::nearlink::scan::ScanResults> data)>> callback)
 {
+    ANI_NL_ASSERT_NOT_EMULATOR_VOID();
     HILOGI("enter");
     ANI_NL_ASSERT_RETURN_VOID(NearlinkHost::GetInstance().IsNearlinkSupport(), NL_ERR_API_NOT_SUPPORT);
     AniNearlinkScanCallback::GetInstance()->eventSubscribe_.DeregisterEvent(callback);

@@ -1268,14 +1268,19 @@ uint32_t DLI_AcceptICBReq(DLI_AcceptICBReqParam *param)
     DLI_CHECK_RETURN_RET(param, DLI_STACK_PARAMS_ERRNO, "param is null");
     uint16_t connHandle;
     DLI_ENCODE2BYTE_LITTLE(&connHandle, param->connHandle);
+    // 回调侧统一按DLI_ICGCbkParam解析context，accept失败当前不处理，此处传完整结构避免越界读取
+    DLI_ICGCbkParam cbkParam = {0};
+    cbkParam.type = param->type;
+    cbkParam.connHandleNum = 1;
+    cbkParam.connHandle[0] = param->connHandle;
     // Tips: 被动连接没有处理V1兼容问题
     uint32_t ret = DLI_ExecuteCommand(param->opCode,
         param->opCode == DLI_ACCEPT_IMB_REQ ? DLI_IMB_ESTABLISHED_EVT : DLI_IOB_ESTABLISHED_EVT,
         &connHandle,
         sizeof(connHandle),
         NULL,
-        &param->type,
-        sizeof(param->type));
+        &cbkParam,
+        sizeof(cbkParam));
     DLI_LOGD("accept param req ret = %u", ret);
     return ret;
 }
