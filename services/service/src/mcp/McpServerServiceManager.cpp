@@ -638,7 +638,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), *result);
     // 通知stack处理结果
     if (*result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]execute SendSystemAVKeyEvent error result=%{public}d", *result);
+        HILOGE("[McpServer]send media key command error result=%{public}d", *result);
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
     } else {
         UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
