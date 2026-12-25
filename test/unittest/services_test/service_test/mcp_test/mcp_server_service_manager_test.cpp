@@ -65,6 +65,33 @@ constexpr int MCP_SERVICE_UT_DELAY_1500_MS = 1500;
 static std::shared_ptr<MockAVSessionController> g_mockAVSessionController = std::make_shared<MockAVSessionController>();
 static std::shared_ptr<McpServerServiceManager> g_McpManager = std::make_shared<McpServerServiceManager>();
 
+namespace {
+int32_t g_mockRendererQueryRet = 0;
+std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> g_mockRendererInfos;
+
+int32_t StubGetCurrentRendererChangeInfos(AudioStandard::AudioStreamManager *self,
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos)
+{
+    (void)self;
+    rendererInfos = g_mockRendererInfos;
+    return g_mockRendererQueryRet;
+}
+
+std::shared_ptr<AudioStandard::AudioRendererChangeInfo> CreateRendererChangeInfo(int32_t uid,
+    const std::string &macAddress, bool isSplitDevice,
+    AudioStandard::RendererState state = AudioStandard::RendererState::RENDERER_RUNNING,
+    AudioStandard::DeviceType deviceType = AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK)
+{
+    auto info = std::make_shared<AudioStandard::AudioRendererChangeInfo>();
+    info->clientUID = uid;
+    info->outputDeviceInfo.deviceType_ = deviceType;
+    info->outputDeviceInfo.macAddress_ = macAddress;
+    info->outputDeviceInfo.isSplitDevice_ = isSplitDevice;
+    info->rendererState = state;
+    return info;
+}
+} // namespace
+
 class McpServerServiceManagerTest : public testing::Test {
 public:
     static void SetUpTestCase();
@@ -131,6 +158,10 @@ void McpServerServiceManagerTest::SetUp()
     // 消除对前置用例收尾复位的顺序依赖（单跑任意用例均可复现）。
     ASCService::GetService()->SetActiveSinkDevice(NearlinkRawAddress("00:11:22:33:44:55"), 0);
     stub_.set(ADDR(AVSessionManager, GetInstance), MockAVSessionManager::StubGetInstance);
+    g_mockRendererQueryRet = 0;
+    g_mockRendererInfos.clear();
+    stub_.set(ADDR(AudioStandard::AudioStreamManager, GetCurrentRendererChangeInfos),
+        StubGetCurrentRendererChangeInfos);
     // 测试目的：注册链默认动作——每用例重建监听（isCreatedAVSession 复位）都经 mock 完成，
     // 顶层会话固定 "123" 并注入 mock controller，构成可断言的受控基线。
     ON_CALL(MockAVSessionManager::StubGetInstance(), RegisterSessionListenerForAllUsers(_))
@@ -1248,6 +1279,105 @@ HWTEST_F(McpServerServiceManagerTest, ResetMediaPlaybackState003, TestSize.Level
     EXPECT_EQ(static_cast<int>(McpRenderState::KUninitalize), static_cast<int>(mcpImpl.renderState_));
     g_McpManager->SetAscProfileFunc(originAscFunc);
     HILOGI("ResetMediaPlaybackState003 end");
+}
+
+/**
+ * @tc.number: CollectSplitUidsOnDevice001
+ * @tc.name:
+ * @tc.desc: 仅收集输出到目标星闪设备且带分流标记的流，不过滤流状态和uid，保留重复uid；非分流/不匹配流不计入
+ */
+HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice001, TestSize.Level1)
+{
+    HILOGI("CollectSplitUidsOnDevice001 start");
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(1001, "AA:BB:CC:DD:EE:FF", true),
+        CreateRendererChangeInfo(1001, "AA:BB:CC:DD:EE:FF", true),
+        CreateRendererChangeInfo(1005, "aa-bb-cc-dd-ee-ff", true),
+        CreateRendererChangeInfo(1002, "AA:BB:CC:DD:EE:FF", false,
+            AudioStandard::RendererState::RENDERER_PAUSED),
+        CreateRendererChangeInfo(1003, "11:22:33:44:55:66", true),
+        CreateRendererChangeInfo(1004, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_RUNNING,
+            AudioStandard::DeviceType::DEVICE_TYPE_BLUETOOTH_A2DP),
+        CreateRendererChangeInfo(-1, "AA:BB:CC:DD:EE:FF", true),
+        nullptr,
+    };
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    ASSERT_EQ(splitUids.size(), 3u);
+    EXPECT_EQ(splitUids[0], 1001);
+    EXPECT_EQ(splitUids[1], 1001);
+    EXPECT_EQ(splitUids[2], -1);
+    HILOGI("CollectSplitUidsOnDevice001 end");
+}
+
+/**
+ * @tc.number: CollectSplitUidsOnDevice002
+ * @tc.name:
+ * @tc.desc: STOPPED/RELEASED/PREPARED流也收集，不按流状态过滤，空快照返回空集合
+ */
+HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice002, TestSize.Level1)
+{
+    HILOGI("CollectSplitUidsOnDevice002 start");
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(2001, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_STOPPED),
+        CreateRendererChangeInfo(2002, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_RELEASED),
+        CreateRendererChangeInfo(2003, "AA:BB:CC:DD:EE:FF", true,
+            AudioStandard::RendererState::RENDERER_PREPARED),
+    };
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    ASSERT_EQ(splitUids.size(), 3u);
+    EXPECT_EQ(splitUids[0], 2001);
+    EXPECT_EQ(splitUids[1], 2002);
+    EXPECT_EQ(splitUids[2], 2003);
+
+    rendererInfos.clear();
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    EXPECT_TRUE(splitUids.empty());
+    HILOGI("CollectSplitUidsOnDevice002 end");
+}
+
+/**
+ * @tc.number: CollectSplitUidsOnDevice003
+ * @tc.name:
+ * @tc.desc: 仅带isSplitDevice_标记且设备匹配的流被收集，不区分流状态和usage
+ */
+HWTEST_F(McpServerServiceManagerTest, CollectSplitUidsOnDevice003, TestSize.Level1)
+{
+    HILOGI("CollectSplitUidsOnDevice003 start");
+    const std::string targetDevAddr = "AA:BB:CC:DD:EE:FF";
+    std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> rendererInfos = {
+        CreateRendererChangeInfo(3001, "AA:BB:CC:DD:EE:FF", false),
+        CreateRendererChangeInfo(3002, "AA:BB:CC:DD:EE:FF", false,
+            AudioStandard::RendererState::RENDERER_PAUSED),
+    };
+    std::vector<int32_t> splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    EXPECT_TRUE(splitUids.empty());
+
+    // 其它设备、其它设备类型的流即使带标记也不计入
+    rendererInfos.push_back(CreateRendererChangeInfo(3003, "11:22:33:44:55:66", true));
+    rendererInfos.push_back(CreateRendererChangeInfo(3004, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_RUNNING, AudioStandard::DeviceType::DEVICE_TYPE_SPEAKER));
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    EXPECT_TRUE(splitUids.empty());
+
+    // 本设备带分流标记的流计入，不区分流状态和usage
+    rendererInfos.push_back(CreateRendererChangeInfo(3005, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_PAUSED));
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    ASSERT_EQ(splitUids.size(), 1u);
+    EXPECT_EQ(splitUids[0], 3005);
+
+    rendererInfos.push_back(CreateRendererChangeInfo(3006, "AA:BB:CC:DD:EE:FF", true,
+        AudioStandard::RendererState::RENDERER_PAUSED, AudioStandard::DeviceType::DEVICE_TYPE_NEARLINK));
+    splitUids = g_McpManager->pimpl->CollectSplitUidsOnDevice(rendererInfos, targetDevAddr);
+    ASSERT_EQ(splitUids.size(), 2u);
+    EXPECT_EQ(splitUids[0], 3005);
+    EXPECT_EQ(splitUids[1], 3006);
+    HILOGI("CollectSplitUidsOnDevice003 end");
 }
 
 } // namespace TEST
