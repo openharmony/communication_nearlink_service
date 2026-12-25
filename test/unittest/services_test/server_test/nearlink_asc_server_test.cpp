@@ -15,6 +15,8 @@
  
 #include <gtest/gtest.h>
 #include <thread>
+#include "SleInterfaceManager.h"
+#include "SleServiceManager.h"
 #include "nearlink_asc_stub.h"
 #include "nearlink_asc_server.h"
 #include "nearlink_native_token_mock.h"
@@ -42,6 +44,10 @@ void NearlinkASCStubTest::SetUpTestCase()
 {
     HILOGI("SetUpTestCase start NearlinkASCStubTest");
     NearlinkAccessTokenMock::SetNativeTokenInfo();
+    SleInterfaceManager::GetInstance()->Start();
+    ASSERT_NE(nullptr, SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+    SleServiceManager::GetInstance()->OnAdapterStateChangeTask(SleTransport::ADAPTER_SLE,
+        SleStateID::STATE_TURN_ON);
     HILOGI("SetUpTestCase end NearlinkASCStubTest");
 }
  

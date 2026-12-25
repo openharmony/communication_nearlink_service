@@ -6576,7 +6576,7 @@ HWTEST_F(ASCServiceTest, SelectCodecBitDepthPolicy_Matrix_001, TestSize.Level1)
 
 /**
  * @tc.name: SelectCodecChannelPolicy_Matrix_001
- * @tc.desc: 通道协商优先单声道，对端不支持单声道时用双声道
+ * @tc.desc: 通道协商：未加入合作集的单设备优先双声道；仅支持单声道时用单声道；仅支持双声道时用双声道
  * @tc.type: FUNC
  */
 HWTEST_F(ASCServiceTest, SelectCodecChannelPolicy_Matrix_001, TestSize.Level1)
@@ -6593,7 +6593,15 @@ HWTEST_F(ASCServiceTest, SelectCodecChannelPolicy_Matrix_001, TestSize.Level1)
     ASCService::JudgeL2HCParamStru paramIn {};
     paramIn.qos = NL_SLE_QOS_1;
 
-    // 支持单声道时优先单声道
+    // 支持双声道且未加入合作集（单设备）时优先双声道，启用单设备立体声
+    EXPECT_EQ(ASC_CHANNEL_DOUBLE, asc->SelectCodecChannelPolicy(device, l2hcKey, paramIn));
+
+    // 仅支持单声道时用单声道
+    uint16_t channelSingleOnly = static_cast<uint16_t>(ASC_CHANNEL_SINGLE);
+    properties.clear();
+    properties.emplace_back(BuildL2hcCodecProp(ASC_CODEC_ID_L2HC, ASC_COMPANY_ID_STANDARD, ASC_VENDOR_ID_STANDARD,
+        0, 0, channelSingleOnly, 0));
+    asc->SaveProperty(device, properties);
     EXPECT_EQ(ASC_CHANNEL_SINGLE, asc->SelectCodecChannelPolicy(device, l2hcKey, paramIn));
 
     // 只支持双声道时用双声道
