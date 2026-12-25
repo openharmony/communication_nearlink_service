@@ -18,8 +18,8 @@
 #include <cstring>
 #include <cmath>
 #include <map>
+#include <limits>
 #include <unordered_map>
-#include <optional>
 #include "SleInterfaceProfileManager.h"
 #include "ClassCreator.h"
 #include "ThreadUtil.h"
@@ -38,6 +38,7 @@
 namespace OHOS {
 namespace Nearlink {
 namespace {
+constexpr int32_t KEY_EVENT_CREATE_FAILED = std::numeric_limits<int32_t>::min();
 /* MCP按键常量(MCP_ID_*)与上报事件常量(MCP_EVT_*)是两组不同取值，打点前统一转换，查不到则不新增上报 */
 int32_t ConvertMcpKeyToEvt(uint8_t key)
 {
@@ -185,29 +186,23 @@ private:
     void WriteAudioSinkDeviceUe(int mcpEvt, std::string addr, int32_t controlResult);
     void SendKeyEvent(const McpMessage &event);
     void NotifyAudioDeviceAction(const RawAddress &devAddr, int action);
-    /* 通过CDSM将成员地址转换为合作集report地址，失败时回退原地址 */
     RawAddress GetReportAddr(const RawAddress &device) const;
-    /* 分流模式判断，成功时带出本星闪设备分流播放流所属应用的 uid 列表（调用前须已通过 CheckKeyValid 校验按键合法性） */
+    /* 判断是否处于分流播放，输出分流播放流所属应用 uid 列表 */
     bool IsSplitMode(const RawAddress &device, std::vector<int32_t> &splitUids) const;
-    /* 判断播放流的输出设备是否为指定星闪设备 */
     bool IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
         const std::string &devAddr) const;
-    /* 从音频框架快照中提取输出到指定星闪设备、处于分流状态的播放流所属应用的 uid 列表 */
     std::vector<int32_t> CollectSplitUidsOnDevice(
         const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &rendererInfos,
         const std::string &devAddr) const;
     /* 佩戴检测触发播放/暂停：只控制top应用，其他session不感知 */
-    void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key, const MMI::KeyEvent &keyEvent);
+    void SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key);
 
-    /* 按键事件下发（调用前须已通过 CheckKeyValid 校验按键合法性） */
+    /* 创建按键按下事件 */
     std::shared_ptr<MMI::KeyEvent> CreateKeyDownEvent(uint8_t key);
-    /* 校验按键映射是否合法：非法按键上报打点并返回 false */
+    /* 校验按键是否支持，非法时上报打点 */
     bool CheckKeyValid(const RawAddress &device, uint8_t key) const;
-    /* 按键命令下发：分流态定向发令，否则回退到系统级按键路径；事件创建失败返回 std::nullopt */
-    std::optional<int32_t> SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
-        const ProfileASC &ascService);
-    /* 下发系统级按键事件：内部创建按键事件，激活设备有效时指定设备下发，否则全局下发 */
-    std::optional<int32_t> SendControlCommandInNormalMode(const RawAddress &device, uint8_t key,
+    /* 下发系统级按键事件：激活设备有效时指定设备下发，否则全局下发 */
+    int32_t SendControlCommandInNormalMode(const RawAddress &device, uint8_t key,
         const ProfileASC &ascService);
 
     /* 初始化媒体控制实例 */
@@ -589,7 +584,7 @@ bool McpServerServiceManager::impl::CheckKeyValid(const RawAddress &device, uint
 
 std::shared_ptr<MMI::KeyEvent> McpServerServiceManager::impl::CreateKeyDownEvent(uint8_t key)
 {
-    // 按键映射合法性已由调用前 CheckKeyValid 保证，此处无需重复校验与上报
+    // 按键合法性已由调用前 CheckKeyValid 校验
     auto iter = mcpToAKeyEventCodeMap_.find(key);
     auto keyEvent = OHOS::MMI::KeyEvent::Create();
     NL_CHECK_RETURN_RET(keyEvent != nullptr, nullptr, "[McpServer]KeyEvent::Create error.");
@@ -610,7 +605,7 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     // 下发控制指令的设备和该设备是否为激活设备无关，即使非激活设备也可以进行控制，因此不需要是否激活设备的校验
     HILOGI("[McpServer][SendKeyEventToAvSession]key=%{public}d, requestId=%{public}d, instanceId=%{public}d",
         key, requestId, instanceId);
-    // 非法按键优先于通话拦截判定；仅校验映射表，不创建按键事件（分流场景无需创建）
+    // 非法按键优先于通话拦截校验
     NL_CHECK_RETURN(CheckKeyValid(device, key), "[McpServer]key is invalid, don't deal key %{public}d.", key);
     NL_CHECK_RETURN(getAscProfileFunc_, "[McpServer]getAscProfileFunc_ is null");
     ProfileASC *ascService = getAscProfileFunc_();
@@ -623,26 +618,22 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
 
     // 佩戴检测不带requestId/instanceId，只控制top应用的play/pause，不再下发系统级key事件
     if (requestId == 0 && instanceId == 0) {
-        auto keyEvent = CreateKeyDownEvent(key);
-        // 事件创建失败：日志已在 CreateKeyDownEvent 内完成
-        NL_CHECK_RETURN(keyEvent != nullptr, "[McpServer]keyEvent is null");
-        SendKeyEventToTopSessionByWearDetection(device, key, *keyEvent);
+        SendKeyEventToTopSessionByWearDetection(device, key);
         return;
     }
 
-    // 下发按键控制命令：分流态定向发送，否则走系统级按键路径，返回AVSession结果码
-    auto result = SendKeyEventToActiveDevice(device, key, *ascService);
-    // 按键事件创建失败：日志已在 CreateKeyDownEvent 内完成，不下发也不回告结果
-    NL_CHECK_RETURN(result.has_value(), "[McpServer]keyEvent is null");
-    HILOGI("[McpServer]send av key event result = %{public}d.", *result);
-    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), *result);
-    // 通知stack处理结果
-    if (*result != AVSession::AVSESSION_SUCCESS) {
-        HILOGE("[McpServer]send media key command error result=%{public}d", *result);
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_FAILED);
+    int32_t result = 0;
+    std::vector<int32_t> splitUids;
+    if (IsSplitMode(device, splitUids)) {
+        result = SendControlCommandInSplitMode(device, key, splitUids);
     } else {
-        UpdateMediaControlResult(device, requestId, instanceId, NLSTK_MCP_CONTROL_SUCCESS);
+        result = SendControlCommandInNormalMode(device, key, *ascService);
     }
+    NL_CHECK_RETURN(result != KEY_EVENT_CREATE_FAILED, "[McpServer]keyEvent is null");
+    HILOGI("[McpServer]send av key event result = %{public}d.", result);
+    WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
+    UpdateMediaControlResult(device, requestId, instanceId,
+        (result == AVSession::AVSESSION_SUCCESS) ? NLSTK_MCP_CONTROL_SUCCESS : NLSTK_MCP_CONTROL_FAILED);
 }
 
 bool McpServerServiceManager::impl::IsRendererOnDevice(const AudioStandard::AudioRendererChangeInfo &info,
@@ -672,7 +663,7 @@ std::vector<int32_t> McpServerServiceManager::impl::CollectSplitUidsOnDevice(
 
 bool McpServerServiceManager::impl::IsSplitMode(const RawAddress &device, std::vector<int32_t> &splitUids) const
 {
-    // 按键合法性已由调用前 CheckKeyValid 校验（两张按键映射表 key 集合一致），无需重复校验
+    // 按键合法性已由 CheckKeyValid 校验，两张映射表 key 集合一致
     RawAddress reportAddr = GetReportAddr(device);
     if (!IsValidAddress(reportAddr.GetAddress())) {
         HILOGW("[McpServer]invalid device addr, fallback");
@@ -685,7 +676,6 @@ bool McpServerServiceManager::impl::IsSplitMode(const RawAddress &device, std::v
 
     splitUids = CollectSplitUidsOnDevice(rendererInfos, reportAddr.GetAddress());
     if (splitUids.empty()) {
-        // 本星闪设备无分流播放流（空表），回退到不分流场景
         return false;
     }
     return true;
@@ -704,11 +694,11 @@ int32_t McpServerServiceManager::impl::SendControlCommandInSplitMode(const RawAd
     return result;
 }
 
-std::optional<int32_t> McpServerServiceManager::impl::SendControlCommandInNormalMode(const RawAddress &device,
+int32_t McpServerServiceManager::impl::SendControlCommandInNormalMode(const RawAddress &device,
     uint8_t key, const ProfileASC &ascService)
 {
     auto keyEvent = CreateKeyDownEvent(key);
-    NL_CHECK_RETURN_RET(keyEvent != nullptr, std::nullopt, "[McpServer]keyEvent is null");
+    NL_CHECK_RETURN_RET(keyEvent != nullptr, KEY_EVENT_CREATE_FAILED, "[McpServer]keyEvent is null");
     NearlinkRawAddress activeDevice = ascService.GetActiveSinkDevice();
     int32_t result = 0;
     // 判断激活设备是否为空
@@ -723,26 +713,13 @@ std::optional<int32_t> McpServerServiceManager::impl::SendControlCommandInNormal
     return result;
 }
 
-std::optional<int32_t> McpServerServiceManager::impl::SendKeyEventToActiveDevice(const RawAddress &device, uint8_t key,
-    const ProfileASC &ascService)
-{
-    // 分流定向控制：仅分流态生效，否则回退到系统级按键路径
-    std::vector<int32_t> splitUids;
-    if (IsSplitMode(device, splitUids)) {
-        return SendControlCommandInSplitMode(device, key, splitUids);
-    } else {
-        return SendControlCommandInNormalMode(device, key, ascService);
-    }
-}
-
 /*
  * 佩戴检测触发的play/pause只作用于top应用：
  * 1. 只感知top应用的session，top应用销毁后controller为空，不再下发任何key命令；
  * 2. 只控制top应用的play/pause，不再下发系统级key事件；
  * 3. top应用变更后不再补发play，避免原暂停应用被切换后误播新应用。
  */
-void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key,
-    const MMI::KeyEvent &keyEvent)
+void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(const RawAddress &device, uint8_t key)
 {
     // 只感知top应用的session：top应用销毁后controller为空，直接丢弃，不发任何key命令
     if (avSessionController_ == nullptr) {
@@ -762,7 +739,9 @@ void McpServerServiceManager::impl::SendKeyEventToTopSessionByWearDetection(cons
         return;
     }
 
-    int32_t result = avSessionController_->SendAVKeyEvent(keyEvent);
+    auto keyEvent = CreateKeyDownEvent(key);
+    NL_CHECK_RETURN(keyEvent != nullptr, "[McpServer]keyEvent is null");
+    int32_t result = avSessionController_->SendAVKeyEvent(*keyEvent);
     if (result != AVSession::AVSESSION_SUCCESS) {
         HILOGE("[McpServer]SendAVKeyEvent to top session failed, key:%{public}d, result:%{public}d", key, result);
         WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
