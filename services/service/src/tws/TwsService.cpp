@@ -617,7 +617,7 @@ void TwsService::UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t p
         ClearPreemptPauseRecord(reportAddr);
         return;
     }
-    bool isPreempted = (preMediaState != static_cast<uint8_t>(TwsStreamUsability::DISABLE)) &&
+    bool isPreempted = (preMediaState == static_cast<uint8_t>(TwsStreamUsability::AVAILABLE)) &&
         (mediaState == static_cast<uint8_t>(TwsStreamUsability::DISABLE));
     if (!isPreempted) {
         return;
