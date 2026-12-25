@@ -18,7 +18,6 @@
 #include <cstring>
 #include <cmath>
 #include <map>
-#include <limits>
 #include <unordered_map>
 #include "SleInterfaceProfileManager.h"
 #include "ClassCreator.h"
@@ -38,7 +37,6 @@
 namespace OHOS {
 namespace Nearlink {
 namespace {
-constexpr int32_t KEY_EVENT_CREATE_FAILED = std::numeric_limits<int32_t>::min();
 /* MCP按键常量(MCP_ID_*)与上报事件常量(MCP_EVT_*)是两组不同取值，打点前统一转换，查不到则不新增上报 */
 int32_t ConvertMcpKeyToEvt(uint8_t key)
 {
@@ -629,8 +627,6 @@ void McpServerServiceManager::impl::SendKeyEventToAvSession(const RawAddress &de
     } else {
         result = SendControlCommandInNormalMode(device, key, *ascService);
     }
-    NL_CHECK_RETURN(result != KEY_EVENT_CREATE_FAILED, "[McpServer]keyEvent is null");
-    HILOGI("[McpServer]send av key event result = %{public}d.", result);
     WriteAudioSinkDeviceUe(ConvertMcpKeyToEvt(key), device.GetAddress(), result);
     UpdateMediaControlResult(device, requestId, instanceId,
         (result == AVSession::AVSESSION_SUCCESS) ? NLSTK_MCP_CONTROL_SUCCESS : NLSTK_MCP_CONTROL_FAILED);
@@ -698,9 +694,9 @@ int32_t McpServerServiceManager::impl::SendControlCommandInNormalMode(const RawA
     uint8_t key, const ProfileASC &ascService)
 {
     auto keyEvent = CreateKeyDownEvent(key);
-    NL_CHECK_RETURN_RET(keyEvent != nullptr, KEY_EVENT_CREATE_FAILED, "[McpServer]keyEvent is null");
+    int32_t result = -1;
+    NL_CHECK_RETURN_RET(keyEvent != nullptr, result, "[McpServer]keyEvent is null");
     NearlinkRawAddress activeDevice = ascService.GetActiveSinkDevice();
-    int32_t result = 0;
     // 判断激活设备是否为空
     if (IsValidAddress(activeDevice.GetAddress()) && activeDevice.GetAddress() != INVALID_MAC_ADDRESS) {
         AAFwk::Want addressParams;
