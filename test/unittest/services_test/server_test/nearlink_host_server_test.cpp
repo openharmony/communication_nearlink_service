@@ -49,6 +49,7 @@ void NearlinkHostServerStubTest::SetUpTestCase()
     NearlinkAccessTokenMock::SetNativeTokenInfo();
     HILOGI("HostServerTest OnStart");
     SleInterfaceManager::GetInstance()->Start();
+    ASSERT_NE(nullptr, SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
     std::this_thread::sleep_for(std::chrono::milliseconds(OHOS::Nearlink::TEST::HOST_SERVER_TDD_DELAY_1000_MS));
 }
 

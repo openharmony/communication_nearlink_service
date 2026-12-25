@@ -37,10 +37,12 @@ public:
 
 void NearlinkHidHostServerTest::SetUpTestCase()
 {
-    SleServiceManager::GetInstance()->OnAdapterStateChangeTask(SleTransport::ADAPTER_SLE,
-        SleStateID::STATE_TURN_ON);
     HILOGI("SetUpTestCase start NearlinkHidHostServerTest");
     NearlinkAccessTokenMock::SetNativeTokenInfo();
+    SleInterfaceManager::GetInstance()->Start();
+    ASSERT_NE(nullptr, SleInterfaceManager::GetInstance()->GetAdapter(SleTransport::ADAPTER_SLE));
+    SleServiceManager::GetInstance()->OnAdapterStateChangeTask(SleTransport::ADAPTER_SLE,
+        SleStateID::STATE_TURN_ON);
 }
 
 void NearlinkHidHostServerTest::TearDownTestCase()
