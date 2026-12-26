@@ -126,6 +126,15 @@ public:
     virtual void SendKeyEventToAvSession(const RawAddress &device, uint8_t key) = 0;
 
     /**
+     * @brief Sends a pause to the active media session when the earbud is preempted
+     *
+     * @param device The address of the preempted device.
+     *
+     * @since 6
+     */
+
+    virtual void SendPauseForPreemption(const RawAddress &device) = 0;
+    /**
      * @brief change the renderer stream state.
      *
      * @since 6
@@ -189,6 +198,7 @@ public:
     void DeInit() override;
     void InitMediaListener() override;
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key) override;
+    void SendPauseForPreemption(const RawAddress &device) override;
     void RendererStreamStateChange(int state) override;
     void OnRendererStateChange(
         const std::vector<std::shared_ptr<AudioStandard::AudioRendererChangeInfo>> &audioRendererChangeInfos) override;

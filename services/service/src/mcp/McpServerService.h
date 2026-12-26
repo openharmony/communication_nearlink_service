@@ -52,6 +52,10 @@ public:
      * @brief 佩戴检测触发播放/暂停，只控制top应用的AVSessionController，其他session不感知
      */
     void SendKeyEventByWearDetection(const RawAddress &device, uint8_t key);
+    /**
+     * @brief 耳机被抢占时暂停当前媒体，不参与佩戴恢复记录
+     */
+    void SendPauseForPreemption(const RawAddress &device);
     void PostMediaEvent(const McpMessage &event);
     void LoadMediaSo() const;
     std::shared_ptr<McpServerServiceManagerLoader> GetMediaLoader();

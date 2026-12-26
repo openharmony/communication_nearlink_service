@@ -78,6 +78,11 @@ void McpServerServiceManagerLoader::SendKeyEventToAvSession(const RawAddress &de
     CALL_FUNC_IF_AVSESSION_MEDIA_LIB_LOADED(SendKeyEventToAvSession, device, key);
 }
 
+void McpServerServiceManagerLoader::SendPauseForPreemption(const RawAddress &device)
+{
+    CALL_FUNC_IF_AVSESSION_MEDIA_LIB_LOADED(SendPauseForPreemption, device);
+}
+
 bool McpServerServiceManagerLoader::IsAVPlaybackStatePlay()
 {
     auto mcpServerServiceManager = loader_.GetLibInstance();

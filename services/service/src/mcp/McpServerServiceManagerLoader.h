@@ -37,6 +37,7 @@ public:
     void DeInit();
     void InitMediaListener();
     void SendKeyEventToAvSession(const RawAddress &device, uint8_t key);
+    void SendPauseForPreemption(const RawAddress &device);
     bool IsAVPlaybackStatePlay();
     void PostEvent(const McpMessage &event);
     void RendererStreamStateChange(int state);

@@ -323,6 +323,7 @@ void TwsService::PauseRecordProcessWhenDisconnect(const RawAddress &device)
 {
     HILOGI("[Tws Service]:remove pause record,addr:%{public}s", GET_ENCRYPT_ADDR(device));
     pauseRecordMap_.Erase(device.GetAddress());
+    ClearPreemptPauseRecord(device);
     twsDevWearStatus_.Erase(device.GetAddress());
     hangUpRecord_.Erase(device.GetAddress());
     // 断开视为单耳会话边界：结算已戴时长，兜住入盒时不上报佩戴状态的场景
@@ -578,6 +579,7 @@ void TwsService::OnProfileStateChange(TwsClientData &clientData)
         inputCallState == static_cast<uint8_t>(TwsStreamUsability::INVALID) ? preCallState : inputCallState;
     clientData.audioState_.audioType[static_cast<uint8_t>(TwsStreamType::MUSIC)] = mediaState;
     clientData.audioState_.audioType[static_cast<uint8_t>(TwsStreamType::CELL_CALL)] = callsState;
+    UpdatePreemptionPauseState(clientData.peerAddr_, preMediaState, mediaState);
 
     /* 检查流类型是否变换 */
     int action = static_cast<int>(UpdateOutputStackAction::ACTION_DISABLE_FROM_REMOTE);
@@ -605,6 +607,50 @@ void TwsService::OnProfileStateChange(TwsClientData &clientData)
         SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_ASC));
     NL_CHECK_RETURN(ascService, "cant find ASC service");
     ascService->SleAudioDeviceActionChanged(NearlinkRawAddress(clientData.peerAddr_), streamData, action);
+}
+
+void TwsService::UpdatePreemptionPauseState(const RawAddress &devAddr, uint8_t preMediaState, uint8_t mediaState)
+{
+    RawAddress reportAddr = GetReportAddr(devAddr);
+    if (mediaState == static_cast<uint8_t>(TwsStreamUsability::AVAILABLE)) {
+        // 按合作集清理：报告地址变化前的旧键与当前设备键一并清掉
+        ClearPreemptPauseRecord(reportAddr);
+        return;
+    }
+    bool isPreempted = (preMediaState == static_cast<uint8_t>(TwsStreamUsability::AVAILABLE)) &&
+        (mediaState == static_cast<uint8_t>(TwsStreamUsability::DISABLE));
+    if (!isPreempted) {
+        return;
+    }
+
+    bool isActiveDevNow = IsActiveDeviceNow(reportAddr);
+    bool isMusicActive = IsMusicActive();
+    if (!isActiveDevNow || !isMusicActive) {
+        HILOGI("[Tws Service]: skip preemption pause, active:%{public}d musicActive:%{public}d",
+            isActiveDevNow, isMusicActive);
+        return;
+    }
+    McpServerService *mcpService = McpServerService::GetService();
+    NL_CHECK_RETURN(mcpService, "[Tws Service]: mcpService is null.");
+    if (!preemptPauseRecordMap_.Insert(reportAddr.GetAddress(), true)) {
+        HILOGI("[Tws Service]: preemption pause already sent, addr %{public}s",
+            GetEncryptAddr(reportAddr.GetAddress()).c_str());
+        return;
+    }
+    mcpService->SendPauseForPreemption(reportAddr);
+    HILOGI("[Tws Service]: send preemption pause, addr %{public}s",
+        GetEncryptAddr(reportAddr.GetAddress()).c_str());
+}
+
+void TwsService::ClearPreemptPauseRecord(const RawAddress &addr)
+{
+    preemptPauseRecordMap_.Erase(addr.GetAddress());
+    ProfileCdsm *cdsmService = static_cast<ProfileCdsm *>(
+        SleInterfaceProfileManager::GetInstance().GetProfileService(PROFILE_NAME_CDSM));
+    RawAddress otherAddr;
+    if (cdsmService != nullptr && cdsmService->CdsmGetOtherAddr(addr, otherAddr)) {
+        preemptPauseRecordMap_.Erase(otherAddr.GetAddress());
+    }
 }
 
 bool TwsService::GetProfileStatus(const std::string addr, uint8_t &mediaState, uint8_t &callState)
