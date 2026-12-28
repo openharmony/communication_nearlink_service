@@ -174,7 +174,7 @@ HWTEST_F(HiboxLocalTest, HiboxCombineTlvTest001, TestSize.Level1)
 
 /**
  * @tc.name: HiboxCommResultParseTest001
- * @tc.desc: 校验通用应答解析：结果TLV(0x7F/长度1)取回应答码；长度不符或累计负载超限则datalen保持0
+ * @tc.desc: 校验通用应答解析：结果TLV(0x7F/长度1)取回应答码；长度不符、未知类型或中途截断则datalen保持0
  * @tc.type: FUNC
  */
 HWTEST_F(HiboxLocalTest, HiboxCommResultParseTest001, TestSize.Level1)
@@ -189,15 +189,26 @@ HWTEST_F(HiboxLocalTest, HiboxCommResultParseTest001, TestSize.Level1)
     ASSERT_EQ(msg.ind.datalen, sizeof(HiboxRspCommonResult));
     ASSERT_EQ(msg.bytes[0], ok);
 
-    // 结果TLV长度不是1：回调拒绝，但datalen仍按满结构体填写（与成功不可区分）
+    // 结果TLV长度不是1：回调拒绝，解析失败，datalen保持0
     const uint8_t bad[HIBOX_COMMON_MSG_VALUE_LEN + 1] = {1, 2};
     off = MakeTlv(buf, HIBOX_RSP_TYPE_RESULT, sizeof(bad), bad);
+    ClearMsg(msg);
     HiboxCommResultParse(NEARLINK_AUDIO_DATAPATH, buf, off, reinterpret_cast<uint8_t *>(&msg));
-    ASSERT_EQ(msg.ind.datalen, sizeof(HiboxRspCommonResult));
+    ASSERT_EQ(msg.ind.datalen, 0);
 
-    // 未知类型TLV被放行，累计值长度超过结构体上限：datalen保持0
-    const uint8_t pad[4] = {0};
+    // 未知类型TLV不再放行：值长度未超限也判解析失败，datalen保持0
+    const uint8_t pad[1] = {0};
     off = MakeTlv(buf, 0x01, sizeof(pad), pad);
+    ClearMsg(msg);
+    HiboxCommResultParse(NEARLINK_AUDIO_DATAPATH, buf, off, reinterpret_cast<uint8_t *>(&msg));
+    ASSERT_EQ(msg.ind.datalen, 0);
+
+    // 合法结果TLV后跟截断TLV：中途失败整轮作废，已写入的应答码不得作为成功上报
+    const uint8_t okSuccess = HIBOX_SUCCESS;
+    off = MakeTlv(buf, HIBOX_RSP_TYPE_RESULT, HIBOX_COMMON_MSG_VALUE_LEN, &okSuccess);
+    buf[off++] = 0x02;
+    buf[off++] = 0x05;
+    buf[off++] = 0x00;
     ClearMsg(msg);
     HiboxCommResultParse(NEARLINK_AUDIO_DATAPATH, buf, off, reinterpret_cast<uint8_t *>(&msg));
     ASSERT_EQ(msg.ind.datalen, 0);

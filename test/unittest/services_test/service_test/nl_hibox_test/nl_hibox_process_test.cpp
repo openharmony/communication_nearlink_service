@@ -455,8 +455,8 @@ HWTEST_F(HiboxProcessTest, HiboxProcessRecvCfmTest009, TestSize.Level1)
     uint16_t len = MakeFrame(frame, HIBOX_RSP_FIXED_HEADER, SID_SCENE_MGMT, CMDID_CAPABILITY, tlv, tlvLen);
     ASSERT_FALSE(HiboxRecvCfmMsg(frame, len, &args));
 
-    // 通用结果只容1字节值，未知TLV累计2字节后结果为空，整帧作废
-    const uint8_t pad[2] = { 1, 2 };
+    // 未知TLV不被通用结果解析放行：即使值长度仅1字节也整帧作废
+    const uint8_t pad[1] = { 0 };
     tlvLen = MakeTlv(tlv, 0x55, sizeof(pad), pad);
     len = MakeFrame(frame, HIBOX_RSP_FIXED_HEADER, SID_PAIR_CONN, CMDID_VENDOR_ACCOUNT_HASH, tlv, tlvLen);
     ASSERT_FALSE(HiboxRecvCfmMsg(frame, len, &args));
