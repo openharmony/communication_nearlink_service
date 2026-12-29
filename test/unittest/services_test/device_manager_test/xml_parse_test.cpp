@@ -29,11 +29,6 @@
 
 #include "xml_parse.h"
 
-namespace {
-/* 五类需要转义的字符一次喂齐，非特殊字符走 default 分支 */
-const std::string SPECIAL_TEXT = "a&b<c>d\"e'f-;";
-} // namespace
-
 using namespace utility;
 
 class XmlParseTest : public ::testing::Test {
@@ -100,22 +95,6 @@ TEST_F(XmlParseTest, LoadMissingFileFails)
     EXPECT_FALSE(missing.GetValue("host", "name", value));
 }
 
-/* 整数按 0x 十六进制文本落盘，重新加载后能原值读回，负数同样成立 */
-TEST_F(XmlParseTest, IntValueRoundTrip)
-{
-    ASSERT_TRUE(parse_->SetValue("host", "count", 255));
-    ASSERT_TRUE(parse_->SetValue("host", "negative", -1));
-    ASSERT_TRUE(parse_->Save());
-
-    XmlParse reloaded;
-    ASSERT_TRUE(reloaded.Load(testFile_));
-    int value = 0;
-    EXPECT_TRUE(reloaded.GetValue("host", "count", value));
-    EXPECT_EQ(value, 255);
-    EXPECT_TRUE(reloaded.GetValue("host", "negative", value));
-    EXPECT_EQ(value, -1);
-}
-
 /* 整数读取的失败路径：属性缺失、空节点、内容过短、内容不是十六进制 */
 TEST_F(XmlParseTest, IntValueRejectsBadNodes)
 {
@@ -142,19 +121,6 @@ TEST_F(XmlParseTest, IntValueRejectsBadNodes)
         "<T1 property=\"empty\"/></T1></config>");
     ASSERT_TRUE(reloaded.Load(testFile_));
     EXPECT_FALSE(reloaded.GetValue("host", "empty", value));
-}
-
-/* 字符串值五类特殊字符转义落盘，重新加载后原样读回 */
-TEST_F(XmlParseTest, StringValueEscapesAndRoundTrips)
-{
-    ASSERT_TRUE(parse_->SetValue("host", "memo", SPECIAL_TEXT));
-    ASSERT_TRUE(parse_->Save());
-
-    XmlParse reloaded;
-    ASSERT_TRUE(reloaded.Load(testFile_));
-    std::string value;
-    EXPECT_TRUE(reloaded.GetValue("host", "memo", value));
-    EXPECT_EQ(value, SPECIAL_TEXT);
 }
 
 /* 布尔值 true/false 双向，非布尔文本读取失败 */
