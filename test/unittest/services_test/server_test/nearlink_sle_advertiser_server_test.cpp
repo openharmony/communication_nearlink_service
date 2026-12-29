@@ -608,12 +608,12 @@ HWTEST_F(NearlinkAdvertiserServerTest, AdvertiserServerTest007, TestSize.Level2)
     EXPECT_EQ(res, NL_ERR_INVALID_PARAM);
 
     sptr<INearlinkSleAdvertiseCallback> mockSleAdvertiserCb;
-    for (int i = 0; i < MAX_OBSERVER_SIZE - 1; ++i) { // server第一个用例已经注册了一次，这里再注册199个
+    for (int i = 0; i < MAX_OBSERVER_SIZE - 1; ++i) { // 前置用例已注册 1 个，这里补足到上限前一个
         mockSleAdvertiserCb = new (std::nothrow) MockNearlinkSleAdvertiserCallbackStub(); // TDD用例跑完进程结束会释放资源
         g_advertiserServer->RegisterSleAdvertiserCallback(mockSleAdvertiserCb);
     }
     mockSleAdvertiserCb = new (std::nothrow) MockNearlinkSleAdvertiserCallbackStub();
-    res = g_advertiserServer->RegisterSleAdvertiserCallback(mockSleAdvertiserCb); // 注册第201个的时候，会失败
+    res = g_advertiserServer->RegisterSleAdvertiserCallback(mockSleAdvertiserCb); // 超过上限再注册会失败
     EXPECT_EQ(res, NL_ERR_INTERNAL_ERROR);
     HILOGI("AdvertiserServerTest007 end");
 }

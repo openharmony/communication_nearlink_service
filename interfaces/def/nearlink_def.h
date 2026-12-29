@@ -318,7 +318,7 @@ enum class UuidLength : int {
 const int DEVICE_NAME_MAX_LEN = 26;
 
 // Limit the container size to prevent memory roll-up problems.
-const int MAX_OBSERVER_SIZE = 200;
+constexpr int MAX_OBSERVER_SIZE = 1000;
 
 const uint32_t SLE_ADV_MAX_LEGACY_ADVERTISING_DATA_BYTES = 255;
 
