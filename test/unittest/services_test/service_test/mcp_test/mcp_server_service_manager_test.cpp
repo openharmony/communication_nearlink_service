@@ -716,17 +716,19 @@ HWTEST_F(McpServerServiceManagerTest, SendKeyEventToAvSession006, TestSize.Level
  * @tc.name:
  * @tc.desc:
 */
-// 测试目的：佩戴检测触发的按键不回告——请求号与实例号均为零（佩戴检测特征）时跳过对端结果通知。
+// 测试目的：佩戴检测触发的按键只控制 top 应用的 AVSessionController，不走系统按键下发且不回告对端。
 HWTEST_F(McpServerServiceManagerTest, SendKeyEventToAvSession007, TestSize.Level1)
 {
     HILOGI("SendKeyEventToAvSession007 start");
     NlstkMcpMockReset();
     std::string addr = "00:11:22:33:44:55";
     RawAddress device(addr);
-    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _))
+    g_McpManager->pimpl->avSessionController_ = g_mockAVSessionController;
+    EXPECT_CALL(*g_mockAVSessionController, SendAVKeyEvent(_))
         .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
+    EXPECT_CALL(MockAVSessionManager::StubGetInstance(), SendSystemAVKeyEvent(_, _)).Times(0);
 
-    g_McpManager->pimpl->SendKeyEventToAvSession(device, MCP_ID_PLAY, 0, 0);
+    g_McpManager->pimpl->SendKeyEventToAvSession(device, MCP_ID_PAUSE, 0, 0);
 
     EXPECT_EQ(0U, NlstkMcpMockPlayControlResultCount());
     HILOGI("SendKeyEventToAvSession007 end");
@@ -1156,8 +1158,8 @@ HWTEST_F(McpServerServiceManagerTest, IsActiveDevice002, TestSize.Level1)
  * @tc.desc:
 */
 // 测试目的：媒体控制打点单元行为——已知控制事件按合作集上报地址打控制打点（子场景为
-// 播放控制），未知事件不打点。按键下发链传入的键属按键域而非事件域，控制打点表按事件域
-// 查找不命中（产品发现"媒体控制打点键域不匹配"已登记产品侧，修复后此段断言翻回预期打点）。
+// 播放控制），未知事件不打点。按键下发链已通过 ConvertMcpKeyToEvt 将按键域转换为事件域，
+// SendKeyEventToAvSession 会再写一次播放控制打点（累计 2 次）。
 HWTEST_F(McpServerServiceManagerTest, WriteAudioSinkDeviceUe002, TestSize.Level1)
 {
     HILOGI("WriteAudioSinkDeviceUe002 start");
@@ -1177,7 +1179,7 @@ HWTEST_F(McpServerServiceManagerTest, WriteAudioSinkDeviceUe002, TestSize.Level1
         .Times(1).WillOnce(Return(AVSESSION_SUCCESS));
     RawAddress device(addr);
     g_McpManager->pimpl->SendKeyEventToAvSession(device, MCP_ID_PLAY, 1, 1);
-    EXPECT_EQ(1, DftUeMockAudioControlCount());
+    EXPECT_EQ(2, DftUeMockAudioControlCount());
     HILOGI("WriteAudioSinkDeviceUe002 end");
 }
 
